@@ -127,12 +127,12 @@ for (let i = 0; i < 95; i++) {
 const wave = new T.Mesh(new T.RingGeometry(0.97, 1, 80), water);
 wave.rotation.x = -1.3;
 splash.add(wave);
-export function currents(t, hide, impact) {
+export function currents(t, hide, impact, splashZ) {
   grove.visible = !hide;
   clock.value = t;
   splash.visible = impact >= 0 && impact < 0.7;
   if (!splash.visible) return;
-  splash.position.set(0, -6.35, -5);
+  splash.position.set(0, -6.35, splashZ);
   wave.scale.setScalar(0.08 + impact * 1.9);
   water.opacity = 0.88 - impact;
   for (let [d, v] of drops) {

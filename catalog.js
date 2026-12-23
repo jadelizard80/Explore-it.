@@ -63,4 +63,50 @@ export const species = [
     512,
     54800,
   ],
+  [
+    "Pacific Sardine",
+    "Sardinops sagax",
+    "Schooling",
+    "Coastal waters of the Pacific. Watch for quick flashes of silver as the school turns to evade predators.",
+    22,
+    115,
+  ],
+  [
+    "Reef Crab",
+    "Brachyura",
+    "Reef resident",
+    "Sandy channels between coral heads. Let the bait settle on the bottom, then set the hook when the crab grips it.",
+    14,
+    310,
+  ],
 ];
+export const CRAB = 9;
+
+// Append only. Existing journal saves use these indices.
+import { additions } from "./fishGuide.js";
+export const FIRST_NEW = species.length;
+export const zones = species.map((_, i) =>
+  i === 7 ? "Trench" : i === 8 ? "Open water" : "Reef",
+);
+export const depths = { Reef: 6.2, "Open water": 3.4, Slope: 15, Trench: 31 };
+for (const [name, latin, habitat, length, grams, zone, , rarity] of additions) {
+  species.push([name, latin, rarity, habitat, length, grams]);
+  zones.push(zone);
+}
+export const boatSpecies = zones.flatMap((zone, i) =>
+  zone === "Open water" && i >= FIRST_NEW ? [i] : [],
+);
+export function additionalSpawns() {
+  return additions.map((entry, id) => {
+    const angle = id * 2.39996;
+    const radius = 6.5 + ((id * 7) % 11);
+    const depth = depths[entry[5]];
+    const size = 0.4 + Math.sqrt(entry[3]) * 0.126;
+    return [
+      Math.sin(angle) * radius,
+      -depth + Math.sin(id * 1.6) * 1.16,
+      -Math.cos(angle) * radius,
+      size,
+    ];
+  });
+}

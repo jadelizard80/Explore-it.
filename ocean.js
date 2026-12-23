@@ -1,3 +1,6 @@
+import shapesData from "./fishShapes.json";
+import { additions } from "./fishGuide.js";
+import { createTerrain } from "./terrain.js";
 import * as T from "three";
 export const V = T.Vector3,
   renderer = new T.WebGLRenderer({ antialias: true }),
@@ -27,6 +30,9 @@ float caustic(vec2 p){
  float a=sin(p.x+time*.85)+sin(p.y-time*.7)+sin(p.x+p.y+time*.33);
  return pow(max(0.,1.-abs(a)*.76),4.);
 }`;
+const terrain = createTerrain(scene, load("outcrops"), common, water);
+const sand = load("sand");
+sand.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const sky = new T.ShaderMaterial({
   uniforms: {
     ...common,
@@ -34,8 +40,8 @@ const sky = new T.ShaderMaterial({
     boat: uni(load("boat")),
     trench: uni(load("deep")),
     surface: uni(0),
-    look: uni(new V()),
-    offset: uni(new V()),
+    sand: uni(sand),
+    basis: uni(new T.Matrix3()),
     aspect: uni(1),
   },
   depthTest: false,
@@ -45,35 +51,50 @@ const sky = new T.ShaderMaterial({
     water +
     `
 varying vec2 v;
-uniform sampler2D reef,boat,trench;
+uniform sampler2D reef,boat,trench,sand;
 uniform float surface,aspect;
-uniform vec3 look,offset;
+uniform mat3 basis;
 void main(){
- vec2 q=(v-.5)*min(vec2(1.),vec2(aspect/1.777,1.777/aspect));
- vec2 p=q*.966+.5;
- float nearRock=smoothstep(.28,.56,length(q*vec2(1.,.84))+.15-q.y*.32);
- p+=look.xy+offset.xy*(.012+.019*nearRock)+q*offset.z*.015;
- if(p.y>1.)p.y=1.-(p.y-1.)*.55;
- if(p.y<0.)p.y=-p.y*.45;
+ // Project distant scenery with the same orientation as the fish.
+ vec2 screen=(v-.5)*vec2(aspect,1.);
+ vec3 ray=normalize(basis*vec3(screen*1.108618,-1.));
+ float az=atan(ray.x,-ray.z);
+ float sector=mod(az+1.04719755,2.0943951)-1.04719755;
+ vec2 p=.5+vec2(sector*.505,ray.y/max(.001,length(ray.xz)*cos(sector*.68))*.844);
+ float edge=1.-smoothstep(.335,.49,abs(p.x-.5));
+ float horizon=1.-smoothstep(.44,.51,abs(p.y-.5));
  float waves=sin(p.x*68.+time*1.5+sin(p.y*57.+time))+sin(p.y*120.-time);
- p.y+=waves*(.0006+.0016*smart);
- p.x+=(1.-surface)*sin(time*1.3+p.y*23.)*.0016*nearRock;
+ p.y+=.0018*waves*smoothstep(.79,1.,p.y);
+ p=clamp(p,.002,.998);
  vec3 c=mix(texture2D(reef,p).rgb,texture2D(trench,p).rgb,deep);
+ vec3 waterColor=mix(vec3(.012,.23,.5),vec3(.03,.73,.83),smoothstep(-.35,.55,ray.y));
+ waterColor=mix(waterColor,vec3(.008,.09,.19),deep);
+ c=mix(waterColor,c,edge*horizon);
  float beam=(p.x-.29)/(1.22-p.y);
  float r=.5+.22*sin(beam*61.+time)+.18*sin(beam*95.-time*.72)+.1*cos(beam*183.-time);
- c+=vec3(.64,.95,1.)*r*r*.23*(1.-deep)*smoothstep(.1,1.,p.y);
- c+=caustic(p*vec2(8.,12.))*c*.33*nearRock*(1.-smoothstep(.12,.37,c.b-c.r))*(1.-deep);
- if(surface>.5)c=texture2D(boat,p).rgb;
+ c+=vec3(.64,.95,1.)*r*r*.2*(1.-deep)*smoothstep(.1,1.,p.y)*edge*horizon;
+ // Intersect the sand plane. Only the refracted light moves.
+ if(ray.y<-.001 && cameraPosition.y>-8.05 && showcase<.5 && surface<.5){
+   float distanceToFloor=(-8.05-cameraPosition.y)/ray.y;
+   vec2 bottom=cameraPosition.xz+ray.xz*distanceToFloor;
+   vec3 grain=texture2D(sand,bottom*.22).rgb;
+   float shimmer=caustic(bottom*.96)+.44*caustic(bottom*1.19);
+   vec3 floorColor=grain*vec3(.63,.96,1.12)*(.9+shimmer*.46);
+   floorColor=mix(floorColor,vec3(.01,.46,.64),1.-exp(-.004*distanceToFloor*distanceToFloor));
+   c=mix(c,floorColor,(1.-smoothstep(5.,15.,distanceToFloor))*smoothstep(-8.05,-7.25,cameraPosition.y));
+ }
+ if(surface>.5){
+   vec2 deck=(v-.5)*min(vec2(1.),vec2(aspect/1.777,1.777/aspect))*.97+.5;
+   deck.y+=.0018*waves*smoothstep(.15,.25,deck.y)*(1.-smoothstep(.59,.68,deck.y));
+   c=texture2D(boat,deck).rgb;
+ }
  c=mix(c,vec3(.01,.12,.22)+vec3(.01,.25,.25)*max(0.,1.-length((v-vec2(.7,.62))*1.75)),showcase);
  vec3 glow=smoothstep(.41,.93,c.g)*vec3(.0,.52,.56)*max(0.,1.-light.b*1.35);
  c*=mix(light,vec3(1.),showcase);
  c+=glow*(1.-showcase)*(1.-surface);
  c+=scan*.08*vec3(.1,.9,1.);
  gl_FragColor=vec4(c*(1.-.56*dot(v-.5,v-.5)),1.);
-}`.replace(
-      "smart",
-      "(surface>.5?smoothstep(.04,.3,1.-p.y)*step(.15,p.y)*step(p.y,.66):smoothstep(.79,1.,p.y))",
-    ),
+ }`,
 });
 const bg = new T.Mesh(new T.PlaneGeometry(2, 2), sky);
 bg.frustumCulled = false;
@@ -99,12 +120,26 @@ const profiles = [
   [0.43, 0.205, 0.031, 1],
   [0.5, 0.39, 0.069, 0.75],
   [0.49, 0.123, 0.018, 1],
+  [0.47, 0.32, 0.067, 0.85],
+  [0.43, 0.235, 0.088, 0.83],
 ];
+for (const [index, [center, ratio]] of shapesData.entries()) {
+  const style = additions[index][6];
+  const thickness =
+    style === "hover" ? 0.112 : style === "glide" ? 0.066 : 0.086;
+  profiles.push([
+    center,
+    ratio > 0.72 ? 0.32 : 0.365,
+    Math.min(thickness, ratio * 0.24),
+    style === "chase" ? 0.84 : 0.8,
+  ]);
+}
 const maps = profiles.map((_, i) => {
   const m = load(i);
   m.colorSpace = T.SRGBColorSpace;
   return m;
 });
+const shapes = new Map();
 export function fish(i) {
   const [cy, h, w, end] = profiles[i],
     long = end === 1;
@@ -114,7 +149,8 @@ export function fish(i) {
       alphaTest: 0.32,
       transparent: true,
       roughness: 0.39,
-      metalness: i === 1 || i === 7 ? 0.46 : 0.1,
+      metalness:
+        i === 1 || i === 7 || i === 8 || (i >= 22 && i < 34) ? 0.46 : 0.1,
       clearcoat: 0.22,
       iridescence: 0.25,
       bumpMap: maps[i],
@@ -131,7 +167,7 @@ export function fish(i) {
         `
  vec3 transformed=position;
  tissue=smoothstep(.002,.025,abs(position.z));
- float f=time*speed+phase;
+ float f=phase;
  transformed.z+=sign( determinant(mat3(modelMatrix)) )*sin(f-uv.x*${long ? "13." : "5.4"})*(.005+pow(uv.x,2.)*.127);
  transformed.y+=sin(uv.x*${long ? "16." : "6."}-f)*(${long ? ".029" : ".008"}*uv.x)+.006*sin(f*1.5-uv.x*8.)*(1.-tissue);`,
       );
@@ -149,29 +185,37 @@ export function fish(i) {
  #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => String(i);
+  mat.customProgramCacheKey = () =>
+    i === 7 ? "oarfish" : long ? "eel" : "fish";
   const ratio =
-    [0.506, 0.494, 0.51, 0.538, 0.444, 0.276, 0.56, 0.472][i] *
-    (long ? 0.48 : 1);
+    i >= 10
+      ? shapesData[i - 10][1]
+      : [0.506, 0.494, 0.51, 0.538, 0.444, 0.276, 0.56, 0.472, 0.253, 0.329][
+          i
+        ] * (long ? 0.48 : 1);
   for (const side of [1, -1]) {
-    const geo = new T.PlaneGeometry(1, ratio, 96, 44),
-      { position: p, uv } = geo.attributes;
-    for (let j = 0; j < p.count; j++) {
-      const x = uv.getX(j),
-        y = uv.getY(j),
-        u = x / end;
-      const width = long
-        ? Math.max(0.01, 1 - u ** 4)
-        : Math.max(0, Math.sin(Math.PI * u)) ** 0.53 * (1.27 - 0.59 * u);
-      const thickness =
-        w *
-        width *
-        Math.sqrt(
-          Math.max(0, 1 - ((y - cy) / (h * (0.36 + 0.64 * width))) ** 2),
-        );
-      p.setXYZ(j, x - 0.5, (y - cy) * ratio, thickness);
+    let geo = shapes.get(i);
+    if (!geo) {
+      geo = new T.PlaneGeometry(1, ratio, i === 8 ? 22 : 48, i === 8 ? 10 : 24);
+      const { position: p, uv } = geo.attributes;
+      for (let j = 0; j < p.count; j++) {
+        const x = uv.getX(j),
+          y = uv.getY(j),
+          u = x / end;
+        const width = long
+          ? Math.max(0.01, 1 - u ** 4)
+          : Math.max(0, Math.sin(Math.PI * u)) ** 0.53 * (1.27 - 0.59 * u);
+        const thickness =
+          w *
+          width *
+          Math.sqrt(
+            Math.max(0, 1 - ((y - cy) / (h * (0.36 + 0.64 * width))) ** 2),
+          );
+        p.setXYZ(j, x - 0.5, (y - cy) * ratio, thickness);
+      }
+      geo.computeVertexNormals();
+      shapes.set(i, geo);
     }
-    geo.computeVertexNormals();
     const mesh = new T.Mesh(geo, mat);
     mesh.scale.z = side;
     root.add(mesh);
@@ -215,7 +259,17 @@ void main(){
 );
 snow.frustumCulled = false;
 scene.add(snow);
-export function ocean(t, depth, day, yaw, pitch, surface, inspect, ping) {
+export function ocean(
+  t,
+  depth,
+  day,
+  yaw,
+  pitch,
+  surface,
+  inspect,
+  ping,
+  angling,
+) {
   time.value = t;
   scan.value = ping;
   showcase.value = +inspect;
@@ -223,12 +277,8 @@ export function ocean(t, depth, day, yaw, pitch, surface, inspect, ping) {
   const u = sky.uniforms;
   u.surface.value = +surface;
   u.aspect.value = camera.aspect;
-  u.look.value.set(yaw / 1.55, pitch * 0.19 + 0.007 * Math.sin(t * 0.53), 0);
-  u.offset.value.set(
-    camera.position.x * 0.38,
-    surface ? 0 : Math.tanh((camera.position.y + 6.2) / 5) * 1.2,
-    camera.position.z * 0.37,
-  );
+  u.basis.value.setFromMatrix4(camera.matrixWorld);
+  terrain(camera, surface || inspect);
   light.value.fromArray(
     [
       [1.23, 0.89, 0.68],
@@ -245,6 +295,6 @@ export function ocean(t, depth, day, yaw, pitch, surface, inspect, ping) {
   scene.fog.color
     .set(night ? 0x00162e : 0x0364a4)
     .lerp(new T.Color(0x001832), deep.value);
-  scene.fog.density = inspect ? 0 : ping ? 0.033 : 0.061;
+  scene.fog.density = inspect ? 0 : ping || angling ? 0.033 : 0.061;
   snow.visible = !surface;
 }
