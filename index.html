@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no"
+    />
+    <link rel="icon" href="data:," />
+    <title>AQUA · Azure Atoll</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="hud">
+      <header>
+        <div class="brand">
+          <svg
+            viewBox="0 0 54 38"
+            width="49"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.3"
+          >
+            <path
+              d="M2 25 Q20 2 39 17 L51 9 Q45 19 51 29 L39 21 Q23 35 9 25 Q18 15 33 19 M16 12 Q25 4 36 6 L33 11"
+            />
+            <circle cx="16" cy="20" r="1" fill="white" /></svg
+          >AQUA
+        </div>
+        <span id="place">Azure Atoll</span>
+      </header>
+      <div id="compass"><div id="tape"></div></div>
+      <nav>
+        <button id="book" title="Field journal (J)" aria-label="Field journal">
+          <i data-lucide="book-open"></i></button
+        ><button id="sound" title="Toggle sound" aria-label="Toggle sound">
+          <i data-lucide="volume-x"></i></button
+        ><button id="settings" title="Dive settings" aria-label="Settings">
+          <i data-lucide="settings"></i>
+        </button>
+      </nav>
+      <div hidden id="tag"></div>
+      <div id="aim"></div>
+      <section id="readout">
+        <div>
+          <i data-lucide="waves"></i><span id="depth"></span><small>m</small>
+        </div>
+        <button id="day"><i data-lucide="sun"></i> High sun</button>
+      </section>
+      <div id="controls">
+        <button id="action" class="primary"></button
+        ><button id="scan"><kbd>Q</kbd> Sonar</button
+        ><button id="boat"><kbd>B</kbd> Boat</button>
+      </div>
+      <button id="radar" title="Ping sonar" aria-label="Ping sonar">
+        <canvas width="300" height="300" id="scope"></canvas>
+      </button>
+      <div id="fight" hidden>
+        <div id="strain"></div>
+        <div class="track"><div id="bar"></div></div>
+      </div>
+    </div>
+    <div id="toast"></div>
+    <div id="flash"></div>
+    <dialog></dialog>
+    <article hidden id="examine"></article>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
