@@ -1,17 +1,31 @@
+import { SHARK_LIMIT, inSharkRange, limitShark } from "./sharkDepth.js";
+import {
+  isBottomInvertebrate,
+  MUSSEL,
+  SCALLOP,
+  HARD_CLAM,
+  MANILA,
+} from "./bivalves.js";
+import { pursue, stopHunt, isPredator, VIPERFISH } from "./predators.js";
+import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
+import { SAND_Y, MAX_DEPTH } from "./caves.js";
 import { LINE_METRES } from "./line.js";
 import {
   CRAB,
+  SARDINE as sardine,
   SHRIMP,
   shellfish,
   FIRST_NEW,
+  FIRST_ABYSS,
+  habitatDepth,
   depths,
   species,
   zones,
 } from "./catalog.js";
 import { Vector3 as V, MathUtils } from "three";
-import { createSwimmer, flee, moveFish } from "./behaviors.js";
+import { changeDepth, createSwimmer, flee, moveFish } from "./behaviors.js";
 const { randFloat: random, clamp, damp } = MathUtils;
-export const sardine = 8;
+export { sardine };
 const groupSize = 18;
 // Keep one stable index per journal species. Additional fish have their own
 // positions, temperaments and sizes but share the same journal entry.
@@ -81,6 +95,7 @@ export function population(positions, park = false) {
   }
   for (let i = FIRST_NEW; i < positions.length; i++) {
     const f = list[i];
+    if (isBottomInvertebrate(i)) continue;
     if (shellfish(i)) {
       for (let j = 1; j < 6; j++) {
         const side = (j + i) % 2 ? 1 : -1;
@@ -98,8 +113,44 @@ export function population(positions, park = false) {
       }
       continue;
     }
-    if (park) f.home.y = f.position.y = -6.2 + Math.sin(i * 1.6) * 1.45;
+    if (park && i !== STONEFISH)
+      f.home.y = f.position.y = -6.2 + Math.sin(i * 1.6) * 1.45;
+    if (i === MORAY || i === OCTOPUS) continue;
+    if (hazards[i]) {
+      if (i === PUFFER && !park) f.unlock = random(45, 95);
+      continue;
+    }
     f.heading = Math.random() * Math.PI * 2;
+    if (isPredator(i)) {
+      // Keep a single specimen per species. Vertical dives still have a
+      // chance to find a viperfish without swimming far from the cave.
+      if (!park)
+        f.unlock = i === VIPERFISH && Math.random() < 0.2 ? 0 : random(60, 110);
+      continue;
+    }
+    if (i >= FIRST_ABYSS) {
+      // A dive can be entirely vertical, so these encounters need no forward unlock.
+      for (const [x, offset, z] of [
+        [-3, -1.2, -19],
+        [3, 1.2, -7],
+        [-1, 1, -4],
+      ]) {
+        const depth = park ? 6.2 : habitatDepth(i);
+        const other = createSwimmer(
+          [
+            x,
+            -depth + (park ? offset * 0.25 : Math.max(depth - 99, offset)),
+            z,
+            f.size * 0.83,
+          ],
+          i,
+        );
+        other.heading = f.heading + x;
+        list.push(other);
+        if (species[i][2] === "Legendary") break;
+      }
+      continue;
+    }
     if (species[i][2] !== "Legendary") {
       const other = createSwimmer(
         [
@@ -116,9 +167,51 @@ export function population(positions, park = false) {
       list.push(other);
     }
   }
+  if (positions.length > SCALLOP) {
+    for (const [id, x, z, size] of [
+      [MUSSEL, -3.92, -0.63, 0.33],
+      [MUSSEL, -3.57, -0.48, 0.31],
+      [MUSSEL, -4.05, -1.13, 0.38],
+      [HARD_CLAM, 5.7, -3.4, 0.36],
+      [MANILA, -5.5, -5, 0.39],
+      [SCALLOP, 5.6, -6.4, 0.5],
+    ]) {
+      list.push(createSwimmer([x, list[id].home.y, z, size], id));
+    }
+  }
+  for (const f of list) {
+    if (
+      park ||
+      f.i === CRAB ||
+      shellfish(f.i) ||
+      isBottomInvertebrate(f.i) ||
+      f.i === STONEFISH ||
+      f.i === OCTOPUS ||
+      f.i === RAY
+    )
+      continue;
+    f.usualY = -habitatDepth(f.i);
+    const y = clamp(
+      f.home.y,
+      Math.max(
+        f.usualY - 1.5,
+        f.usualY > SAND_Y ? SAND_Y + 0.35 : -MAX_DEPTH + 0.35,
+      ),
+      f.usualY + 1.5,
+    );
+    const shift = y - f.home.y;
+    f.home.y = f.usualY;
+    f.position.y += shift;
+    f.goal.y += shift;
+  }
   return list;
 }
 export function placeAhead(f, player, yaw) {
+  f.wary = f.panic = 0;
+  f.passPoint = f.returnTrip = null;
+  f.crack = null;
+  f.refuge = null;
+  f.sheltered = false;
   const ahead = random(9, LINE_METRES - 1),
     side = random(-6, 6);
   f.home.x = player.x + Math.sin(yaw) * ahead + Math.cos(yaw) * side;
@@ -133,17 +226,18 @@ export function swimInSchool(f, leader, time, dt, player, speed, park) {
   slot.z += 0.21 * Math.cos(time + slot.y * 8);
   slot.applyAxisAngle(new V(0, 1, 0), leader.heading);
   const goal = leader.position.clone().add(slot);
-  if (f.position.distanceTo(goal) > 7 || leader.arrival < 0.15) {
+  // Only teleport with a recycled leader. Scattered fish swim back into formation.
+  if (leader.arrival < 0.15) {
     f.position.copy(goal);
     f.heading = leader.heading;
     f.arrival = leader.arrival;
-    f.panic = 0;
+    f.wary = f.panic = 0;
   }
   f.arrival = Math.min(1, f.arrival + dt * 1.9);
-  if (!park && !f.panic && f.position.distanceTo(player) < 1.4 + speed * 0.42)
+  if (!park && !f.panic && f.position.distanceTo(player) < 2 + speed * 0.32)
     flee(f, player);
-  if (f.panic) {
-    moveFish(f, dt, player, 0, 0, true, null);
+  if (f.panic || f.wary) {
+    moveFish(f, dt, player, 0, 0, true);
     return;
   }
   const delta = goal.sub(f.position);
@@ -193,6 +287,11 @@ export function patrols() {
   }));
 }
 export function patrol(s, player, yaw, dt) {
+  const hit = swimPatrol(s, player, yaw, dt);
+  limitShark(s);
+  return hit;
+}
+function swimPatrol(s, player, yaw, dt) {
   const p = s.position;
   const along =
     (p.x - player.x) * Math.sin(yaw) - (p.z - player.z) * Math.cos(yaw);
@@ -202,34 +301,38 @@ export function patrol(s, player, yaw, dt) {
     s.home.x = player.x + Math.sin(yaw) * ahead + Math.cos(yaw) * side;
     s.home.z = player.z - Math.cos(yaw) * ahead + Math.sin(yaw) * side;
     p.copy(s.home);
-    s.alert = 0;
+    s.prey = null;
+    stopHunt(s);
     s.fade = 0;
   }
   s.fade = Math.min(1, s.fade + dt);
   s.phase += dt * 0.34;
-  s.cooldown = Math.max(0, s.cooldown - dt);
-  const distance = p.distanceTo(player);
-  if (s.alert || (!s.cooldown && distance < 8.5)) s.alert += dt;
-  if (s.alert && (distance > 11 || s.alert > 8)) {
-    s.cooldown = 9;
-    s.alert = 0;
+  const inRange = inSharkRange(s, player.y);
+  if (!inRange && s.alert) stopHunt(s);
+  const attack = inRange && pursue(s, player, dt, true);
+  if (attack) {
+    s.prey = null;
+    s.pitch = s.incline;
+    return attack === "hit";
   }
-  const dest = s.alert
-    ? player
-    : s.home
-        .clone()
-        .add(
-          new V(
-            -4 * Math.sin(s.phase),
-            0.54 * Math.sin(s.phase * 2),
-            1.65 * Math.cos(s.phase),
-          ),
-        );
+  if (s.prey) return false;
+  if (s.sixgill !== undefined) changeDepth(s, dt);
+  const dest = s.home
+    .clone()
+    .add(
+      new V(
+        -4 * Math.sin(s.phase),
+        (s.depthDelay === Infinity || s.returnDepth || s.swimmingHome
+          ? 0
+          : 0.54) * Math.sin(s.phase * 2),
+        1.65 * Math.cos(s.phase),
+      ),
+    );
   const d = dest.clone().sub(p);
   const error = Math.atan2(d.z, -d.x) - s.heading;
-  const turn = dt * (s.alert ? 2.35 : 1.15);
+  const turn = dt * 1.15;
   s.heading += clamp(Math.atan2(Math.sin(error), Math.cos(error)), -turn, turn);
-  s.speed = damp(s.speed, s.alert > 1 ? 2.9 : 1.16, 2.5, dt);
+  s.speed = damp(s.speed, 1.16, 2.5, dt);
   s.pitch = clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.48, 0.48);
   p.addScaledVector(
     new V(
@@ -239,8 +342,7 @@ export function patrol(s, player, yaw, dt) {
     ),
     dt * s.speed,
   );
-  // A warning always precedes a forced retreat, even on a head-on sprint.
-  return s.alert > 0.7 && p.distanceTo(player) < 1.85;
+  return false;
 }
 
 export function crawl(f, dt, player, yaw, time, id) {
@@ -257,20 +359,28 @@ export function crawl(f, dt, player, yaw, time, id) {
   f.speed = 0.4 * Math.abs(Math.cos(angle));
 }
 export function scheduleShark(travel = 0) {
-  return { next: travel + (travel ? 120 : 65) + random(0, 45), active: null };
+  return {
+    next: travel + (travel ? random(245, 335) : random(145, 195)),
+    active: null,
+  };
 }
 export function rareShark(schedule, travel, player, yaw, dt) {
   let s = schedule.active;
   if (!s && travel >= schedule.next) {
     s = patrols()[0];
+    s.sixgill = player.y < -SHARK_LIMIT;
+    s.size = s.sixgill ? 4.6 : player.y < -18 ? 4.2 : 3.4;
     s.home.set(
       player.x + Math.sin(yaw) * 17,
       player.y + 0.4,
       player.z - Math.cos(yaw) * 17,
     );
     s.position.copy(s.home);
+    limitShark(s);
+    s.home.copy(s.position);
     s.heading = -yaw;
     s.fade = 0;
+    s.depthDelay = random(8, 32);
     s.remaining = 18;
     s.start = travel;
     schedule.active = s;
@@ -279,7 +389,8 @@ export function rareShark(schedule, travel, player, yaw, dt) {
   s.remaining -= dt;
   if (
     !s.alert &&
-    (travel - s.start > 34 ||
+    (!inSharkRange(s, player.y) ||
+      travel - s.start > 34 ||
       player.distanceTo(s.position) > 25 ||
       s.cooldown > 0)
   )

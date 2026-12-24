@@ -4,22 +4,29 @@ A desktop WebGL 2 net fishing game built with Three.js. Run `npm ci` and `npm ru
 
 ## Field journal
 
-There are 60 catchable species including 57 fish, the reef crab, Caribbean spiny lobster and scarlet skunk cleaner shrimp. The 48 new fish have IDs 10–57 so earlier discoveries keep their original IDs. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select an undiscovered species to visit its zone and briefly track an individual. Select a discovery to examine it again.
+There are 78 catchable species including 67 fish, the day octopus, reef crab, Caribbean spiny lobster, scarlet skunk cleaner shrimp, common starfish, two brittle stars, two clams, blue mussel and queen scallop. The six glowing species use IDs 60–65, preserving earlier discoveries. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select an undiscovered species to visit its zone and briefly track an individual. Select a discovery to examine it again.
 
 | Game zone | Dive depth | Encounters |
 | --- | --- | --- |
 | Open water | 3.4 m | Yellowfin tuna, wahoo, mahi-mahi and other fast swimmers |
-| Reef | 6.2 m | Clownfish, tangs, butterflyfish, puffers, crabs, lobsters and shrimp |
+| Reef | 6.2 m | Clownfish, tangs, butterflyfish, moray eels, octopuses, stonefish, stingrays, puffers, crabs, lobsters and shrimp |
 | Slope | 15 m | Lionfish, groupers, wrasses and emperor angelfish |
-| Trench | 31 m | Coelacanth, orange roughy, pinecone fish and oarfish |
+| Trench | 30–31 m | Electric eel, coelacanth, orange roughy, pinecone fish and oarfish |
+| Abyss | 44–65 m | Lanternfish, marine hatchetfish and viperfish |
+| Abyss | 76–100 m | Humpback anglerfish, gulper eel and black dragonfish |
+
+Free-swimming fish normally found deeper than 40 m can travel up to 20 m above or below their usual depth. Other fish make shorter trips of 1–2 m. Each trip has a 99% chance of returning to the usual depth and a 1% chance of settling at the new depth. Sardines follow their school leader. Bottom dwellers stay near the sand.
 
 Depths, specimen measurements, rarity and swimming styles are gameplay settings. The fictional reserve combines different oceans and compresses real depth ranges. The generated fish illustrations are intended for play, not field identification.
 
 ## Playing
 
-- Drag to aim. Swim with WASD. Hold Shift + W or the on-screen Fast swim button to reach 10 m/s. Fish appear ahead as you travel. Slow down before you get close or they will flee. E rises, C descends, and the scroll wheel changes depth.
+- Drag to aim. Swim with WASD. Hold Shift + W or the on-screen Fast swim button to reach 10 m/s. Fish appear ahead as you travel. Slow down before you get close or they will flee. E rises, C descends, and the scroll wheel changes depth. You stop above the sand at 7.25 m. Gold sonar circles mark caves and long outlines mark trenches. Swim straight ahead for 10 m to reach the first cave or 34 m to reach the first trench. Trenches run east–west for 32 m. Hold C inside either outline to descend through the shelf. Daylight gradually fades from the entrance to about 18 m. Below 13 m you can swim freely through Midnight Trench and down to 100 m. Look for the black dragonfish near 97 m. Hold E under an opening to return.
+- Look northwest from the starting point for the first giant boulder. Small fish hide in the cracks for 3–6 seconds. Wait until they swim out to net them.
 - Swim forward to find more fish. Swimming unlocks additional individuals over the first 70 m, including three 18-fish sardine schools. New encounters continue beyond that. Aim the center dot at a single sardine to catch it.
-- Sharks are rare. The first patrol can appear after 65–110 m of forward travel. After a patrol ends, the next one needs another 120–165 m. Red dots on sonar mark sharks. When the warning appears, steer away and sprint until you are over 11 m away. If a shark approaches during a shot, press Shift or Fast swim to drop the net and escape. If caught you return to the boat with your journal intact. The sanctuary is safe.
+- You start with 100 HP and recover 1 HP per second of gameplay up to 100, even during attacks. Red sonar dots mark great barracudas, viperfish and sharks. After each bite, barracudas circle you before charging from a new angle. Sharks and viperfish back away before charging again. Sharks deal 40 damage per bite, barracudas 20 and viperfish 11. Sprint more than 11 m away to escape. Press Shift during a shot to drop the net. Fire the net at charging or retreating barracudas and viperfish to catch them and stop the attack. Sharks cannot be caught. Returning to the boat restores full health. At zero HP you return automatically with your journal intact. The sanctuary is safe.
+- Yellowfin tuna, wahoo and other fast open-water fish can burst sideways at 9 m/s. Approach slowly and lead the shot.
+- Barracudas and viperfish normally appear after 60–110 m of forward swimming. One in five dives can have an early viperfish in the deep. After an escape or catch, the same species needs another 175–255 m to reappear. Standard sharks stay at 50 m or shallower. Below 50 m the [bluntnose sixgill shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bluntnose-sixgill-shark/) patrols instead. Both are uncatchable. Shark patrols start after 145–195 m and recur after another 245–335 m.
 - Q pings sonar. Aim with the center dot. Click anywhere in the water, press Space or select Fire net to shoot straight ahead up to 20 m. Lead fast swimmers. The net travels at 15 m/s and retrieves the first catch automatically. A miss briefly retracts the net before you can shoot again.
 - Look for crabs and spiny lobsters walking on the sand and cleaner shrimp hovering above it. Six of each live on the reef. Use the journal to track an undiscovered species.
 - B switches between boat and dive. On the boat, open Net sight with Q or the action button to aim below the water.

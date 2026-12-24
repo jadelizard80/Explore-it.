@@ -265,14 +265,14 @@ export const additions = [
     "Precious",
   ],
   [
-    "White-spotted Puffer",
+    "White-spotted Pufferfish",
     "Arothron hispidus",
-    "Tropical seagrass meadows and quiet sandy lagoons.",
+    "Tropical seagrass meadows and quiet sandy lagoons. Keep clear of its spines.",
     32,
     760,
     "Reef",
     "hover",
-    "Common",
+    "Rare",
   ],
   [
     "Yellow Boxfish",

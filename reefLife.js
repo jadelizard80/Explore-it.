@@ -1,8 +1,18 @@
+import { skirtRock } from "./boulders.js";
+import { hunt } from "./hunting.js";
 import { LINE_METRES, RADAR_SCALE } from "./line.js";
 import * as T from "three";
 import { fish, scene, V } from "./ocean.js";
 import { patrol, rareShark, scheduleShark } from "./encounters.js";
-const shark = fish(9);
+import { sixgillModel } from "./sixgill.js";
+import { SIXGILL } from "./sharkDepth.js";
+const shallow = fish(9),
+  deepShark = sixgillModel();
+scene.add(deepShark);
+let shark = shallow;
+// Only the timed shark patrol fades in and out.
+shark.userData.mat.transparent = true;
+shark.userData.mat.forceSinglePass = true;
 let schedule = scheduleShark();
 const shell = new T.TextureLoader().load("/crab.webp");
 shell.colorSpace = T.SRGBColorSpace;
@@ -61,21 +71,30 @@ export function resetReef() {
   schedule = scheduleShark();
   shark.visible = false;
 }
-export function reefLife(t, dt, player, yaw, hidden, park, travel) {
+export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   const s =
     hidden || park ? null : rareShark(schedule, travel, player, yaw, dt);
+  shark.visible = false;
+  shark = s?.sixgill ? deepShark : shallow;
   shark.visible = !!s;
   if (!s) return { closest: Infinity, hit: false };
   const hit = patrol(s, player, yaw, dt);
+  if (!s.alert && !s.cooldown && s.remaining > 1.5) hunt(s, school, dt, true);
+  skirtRock(s);
   shark.position.copy(s.position);
-  shark.scale.setScalar(player.y < -18 ? 4.2 : 3.4);
+  shark.scale.setScalar(s.size);
   shark.rotation.set(0, s.heading, -s.pitch, "YXZ");
   shark.userData.phase.value += dt * (1.6 + 1.6 * s.speed);
   shark.userData.mat.opacity = Math.min(
     s.fade,
     s.alert ? 1 : Math.max(0, s.remaining / 1.5),
   );
-  return { closest: s.alert ? player.distanceTo(s.position) : Infinity, hit };
+  return {
+    name: s.sixgill ? SIXGILL : "Shark",
+    closest: s.alert ? player.distanceTo(s.position) : Infinity,
+    hit,
+    retreat: !!s.retreat,
+  };
 }
 export function dangerDots(ctx, player, yaw) {
   if (!shark.visible) return;
@@ -98,5 +117,5 @@ export function scatter(f, flee) {
     shark.visible &&
     shark.position.distanceToSquared(f.position) < 6.25
   )
-    flee(f, shark.position);
+    flee(f, shark.position, false);
 }

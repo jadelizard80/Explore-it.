@@ -1,22 +1,9 @@
 import * as T from "three";
 
-// Fixed grid in world space. Recycle the outer rows only beyond the fog.
-const spacing = 6,
-  radius = 4;
-function hash(x, z, seed) {
-  const n = Math.sin(x * 153.48 + z * 71.17 + seed * 93.6) * 43758.5453;
-  return n - Math.floor(n);
-}
-export function patchAt(x, z) {
-  const width = 1.6 + hash(x, z, 1) * 1.76;
-  return {
-    x: spacing * (x + 0.4 + 0.2 * hash(x, z, 2)),
-    z: spacing * (z + 0.32 + 0.36 * hash(x, z, 3)),
-    width,
-    angle: (hash(x, z, 4) - 0.5) * 0.76,
-    atlas: Math.floor(hash(x, z, 5) * 4),
-  };
-}
+import { patchAt, spacing, coralBend, coralShape } from "./coral.js";
+import { hasCoral, SAND_Y } from "./caves.js";
+export { patchAt };
+const radius = 4;
 export function createTerrain(scene, atlas, common, water) {
   const group = new T.Group();
   scene.add(group);
@@ -40,7 +27,7 @@ export function createTerrain(scene, atlas, common, water) {
     vec4 texel=texture2D(atlas,lookup);
     if(texel.a<.22) discard;
     float d=distance(world,cameraPosition);
-    float visibility=(1.-smoothstep(11.,20.,d))*smoothstep(1.2,3.5,d)*smoothstep(-8.06,-7.94,world.y);
+    float visibility=(1.-smoothstep(11.,20.,d))*smoothstep(-8.06,-7.94,world.y);
     float haze=1.-exp(-.004*d*d);
     vec3 color=texel.rgb*(.89+.38*caustic(world.xz+world.y*.42));
     color=mix(color,vec3(.015,.39,.61),haze)*light;
@@ -48,15 +35,12 @@ export function createTerrain(scene, atlas, common, water) {
   }`,
   });
   const geometries = Array.from({ length: 4 }, (_, i) => {
-    const g = new T.PlaneGeometry(1, 0.665, 38, 22);
+    const g = new T.PlaneGeometry(1, coralShape.height, 38, 22);
     const { position, uv } = g.attributes;
     for (let j = 0; j < position.count; j++) {
       const u = uv.getX(j),
         v = uv.getY(j);
-      position.setZ(
-        j,
-        0.13 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) + 0.06 * (1 - v),
-      );
+      position.setZ(j, coralBend(u, v));
       uv.setXY(j, ((i % 2) + u) * 0.5, (1 - Math.floor(i / 2) + v) * 0.5);
     }
     return g;
@@ -66,8 +50,8 @@ export function createTerrain(scene, atlas, common, water) {
     patch.renderOrder = -4;
     const flank = new T.Mesh(geometries[1], mat);
     flank.rotation.y = Math.PI * 0.5;
-    flank.position.set(0.07, -0.072, -0.065);
-    flank.scale.setScalar(0.72);
+    flank.position.copy(coralShape.flank);
+    flank.scale.setScalar(coralShape.scale);
     flank.renderOrder = -4;
     patch.add(flank);
     group.add(patch);
@@ -87,11 +71,16 @@ export function createTerrain(scene, atlas, common, water) {
       for (let z = cz - radius; z <= cz + radius; z++) {
         const p = patchAt(x, z),
           mesh = patches[j++];
+        mesh.visible = hasCoral(p);
         mesh.geometry = geometries[p.atlas];
         mesh.children[0].geometry = geometries[(p.atlas + 1) % 4];
         mesh.scale.setScalar(p.width);
         mesh.rotation.y = p.angle;
-        mesh.position.set(p.x, -8.04 + p.width * 0.242, p.z);
+        mesh.position.set(
+          p.x,
+          SAND_Y + 0.01 + p.width * coralShape.center,
+          p.z,
+        );
       }
   };
 }

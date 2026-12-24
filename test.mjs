@@ -1,4 +1,5 @@
 import "./behaviors.test.mjs";
+import sharp from "sharp";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium } from "playwright";
@@ -29,6 +30,242 @@ try {
       });
   await wait(2300);
   await snap("dive");
+  await p.waitForFunction(
+    () => document.querySelector("#toast").textContent.includes(" ate "),
+    null,
+    { timeout: 35000 },
+  );
+  assert.match(
+    await p.innerText("#toast"),
+    /^(Moray eel|Octopus) ate (Reef Crab|Caribbean Spiny Lobster)$/,
+  );
+  await snap("reef-hunt");
+  await p.click("#book");
+  await p.click('[data-id="66"]');
+  await p.waitForSelector("#tag");
+  await snap("stonefish-sand");
+  await p.keyboard.down("w");
+  await p.waitForFunction(
+    () => document.querySelector("#hp").textContent === "40",
+    null,
+    { timeout: 10000 },
+  );
+  await p.keyboard.up("w");
+  assert.match(await p.innerText("#toast"), /Stonefish.*60 HP/);
+  await wait(600);
+  assert.equal(await p.innerText("#hp"), "40");
+  await p.keyboard.press("b");
+  await p.keyboard.press("b");
+  await p.click("#book");
+  for (const [id, name] of [
+    [69, "Spotted Moray Eel"],
+    [70, "Day Octopus"],
+    [66, "Reef Stonefish"],
+    [67, "Electric Eel"],
+    [68, "Bluespotted Stingray"],
+    [36, "White-spotted Pufferfish"],
+    [42, "Red Lionfish"],
+  ]) {
+    await p.click('[data-id="' + id + '"]');
+    await p.waitForSelector("#tag");
+    await p.keyboard.press("Space");
+    await p.waitForSelector("#examine", { timeout: 10000 });
+    assert.equal(await p.innerText("#examine h1"), name);
+    await snap("hazard-" + id);
+    await p.click("#release");
+    await p.click("#book");
+  }
+  await p.click("#close");
+  assert.equal(await p.innerText("#hp"), "100");
+  await p.click("#book");
+  await p.click('[data-id="24"]');
+  await p.waitForSelector("#warning");
+  assert.match(await p.innerText("#warning"), /Barracuda.*20 HP per bite/);
+  await p.waitForFunction(
+    () => document.querySelector("#hp").textContent === "80",
+  );
+  assert.match(await p.innerText("#warning"), /Circling/);
+  await snap("barracuda-80");
+  await p.waitForFunction(
+    () => document.querySelector("#hp").textContent === "81",
+  );
+  await p.waitForFunction(
+    () => document.querySelector("#hp").textContent === "82",
+  );
+  await p.waitForFunction(
+    () => Number(document.querySelector("#hp").textContent) < 80,
+  );
+  assert.ok(Number(await p.innerText("#hp")) >= 62);
+  assert.match(await p.innerText("#warning"), /Circling/);
+  await p.keyboard.press("b");
+  assert.equal(await p.innerText("#hp"), "100");
+  assert.equal(await p.isVisible("#warning"), false);
+  await p.keyboard.press("b");
+  await p.click("#goals");
+  const failedGoal = await p.innerText("#goal strong");
+  await p.click("#book");
+  await p.click('[data-id="24"]');
+  await p.waitForFunction(
+    () => Number(document.querySelector("#hp").textContent) <= 33,
+    null,
+    { timeout: 90000 },
+  );
+  await snap("low-health");
+  await p.waitForFunction(() =>
+    document.querySelector("#boat").textContent.includes("Dive"),
+  );
+  assert.equal(await p.innerText("#hp"), "100");
+  assert.match(
+    await p.innerText("#toast"),
+    /You died\s+You ran out of health after a bite from a great barracuda\./,
+  );
+  const newGoal = await p.innerText("#goal strong");
+  assert.notEqual(newGoal, failedGoal);
+  const deathMessage = await p.innerText("#toast");
+  assert.ok(deathMessage.includes("Goal failed · " + failedGoal));
+  assert.ok(deathMessage.includes("New goal · Catch " + newGoal));
+  await snap("death");
+  await p.keyboard.press("b");
+  await p.waitForFunction(
+    () => document.querySelector("#depth").textContent === "6.2",
+  );
+  await p.keyboard.down("w");
+  await p.waitForFunction(() =>
+    document.querySelector("#place").textContent.includes("C to dive"),
+  );
+  await p.keyboard.up("w");
+  await snap("cave");
+  await p.keyboard.down("c");
+  await p.waitForFunction(
+    () => document.querySelector("#place").textContent === "Reef cave",
+  );
+  await p.keyboard.up("c");
+  await snap("shaft");
+  await p.mouse.wheel(0, 1600);
+  await p.waitForFunction(
+    () => document.querySelector("#place").textContent === "Midnight Trench",
+  );
+  // Sample open water away from the HUD, using the median to ignore fish.
+  async function waterBrightness() {
+    const image = await p.screenshot({
+      clip: { x: 100, y: 200, width: 400, height: 220 },
+    });
+    const blue = await sharp(image).extractChannel("blue").raw().toBuffer();
+    return blue.sort()[Math.floor(blue.length / 2)];
+  }
+  const levels = [await waterBrightness()];
+  for (const delta of [1500, 1500, 1500]) {
+    const previous = Number(await p.innerText("#depth"));
+    await p.mouse.wheel(0, delta);
+    await p.waitForFunction(
+      (d) => Number(document.querySelector("#depth").textContent) > d + 18,
+      previous,
+    );
+    levels.push(await waterBrightness());
+  }
+  await p.mouse.wheel(0, 9000);
+  await p.waitForFunction(
+    () => document.querySelector("#depth").textContent === "100.0",
+  );
+  assert.equal(await p.innerText("#place"), "Abyss");
+  await snap("abyss");
+  levels.push(await waterBrightness());
+  console.log("Water brightness from trench to abyss", levels);
+  assert.ok(
+    levels.every((v, i) => !i || v < levels[i - 1]),
+    "Water darkens throughout the descent",
+  );
+  // Look down at a dragonfish 4.8 m below us, in the old fade range.
+  await p.mouse.wheel(0, -600);
+  await p.waitForFunction(
+    () => document.querySelector("#depth").textContent === "92.2",
+  );
+  await p.mouse.move(640, 460);
+  await p.mouse.down();
+  await p.mouse.move(640, 200);
+  await p.mouse.up();
+  await snap("dragonfish-angle");
+  const solid = await p.evaluate(async () => {
+    const { scene } = await import("/ocean.js");
+    const fish = scene.children.filter(
+      (a) => a.visible && a.userData.mat?.map?.image?.src?.endsWith("/64.webp"),
+    );
+    return (
+      fish.length > 0 &&
+      fish.every(
+        ({ userData: { mat } }) =>
+          !mat.transparent &&
+          mat.opacity === 1 &&
+          mat.depthWrite &&
+          mat.alphaTest > 0,
+      )
+    );
+  });
+  assert.ok(
+    solid,
+    "Visible dragonfish must stay opaque near the habitat boundary",
+  );
+  await p.mouse.wheel(0, -9000);
+  await p.waitForFunction(() =>
+    document.querySelector("#place").textContent.includes("C to dive"),
+  );
+  await p.reload();
+  await p.waitForFunction(
+    () => document.querySelector("#depth").textContent === "6.2",
+  );
+  await p.keyboard.down("Shift");
+  await p.keyboard.down("w");
+  await p.waitForFunction(
+    () => document.querySelector("#place").textContent === "Trench · C to dive",
+  );
+  await p.keyboard.up("w");
+  await p.keyboard.up("Shift");
+  await snap("trench-mouth");
+  await p.keyboard.down("c");
+  await p.waitForFunction(
+    () => Number(document.querySelector("#depth").textContent) >= 9.8,
+  );
+  await p.keyboard.up("c");
+  assert.equal(await p.innerText("#place"), "Reef trench");
+  await p.mouse.move(970, 380);
+  await p.mouse.down();
+  await p.mouse.move(446, 380);
+  await p.mouse.up();
+  await snap("trench-length");
+  const shade = () =>
+    p.evaluate(async () => (await import("/ocean.js")).common.deep.value);
+  const entryShade = await shade();
+  assert.ok(
+    entryShade > 0 && entryShade < 0.4,
+    "Daylight remains at trench entry",
+  );
+  await p.mouse.wheel(0, 600);
+  await p.waitForFunction(
+    () => document.querySelector("#place").textContent === "Trench · E to rise",
+  );
+  await p.waitForFunction(
+    async () => (await import("/ocean.js")).common.deep.value > 0.8,
+  );
+  await p.mouse.wheel(0, -900);
+  await p.waitForFunction(
+    () => document.querySelector("#place").textContent === "Trench · C to dive",
+  );
+  await p.reload();
+  await p.waitForFunction(
+    () => document.querySelector("#depth").textContent === "6.2",
+  );
+  await p.mouse.wheel(0, 3000);
+  await p.waitForFunction(
+    () => document.querySelector("#depth").textContent === "7.3",
+  );
+  await p.keyboard.down("c");
+  await wait(600);
+  await p.keyboard.up("c");
+  assert.equal(await p.innerText("#depth"), "7.3");
+  await p.reload();
+  await p.waitForFunction(
+    () => document.querySelector("#depth").textContent === "6.2",
+  );
   assert.equal(await p.isVisible("#warning"), false);
   await p.keyboard.down("w");
   await p.waitForTimeout(1250);
@@ -51,7 +288,36 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 60);
+  assert.equal(await p.locator("#entries .item").count(), 78);
+  for (const [id, name] of [
+    [24, "Great Barracuda"],
+    [62, "Viperfish"],
+  ]) {
+    await p.click('[data-id="' + id + '"]');
+    await p.waitForSelector("#warning");
+    assert.match(await p.innerText("#warning"), /Fire net/);
+    await p.keyboard.press("Space");
+    await p.waitForSelector("#examine", { timeout: 10000 });
+    assert.equal(await p.innerText("#examine h1"), name);
+    assert.equal(await p.locator("#hp").textContent(), "100");
+    await p.click("#release");
+    await p.click("#book");
+  }
+  await p.fill("#searchFish", "Shark");
+  assert.equal(await p.locator("#entries .item:visible").count(), 0);
+  await p.fill("#searchFish", "");
+  await p.locator("#area").selectOption("Abyss");
+  assert.equal(await p.locator("#entries .item:visible").count(), 6);
+  await p.click('[data-id="64"]');
+  await p.waitForSelector("#tag");
+  assert.equal(await p.innerText("#depth"), "97.0");
+  await snap("dragonfish");
+  await p.keyboard.press("Space");
+  await p.waitForSelector("#examine", { timeout: 10000 });
+  assert.equal(await p.innerText("#examine h1"), "Black Dragonfish");
+  await snap("dragonfish-close");
+  await p.click("#release");
+  await p.click("#book");
   await p.locator("#area").selectOption("Trench");
   await p.fill("#searchFish", "Latimeria");
   assert.equal(await p.locator("#entries .item:visible").count(), 1);
@@ -77,6 +343,9 @@ try {
   await p.waitForSelector("#examine");
   await wait(600);
   assert.equal(await p.innerText("#examine h1"), "Ocellaris Clownfish");
+  const wildFacts = await p.innerText("#examine table");
+  assert.match(wildFacts, /Predators/);
+  assert.match(wildFacts, /Adult size/);
   await snap("clownfish");
   await p.click("#save", { timeout: 5000 });
   await p.reload();
@@ -85,6 +354,7 @@ try {
   assert.match(await p.innerText("dialog"), /Saved/);
   await snap("journal");
   await p.click('[data-id="10"]');
+  assert.equal(await p.innerText("#examine table"), wildFacts);
   assert.equal(await p.innerText("#examine h1"), "Ocellaris Clownfish");
   await p.click("#release");
   await p.click('[data-id="9"]');
@@ -97,6 +367,13 @@ try {
   for (const [id, name] of [
     [58, "Caribbean Spiny Lobster"],
     [59, "Scarlet Skunk Cleaner Shrimp"],
+    [71, "Common Starfish"],
+    [72, "Common Brittle Star"],
+    [73, "Black Brittle Star"],
+    [74, "Hard Clam"],
+    [75, "Manila Clam"],
+    [76, "Blue Mussel"],
+    [77, "Queen Scallop"],
   ]) {
     await p.click('[data-id="' + id + '"]');
     await p.waitForSelector("#tag");
@@ -104,7 +381,7 @@ try {
     await p.waitForSelector("#examine", { timeout: 10000 });
     assert.equal(await p.innerText("#examine h1"), name);
     await wait(700);
-    await snap(id === 58 ? "lobster" : "shrimp");
+    await snap(id === 58 ? "lobster" : id === 59 ? "shrimp" : "star-" + id);
     await p.click("#save");
     await p.click("#book");
     assert.match(await p.innerText('[data-id="' + id + '"]'), /Saved/);

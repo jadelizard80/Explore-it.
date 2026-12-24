@@ -1,3 +1,5 @@
+import { bivalves } from "./bivalves.js";
+import { stars } from "./stars.js";
 export const species = [
   [
     "Mandarinfish",
@@ -80,15 +82,24 @@ export const species = [
     310,
   ],
 ];
-export const CRAB = 9;
+export const SARDINE = 8,
+  CRAB = 9;
 
 // Append only. Existing journal saves use these indices.
+import { newFish, STONEFISH } from "./hazards.js";
+import { abyss } from "./abyss.js";
 import { additions } from "./fishGuide.js";
 export const FIRST_NEW = species.length;
 export const zones = species.map((_, i) =>
   i === 7 ? "Trench" : i === 8 ? "Open water" : "Reef",
 );
-export const depths = { Reef: 6.2, "Open water": 3.4, Slope: 15, Trench: 31 };
+export const depths = {
+  Reef: 6.2,
+  "Open water": 3.4,
+  Slope: 15,
+  Trench: 31,
+  Abyss: 75,
+};
 for (const [name, latin, habitat, length, grams, zone, , rarity] of additions) {
   species.push([name, latin, rarity, habitat, length, grams]);
   zones.push(zone);
@@ -110,6 +121,15 @@ export function additionalSpawns() {
     .concat([
       [-2.52, -7.88, -4.35, 1.02],
       [-0.76, -6.98, -3.25, 0.44],
+      ...abyss.map(({ depth, size }, i) => [
+        i % 2 ? -1.2 : 1.2,
+        -depth,
+        -16,
+        size,
+      ]),
+      ...newFish.map((f) => f.spawn),
+      ...stars.map((f) => f.spawn),
+      ...bivalves.map((f) => f.spawn),
     ]);
 }
 
@@ -137,4 +157,23 @@ species.push(
 zones.push("Reef", "Reef");
 export function shellfish(i) {
   return i === LOBSTER || i === SHRIMP;
+}
+
+export const FIRST_ABYSS = species.length;
+for (const { entry } of abyss) {
+  species.push(entry);
+  zones.push("Abyss");
+}
+for (const f of newFish) {
+  species.push(f.entry);
+  zones.push(f.zone);
+}
+for (const { entry } of [...stars, ...bivalves]) {
+  species.push(entry);
+  zones.push("Reef");
+}
+export function habitatDepth(id) {
+  if (id >= STONEFISH && zones[id] !== "Reef")
+    return -newFish[id - STONEFISH].spawn[1];
+  return abyss[id - FIRST_ABYSS]?.depth ?? depths[zones[id]];
 }
