@@ -51,7 +51,7 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 58);
+  assert.equal(await p.locator("#entries .item").count(), 60);
   await p.locator("#area").selectOption("Trench");
   await p.fill("#searchFish", "Latimeria");
   assert.equal(await p.locator("#entries .item:visible").count(), 1);
@@ -66,24 +66,15 @@ try {
   await p.waitForFunction(() =>
     document.querySelector("#tag").textContent.includes("Ocellaris Clownfish"),
   );
-  const box = await p.locator("#tag").boundingBox();
-  await p.mouse.click(box.x + box.width / 2, box.y + 78);
-  assert.match(await p.innerText("#toast"), /Casting/);
-  const strike = async () => {
-    await p.waitForSelector("#action.strike", { timeout: 16000 });
-    await p.keyboard.press("Space");
-  };
-  await strike();
-  await p.waitForSelector("#fight", { timeout: 12000 });
-  await snap("fight");
-  for (let j = 0; j < 290; j++) {
-    if (await p.isVisible("#examine")) break;
-    const strain = parseInt((await p.innerText("#strain")).match(/\d+/)?.[0]);
-    if (strain < 43) await p.mouse.down();
-    if (strain > 67) await p.mouse.up();
-    await wait(110);
-  }
-  await p.mouse.up();
+  // An off-center click should catch the fish under the center dot.
+  await p.mouse.click(230, 200);
+  await p.waitForFunction(
+    () => document.querySelector("#action").textContent.includes("Retrieving"),
+    null,
+    { timeout: 10000 },
+  );
+  await snap("net");
+  await p.waitForSelector("#examine");
   await wait(600);
   assert.equal(await p.innerText("#examine h1"), "Ocellaris Clownfish");
   await snap("clownfish");
@@ -96,6 +87,28 @@ try {
   await p.click('[data-id="10"]');
   assert.equal(await p.innerText("#examine h1"), "Ocellaris Clownfish");
   await p.click("#release");
+  await p.click('[data-id="9"]');
+  await p.waitForSelector("#tag");
+  await p.keyboard.press("Space");
+  await p.waitForSelector("#examine", { timeout: 10000 });
+  assert.equal(await p.innerText("#examine h1"), "Reef Crab");
+  await p.click("#release");
+  await p.click("#book");
+  for (const [id, name] of [
+    [58, "Caribbean Spiny Lobster"],
+    [59, "Scarlet Skunk Cleaner Shrimp"],
+  ]) {
+    await p.click('[data-id="' + id + '"]');
+    await p.waitForSelector("#tag");
+    await p.keyboard.press("Space");
+    await p.waitForSelector("#examine", { timeout: 10000 });
+    assert.equal(await p.innerText("#examine h1"), name);
+    await wait(700);
+    await snap(id === 58 ? "lobster" : "shrimp");
+    await p.click("#save");
+    await p.click("#book");
+    assert.match(await p.innerText('[data-id="' + id + '"]'), /Saved/);
+  }
   await p.click("#park");
   await wait(1000);
   await snap("park");
@@ -113,16 +126,71 @@ try {
   await snap("night");
   await p.click("#boat");
   await p.click("#action");
-  assert.match(await p.innerText("#toast"), /20.0 m/);
-  await strike();
-  await p.waitForSelector("#fight");
-  await p.keyboard.down("Space");
-  await p.waitForSelector("#fight", { state: "hidden", timeout: 15000 });
-  await p.keyboard.up("Space");
-  assert.match(await p.innerText("#toast"), /Line snapped/);
+  assert.match(await p.innerText("#action"), /Fire net/);
+  await p.mouse.move(640, 170);
+  await p.mouse.down();
+  await p.mouse.move(640, 530);
+  await p.mouse.up();
+  await p.evaluate(() => new Promise(requestAnimationFrame));
+  // Mouse position must never steer the net away from the center dot.
+  const aim = await p.locator("#aim").boundingBox();
+  const cx = aim.x + aim.width / 2,
+    cy = aim.y + aim.height / 2;
+  for (const [x, y] of [
+    [310, 115],
+    [950, 134],
+    [640, 380],
+  ]) {
+    await p.evaluate(async () => {
+      const { scene, camera } = await import("/ocean.js");
+      const net = scene.getObjectByName("Catch net");
+      window.shotSamples = [];
+      function sample() {
+        if (
+          net.visible &&
+          document.querySelector("#action").textContent.includes("Net away")
+        ) {
+          const point = net.position.clone().project(camera);
+          window.shotSamples.push([
+            ((1 + point.x) * innerWidth) / 2,
+            ((1 - point.y) * innerHeight) / 2,
+          ]);
+        }
+        if (!window.shotSamples.length || net.visible)
+          requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
+    if (x === 640) await p.keyboard.press("Space");
+    else await p.mouse.click(x, y);
+    await p.waitForFunction(
+      () =>
+        window.shotSamples.length > 0 &&
+        !document.querySelector("#action").disabled,
+      null,
+      { timeout: 20000 },
+    );
+    const samples = await p.evaluate(() => window.shotSamples);
+    assert.ok(samples.length > 3);
+    for (const [px, py] of samples)
+      assert.ok(Math.hypot(px - cx, py - cy) < 0.5, "Net drifted from aim");
+    console.log(
+      "Verified centered shot for input at",
+      x,
+      y,
+      "over",
+      samples.length,
+      "frames",
+    );
+  }
+
+  await p.waitForFunction(() =>
+    document.querySelector("#toast").textContent.includes("Miss"),
+  );
+  await p.waitForFunction(() => !document.querySelector("#action").disabled);
   assert.deepEqual(errors, []);
   console.log(
-    "Catch, save, reload, sanctuary, travel, boat cast and line snap passed.",
+    "Catch, save, reload, sanctuary, travel, boat sight, miss and reload passed.",
   );
 } finally {
   await browser.close();

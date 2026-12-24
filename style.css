@@ -75,7 +75,6 @@ nav,
 #controls,
 #readout,
 #radar,
-#fight,
 #toast {
   position: absolute;
 }
@@ -126,8 +125,7 @@ nav button,
 }
 #compass,
 #controls,
-#toast,
-#fight {
+#toast {
   left: 50%;
   transform: translateX(-50%);
 }
@@ -269,7 +267,6 @@ kbd {
 #scope {
   width: 100%;
 }
-#fight,
 #toast {
   bottom: calc(var(--edge) + 74px);
   width: min(335px, 85vw);
@@ -283,17 +280,6 @@ kbd {
   transition: 0.3s;
   pointer-events: none;
   text-shadow: 0 1px 4px black;
-}
-.track {
-  height: 6px;
-  background: #001a24aa;
-  border-radius: 8px;
-  margin-top: 10px;
-  overflow: hidden;
-}
-#bar {
-  height: 100%;
-  background: #79ffd9;
 }
 dialog {
   color: white;
@@ -489,10 +475,6 @@ button:disabled {
 }
 #boost.active {
   color: #84ffe5;
-}
-#controls .strike {
-  background: #ffda87;
-  box-shadow: 0 0 28px #ffc04888;
 }
 #warning {
   position: absolute;

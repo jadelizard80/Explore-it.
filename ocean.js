@@ -2,6 +2,7 @@ import shapesData from "./fishShapes.json";
 import { additions } from "./fishGuide.js";
 import { createTerrain } from "./terrain.js";
 import * as T from "three";
+export { T };
 export const V = T.Vector3,
   renderer = new T.WebGLRenderer({ antialias: true }),
   scene = new T.Scene(),
@@ -20,8 +21,8 @@ const uni = (x) => ({ value: x }),
   light = uni(new V(1, 1, 1)),
   scan = uni(0),
   showcase = uni(0);
-const common = { time, deep, light, scan, showcase };
-const water = `
+export const common = { time, deep, light, scan, showcase };
+export const water = `
 uniform float time,deep,scan,showcase;
 uniform vec3 light;
 float caustic(vec2 p){
@@ -271,7 +272,7 @@ export function ocean(
   angling,
 ) {
   time.value = t;
-  scan.value = ping;
+  scan.value = inspect ? 0 : ping;
   showcase.value = +inspect;
   deep.value = T.MathUtils.smoothstep(depth, 11, 29);
   const u = sky.uniforms;

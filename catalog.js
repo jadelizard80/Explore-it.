@@ -75,7 +75,7 @@ export const species = [
     "Reef Crab",
     "Brachyura",
     "Reef resident",
-    "Sandy channels between coral heads. Let the bait settle on the bottom, then set the hook when the crab grips it.",
+    "Sandy channels between coral heads. Watch for sideways movement and aim just ahead of the shell.",
     14,
     310,
   ],
@@ -93,20 +93,48 @@ for (const [name, latin, habitat, length, grams, zone, , rarity] of additions) {
   species.push([name, latin, rarity, habitat, length, grams]);
   zones.push(zone);
 }
-export const boatSpecies = zones.flatMap((zone, i) =>
-  zone === "Open water" && i >= FIRST_NEW ? [i] : [],
-);
 export function additionalSpawns() {
-  return additions.map((entry, id) => {
-    const angle = id * 2.39996;
-    const radius = 6.5 + ((id * 7) % 11);
-    const depth = depths[entry[5]];
-    const size = 0.4 + Math.sqrt(entry[3]) * 0.126;
-    return [
-      Math.sin(angle) * radius,
-      -depth + Math.sin(id * 1.6) * 1.16,
-      -Math.cos(angle) * radius,
-      size,
-    ];
-  });
+  return additions
+    .map((entry, id) => {
+      const angle = id * 2.39996;
+      const radius = 6.5 + ((id * 7) % 11);
+      const depth = depths[entry[5]];
+      const size = 0.4 + Math.sqrt(entry[3]) * 0.126;
+      return [
+        Math.sin(angle) * radius,
+        -depth + Math.sin(id * 1.6) * 1.16,
+        -Math.cos(angle) * radius,
+        size,
+      ];
+    })
+    .concat([
+      [-2.52, -7.88, -4.35, 1.02],
+      [-0.76, -6.98, -3.25, 0.44],
+    ]);
+}
+
+// Keep the original fish texture and save IDs intact.
+export const LOBSTER = species.length;
+export const SHRIMP = LOBSTER + 1;
+species.push(
+  [
+    "Caribbean Spiny Lobster",
+    "Panulirus argus",
+    "Rare",
+    "Sandy reef ledges and rocky shelters in the Caribbean. Look for the long striped antennae sweeping above the sand.",
+    42,
+    1350,
+  ],
+  [
+    "Scarlet Skunk Cleaner Shrimp",
+    "Lysmata amboinensis",
+    "Precious",
+    "Indo-Pacific reef cleaning stations. Watch for white antennae waving as the shrimp hovers, then darts backward.",
+    6,
+    3,
+  ],
+);
+zones.push("Reef", "Reef");
+export function shellfish(i) {
+  return i === LOBSTER || i === SHRIMP;
 }

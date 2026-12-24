@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Vector3 } from "three";
-import { createSwimmer, moveFish, updateFight } from "./behaviors.js";
+import { createSwimmer, moveFish } from "./behaviors.js";
 
 test("A sprint spooks a nearby fish that tolerates a slow approach", () => {
   const fish = createSwimmer([0, 0, -3, 1], 2),
     player = new Vector3();
-  moveFish(fish, 0.02, player, 0, 2.3, false, null);
+  moveFish(fish, 0.02, player, 0, 2.3, false);
   assert.equal(fish.panic, 0);
-  moveFish(fish, 0.02, player, 0, 8, false, null);
+  moveFish(fish, 0.02, player, 0, 8, false);
   assert.ok(fish.panic > 0);
 });
 test("A long swim encounters fish beyond the starting reef", () => {
@@ -17,39 +17,31 @@ test("A long swim encounters fish beyond the starting reef", () => {
   let encounters = 0;
   for (let i = 0; i < 600; i++) {
     player.z -= 0.16;
-    moveFish(fish, 0.02, player, 0, 8, false, null);
+    moveFish(fish, 0.02, player, 0, 8, false);
     if (fish.arrival < 0.04 && fish.position.z < player.z - 8) encounters++;
   }
   assert.ok(encounters >= 4);
 });
-for (let i = 0; i < 10; i++) {
-  test("Species " + i + " rewards tension management", () => {
-    const fish = createSwimmer([0, 0, -4, 1], i);
-    for (const mode of ["snap", "escape", "land"]) {
-      const line = {
-        tension: 0.29,
-        progress: 0,
-        energy: 1,
-        run: 0,
-        next: 0,
-        slack: 0,
-        side: 1,
-        drift: 0,
-      };
-      let held = mode === "snap",
-        result;
-      for (let n = 0; n < 3500; n++) {
-        if (mode === "land")
-          held = line.tension < 0.38 || (held && line.tension < 0.68);
-        result = updateFight(fish, line, 0.02, held, 0.55);
-        if (!["rest", "run"].includes(result)) break;
-      }
-      assert.equal(result, mode);
-    }
-  });
-}
-
-import { patrols, patrol, population, swimInSchool } from "./encounters.js";
+test("Net sweeps across fish and crabs, misses off-axis and stops at 20 m", () => {
+  const p = new Vector3(),
+    ray = new Vector3(0, 0, -1);
+  for (const i of [0, 9]) {
+    const f = createSwimmer([0, 0, -4, 1], i);
+    assert.equal(hitDistance(p, ray, 2, 3, f), Infinity);
+    assert.equal(hitDistance(p, ray, 3, 5, f), 4);
+    f.position.x = 1;
+    assert.equal(hitDistance(p, ray, 3, 5, f), Infinity);
+    f.position.set(0, 0, -20.01);
+    assert.equal(hitDistance(p, ray, 19, 20, f), Infinity);
+  }
+});
+import {
+  forage,
+  patrols,
+  patrol,
+  population,
+  swimInSchool,
+} from "./encounters.js";
 test("Swimming forward unlocks distinct individuals and full sardine schools", () => {
   const reef = population(Array.from({ length: 10 }, () => [0, -6, -5, 1]));
   const count = (meters) =>
@@ -114,13 +106,12 @@ test("Crabs stay on the sand, and revisiting a grid cell preserves the same cora
   assert.deepEqual(patchAt(0, -1), first);
 });
 
-import { inRange, limitCast } from "./line.js";
-test("Fishing reaches 20 m in three dimensions and rejects longer casts", () => {
+import { inRange, hitDistance } from "./line.js";
+test("Fishing reaches 20 m in three dimensions and rejects longer shots", () => {
   const p = new Vector3(3, -6, 12);
   assert.ok(inRange(p, new Vector3(3, -6, -8)));
   assert.ok(inRange(p, new Vector3(15, -22, 12)));
   assert.ok(!inRange(p, new Vector3(3, -6, -8.01)));
-  assert.equal(limitCast(p, new Vector3(3, -6, -15)).distanceTo(p), 20);
 });
 
 import {
@@ -129,14 +120,16 @@ import {
   additionalSpawns,
   FIRST_NEW,
   CRAB,
+  LOBSTER,
+  SHRIMP,
 } from "./catalog.js";
 import { existsSync } from "node:fs";
 import shapesData from "./fishShapes.json" with { type: "json" };
 test("All additions have a unique catch record, image and real movement profile", () => {
-  assert.equal(species.length, 58);
+  assert.equal(species.length, 60);
   assert.equal(species[CRAB][0], "Reef Crab");
   assert.equal(new Set(species.map((s) => s[1])).size, species.length);
-  assert.equal(shapesData.length, species.length - FIRST_NEW);
+  assert.equal(shapesData.length, LOBSTER - FIRST_NEW);
   const positions = [
     ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
     ...additionalSpawns(),
@@ -154,23 +147,35 @@ test("All additions have a unique catch record, image and real movement profile"
     assert.ok(Math.abs(park[i].position.y + 6.2) < 2);
     assert.ok(zones[i]);
     assert.ok(f.cruise > 0 && f.power > 0 && f.turn > 0);
-    let line = {
-      tension: 0.29,
-      energy: 1,
-      run: 0,
-      next: 0,
-      side: 1,
-      progress: 0,
-      drift: 0,
-      slack: 0,
-    };
-    let held = true,
-      result;
-    for (let j = 0; j < 4000; j++) {
-      held = line.tension < 0.38 || (held && line.tension < 0.68);
-      result = updateFight(f, line, 0.02, held, 0.55);
-      if (["land", "escape", "snap"].includes(result)) break;
+    f.position.set(0, 0, -5);
+    assert.ok(
+      Number.isFinite(
+        hitDistance(new Vector3(), new Vector3(0, 0, -1), 4, 6, f),
+      ),
+    );
+  }
+});
+
+test("Lobsters walk on sand and shrimp hover above it in the reef and sanctuary", () => {
+  for (const park of [true, false]) {
+    const reef = population(
+      [
+        ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+        ...additionalSpawns(),
+      ],
+      park,
+    );
+    for (const i of [LOBSTER, SHRIMP]) {
+      const group = reef.filter((f) => f.i === i);
+      assert.equal(group.length, 6);
+      for (const f of group) {
+        const start = f.position.clone();
+        for (let n = 0; n < 80; n++)
+          forage(f, 0.025, new Vector3(0, -6, 0), 0, n * 0.025, i, park);
+        assert.ok(f.position.distanceTo(start) > 0.01);
+        if (i === LOBSTER) assert.equal(f.position.y, -7.88);
+        else assert.ok(f.position.y > -7.6);
+      }
     }
-    assert.equal(result, "land", species[i][0]);
   }
 });

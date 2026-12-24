@@ -1,5 +1,13 @@
 import { LINE_METRES } from "./line.js";
-import { CRAB, FIRST_NEW, depths, species, zones } from "./catalog.js";
+import {
+  CRAB,
+  SHRIMP,
+  shellfish,
+  FIRST_NEW,
+  depths,
+  species,
+  zones,
+} from "./catalog.js";
 import { Vector3 as V, MathUtils } from "three";
 import { createSwimmer, flee, moveFish } from "./behaviors.js";
 const { randFloat: random, clamp, damp } = MathUtils;
@@ -73,6 +81,23 @@ export function population(positions, park = false) {
   }
   for (let i = FIRST_NEW; i < positions.length; i++) {
     const f = list[i];
+    if (shellfish(i)) {
+      for (let j = 1; j < 6; j++) {
+        const side = (j + i) % 2 ? 1 : -1;
+        list.push(
+          createSwimmer(
+            [
+              side * (1.3 + (j % 3)),
+              f.home.y,
+              -5 - j * 2.1,
+              f.size * random(0.8, 1.12),
+            ],
+            i,
+          ),
+        );
+      }
+      continue;
+    }
     if (park) f.home.y = f.position.y = -6.2 + Math.sin(i * 1.6) * 1.45;
     f.heading = Math.random() * Math.PI * 2;
     if (species[i][2] !== "Legendary") {
@@ -264,4 +289,51 @@ export function rareShark(schedule, travel, player, yaw, dt) {
     return null;
   }
   return s;
+}
+
+// Spiny lobsters walk along the bottom. Cleaner shrimp hover and tail-flip.
+export function forage(f, dt, player, yaw, time, id, park) {
+  if (Math.hypot(f.home.x - player.x, f.home.z - player.z) > LINE_METRES + 3)
+    placeAhead(f, player, yaw);
+  f.arrival = Math.min(1, f.arrival + dt * 2);
+  const shrimp = f.i === SHRIMP;
+  const p = f.position,
+    x = p.x,
+    z = p.z;
+  const a = time * (shrimp ? 1.1 : 0.43) + id * 2.3;
+  if (!shrimp) {
+    // Steer toward the next patch and slow between steps, without sliding sideways.
+    const dx = f.home.x + 0.94 * Math.sin(a) - p.x;
+    const dz = f.home.z + 0.56 * Math.cos(a) - p.z;
+    const turn = Math.atan2(dz, -dx) - f.heading;
+    f.heading += clamp(
+      Math.atan2(Math.sin(turn), Math.cos(turn)),
+      -dt * 1.9,
+      dt * 1.9,
+    );
+    const step =
+      dt *
+      Math.min(0.32, Math.hypot(dx, dz)) *
+      (0.55 + 0.45 * Math.cos(a * 3)) *
+      Math.max(0, Math.cos(turn));
+    p.x -= step * Math.cos(f.heading);
+    p.z += step * Math.sin(f.heading);
+  } else {
+    f.panic = Math.max(0, f.panic - dt);
+    if (!park && !f.panic && player.distanceTo(p) < 1.55) f.panic = 1.5;
+    const burst = Math.max(0, Math.cos(a * 1.26)) ** 28;
+    f.flex = Math.max(burst, Math.max(0, (f.panic - 1.22) / 0.28));
+    const escape = Math.min(1, f.panic * 1.75);
+    p.x = damp(
+      p.x,
+      f.home.x + 0.18 * Math.sin(a) + 0.28 * burst + 0.56 * escape,
+      7,
+      dt,
+    );
+    p.z = damp(p.z, f.home.z + 0.14 * Math.cos(a) - 0.4 * escape, 6, dt);
+    p.y = f.home.y + 0.068 * Math.sin(a * 2) + 0.084 * burst;
+    f.heading = damp(f.heading, 0.27 * Math.sin(a) + escape * 0.43, 3, dt);
+    f.incline = 0.06 * Math.cos(a * 2) - burst * 0.2;
+  }
+  f.speed = Math.hypot(p.x - x, p.z - z) / Math.max(dt, 0.001);
 }

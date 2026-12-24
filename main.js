@@ -1,7 +1,20 @@
-import { LINE_METRES, RADAR_SCALE, inRange, limitCast } from "./line.js";
-import { crawl, population, placeAhead, swimInSchool } from "./encounters.js";
+import {
+  LINE_METRES,
+  RADAR_SCALE,
+  inRange,
+  hitDistance,
+  NET_RADIUS,
+} from "./line.js";
+import { crustacean } from "./crustaceans.js";
+import {
+  forage,
+  crawl,
+  population,
+  placeAhead,
+  swimInSchool,
+} from "./encounters.js";
 import { crab, reefLife, dangerDots, resetReef, scatter } from "./reefLife.js";
-import { moveFish, flee, updateFight } from "./behaviors.js";
+import { moveFish, flee } from "./behaviors.js";
 import * as T from "three";
 import {
   createIcons,
@@ -24,12 +37,13 @@ import { currents } from "./currents.js";
 import { gear } from "./gear.js";
 import {
   CRAB,
+  SHRIMP,
+  shellfish,
   species,
   zones,
   depths,
   additionalSpawns,
   FIRST_NEW,
-  boatSpecies,
 } from "./catalog.js";
 const icons = () =>
   createIcons({
@@ -73,21 +87,19 @@ let t = 0,
   age = 0,
   target = 0,
   held = false,
-  tension = 0,
   ping = 0,
-  drag = 0.55,
   swimSpeed = 0,
   boosting = false,
-  line = null,
-  flight = 1.2,
   sound = null,
   muted = true,
   toastTime = 0,
   spin = 0;
-const start = new V(),
-  end = new V(),
-  hook = new V(),
-  origin = new V();
+let sight = false,
+  distance = 0;
+const ray = new V(),
+  net = new V(),
+  origin = new V(),
+  contact = new V();
 const positions = [
   [-1.23, -6.58, -2.7, 0.69],
   [3.3, -5.3, -7, 1.12],
@@ -102,7 +114,12 @@ const positions = [
   ...additionalSpawns(),
 ];
 let school = population(positions);
-const animals = school.map((f, i) => (f.i === CRAB ? crab(i) : fish(f.i)));
+const animals = school.map((f, i) => {
+  if (!shellfish(f.i)) return f.i === CRAB ? crab(i) : fish(f.i);
+  const a = crustacean(f.i, i);
+  scene.add(a);
+  return a;
+});
 let travelDistance = 0,
   danger = false;
 
@@ -166,21 +183,19 @@ function state(next) {
   stage = next;
   age = 0;
   held = false;
-  if (next === "idle") tension = 0;
   $("action").innerHTML =
     '<i data-lucide="mouse"></i>' +
     {
-      idle: park ? "Swim forward" : "Cast line",
-      cast: "Retrieve",
-      bite: "Set hook!",
-      fight: "Hold to reel",
+      idle: park ? "Swim forward" : boat && !sight ? "Net sight" : "Fire net",
+      firing: "Net away",
+      capture: "Retrieving",
+      reload: "Reloading",
       examine: "Examine",
     }[stage];
   $("boost").hidden = boat || stage !== "idle";
-  $("action").classList.toggle("strike", stage === "bite");
   swimSpeed = 0;
   boosting = false;
-  $("fight").hidden = stage !== "fight";
+  $("action").disabled = stage !== "idle";
   $("boat").innerHTML =
     "<kbd>B</kbd> " + (park ? "Leave" : boat ? "Dive" : "Boat");
   $("place").textContent = park
@@ -201,7 +216,8 @@ function reset(depth = 6.2) {
   $("warning").hidden = true;
   tracked = -1;
   player.set(0, -depth, 0);
-  yaw = pitch = tension = ping = 0;
+  yaw = pitch = ping = 0;
+  sight = false;
   state("idle");
   flash();
 }
@@ -214,14 +230,14 @@ function switchBoat() {
 $("boat").onclick = switchBoat;
 function scan() {
   if (stage === "examine" || modal.open) return;
+  if (boat && !sight) {
+    sight = true;
+    state("idle");
+    flash();
+  }
   ping = 6;
   tone(890, 1.4);
-  toast(
-    boat
-      ? "Sonar active · Cast to follow your lure"
-      : "Sonar active · Aim at a fish",
-    1.5,
-  );
+  toast("Sonar active · Aim at a fish", 1.5);
 }
 $("scan").onclick = $("radar").onclick = scan;
 function panel(journal) {
@@ -254,8 +270,7 @@ function panel(journal) {
       : `<h3>Travel</h3><div class="row"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Reel drag</h3><input type="range" id="drag" min=".1" max="1" step=".05" value="${drag}">
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Red sonar dots mark sharks. Swim out of range or risk being sent back to the boat. Use E to rise and C to descend. Use the wheel to change depth. Press B to board or dive, Q for sonar and J for your journal.</p><p>Click a fish or a crab within ${LINE_METRES} m, or aim the ring and press Space. Wait for Set hook, then click again quickly. Reel between runs. Ease off in the red and reel again before the line goes slack. Space also controls the rod.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Red sonar dots mark sharks. Swim out of range or risk being sent back to the boat. Use E to rise and C to descend. Use the wheel to change depth. Press B to board or dive, Q for sonar and J for your journal.</p><p>Drag to aim the center dot within ${LINE_METRES} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically. On the boat, open Net sight first.</p>`);
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -298,7 +313,7 @@ function panel(journal) {
           } else {
             travel(depths[zones[i]]);
             const f = school[i];
-            if (i >= FIRST_NEW) {
+            if (i >= FIRST_NEW && !shellfish(i)) {
               f.position.set(0.42, player.y + 0.12, -4.7);
               f.home.copy(f.position);
               f.heading = 0;
@@ -321,7 +336,6 @@ function panel(journal) {
       cycle = e.target.checked;
       cycleTime = 0;
     };
-    $("drag").oninput = (e) => (drag = +e.target.value);
     modal.querySelectorAll("[data-day]").forEach(
       (el) =>
         (el.onclick = () => {
@@ -359,7 +373,6 @@ function examine(review = false) {
     }
     page.hidden = true;
     $("hud").hidden = false;
-    tension = 0;
     state("idle");
     flash();
     if (review) panel(true);
@@ -391,90 +404,28 @@ function nearest(x = 0, y = 0) {
   });
   return [chosen, best];
 }
-function press(x = 0, y = 0) {
-  if (modal.open || stage === "examine") return;
-  if (stage === "fight" || park) {
+function press() {
+  if (stage !== "idle" || modal.open) return;
+  if (park) {
     held = true;
     return;
   }
-  if (stage === "bite") {
-    origin.copy(school[target].position);
-    state("fight");
-    line = {
-      energy: 1,
-      tension: 0.29,
-      slack: 0,
-      progress: 0,
-      next: 0,
-      run: 0,
-      side: 1,
-      drift: 0,
-    };
-    tension = line.tension;
-    tone(490);
-    toast("Hooked · Reel between runs", 1.25);
+  if (boat && !sight) {
+    scan();
     return;
   }
-  if (stage === "cast") {
-    state("idle");
-    toast("Retrieved early · Wait for Set hook");
-    return;
-  }
-  const [id, d] = nearest(x, y);
-  target = id;
-  tracked = -1;
-  if (!boat && (id < 0 || d > 0.19 || !inRange(player, school[id].position))) {
-    toast(`Aim at a fish or crab within ${LINE_METRES} m`);
-    return;
-  }
-  if (boat) {
-    reset();
-    camera.rotation.set(0, 0, 0);
-    camera.position.copy(player);
-    camera.updateMatrixWorld();
-    const catches = [2, 4, 6, 1, ...boatSpecies];
-    target = catches[Math.floor(Math.random() * catches.length)];
-    const f = school[target];
-    f.position.set(1.4, -6.2, -LINE_METRES);
-    f.home.copy(f.position);
-    f.heading = 0;
-    f.goal.set(0.35, -6.3, -LINE_METRES);
-    f.decision = 4;
-    end.set(0, -6.2, -LINE_METRES);
-  } else {
-    const f = school[target];
-    if (f.panic) {
-      toast("Spooked · Slow down and let it settle");
-      return;
-    }
-    const ray = new V(x, y, 0.5).unproject(camera).sub(player).normalize();
-    end.copy(player).addScaledVector(ray, f.position.distanceTo(player));
-    if (f.i === CRAB) end.copy(f.position);
-    else
-      end.addScaledVector(
-        new V(-Math.cos(f.heading), 0, Math.sin(f.heading)),
-        0.48 * f.size + 0.25 * f.speed,
-      );
-  }
-  limitCast(player, end);
-  const range = player.distanceTo(end);
-  flight = 1.2 + Math.max(0, range - 10) * 0.08;
-  origin.copy(end);
-  start.set(0.1, 0.1, -0.65).applyMatrix4(camera.matrixWorld);
-
-  state("cast");
-  tone(240);
-  toast(`Casting · ${range.toFixed(1)} m`, flight);
+  // Keep the sight and collision ray on the exact view used to aim.
+  camera.getWorldDirection(ray);
+  distance = 0;
+  net.copy(player);
+  toastTime = 0;
+  state("firing");
+  tone(132, 0.18);
 }
 let pointer = null;
 canvas.onpointerdown = (e) => {
   pointer = { x: e.clientX, y: e.clientY, moved: false, stage };
-  if (stage === "bite") {
-    press();
-    pointer = null;
-    return;
-  }
-  if (stage === "fight" || (park && stage === "idle")) held = true;
+  if (park && stage === "idle") held = true;
 };
 window.onpointermove = (e) => {
   if (!pointer) return;
@@ -483,7 +434,7 @@ window.onpointermove = (e) => {
   if (!pointer.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
   pointer = { x: e.clientX, y: e.clientY, moved: true };
   if (stage === "examine") spin = clamp(spin + dx * 0.006, -0.96, 0.96);
-  else if (stage === "idle") {
+  else if (stage === "idle" && (!boat || sight)) {
     yaw -= dx * 0.003;
     pitch = clamp(pitch + dy * 0.002, -0.67, 0.67);
   }
@@ -494,9 +445,10 @@ window.onpointerup = () => {
     pointer.stage === stage &&
     !pointer.moved &&
     !park &&
-    ["idle", "cast"].includes(stage)
-  )
-    press((2 * pointer.x) / innerWidth - 1, 1 - (2 * pointer.y) / innerHeight);
+    stage === "idle"
+  ) {
+    press();
+  }
   pointer = null;
   held = false;
 };
@@ -521,7 +473,6 @@ window.onkeydown = (e) => {
   if (modal.open || e.repeat) return;
   keys.add(e.code);
   if (danger && stage !== "idle" && e.code.startsWith("Shift")) {
-    tension = 0;
     state("idle");
     boosting = true;
   }
@@ -660,29 +611,42 @@ function wildlife(inspect, surface, dt) {
             (f.i >= FIRST_NEW ? 6 : f.i === 7 ? 13 : 11));
     if (!a.visible) return;
     a.scale.setScalar(park && f.i === 7 ? 2.3 : f.size);
+    const caught = i === target && stage === "capture";
     if (f.i === CRAB) {
-      a.userData.shadow.visible =
-        !inspect && (i !== target || stage !== "fight");
-      if (!inspect && (stage === "idle" || i !== target))
-        crawl(f, dt, player, yaw, t, i);
+      a.userData.shadow.visible = !inspect && !caught;
+      if (!inspect && !caught) crawl(f, dt, player, yaw, t, i);
     }
     if (!inspect) {
-      if (
-        i !== target ||
-        stage === "idle" ||
-        (stage === "cast" && age < 0.85)
-      ) {
-        if (f.i !== CRAB) {
+      if (!caught) {
+        if (shellfish(f.i)) forage(f, dt, player, yaw, t, i, park);
+        else if (f.i !== CRAB) {
           if (!park) scatter(f, flee);
           if (a.userData.follower)
             swimInSchool(f, school[f.leader], t, dt, player, swimSpeed, park);
-          else moveFish(f, dt, player, yaw, swimSpeed, park, null);
+          else moveFish(f, dt, player, yaw, swimSpeed, park);
         }
       }
       pose(a, f);
     }
+    if (shellfish(f.i)) {
+      const { shadow, stride, flex, speed } = a.userData;
+      const shrimp = f.i === SHRIMP;
+      shadow.visible = !inspect && !caught && player.y > -8;
+      if (!shrimp && !inspect && !caught)
+        a.position.y = -8.045 + 0.166 * f.size;
+      shadow.position.y = (-8.04 - a.position.y) / f.size;
+      shadow.material.uniforms.strength.value =
+        (shrimp ? 0.13 : 0.62) * f.arrival;
+      stride.value = inspect
+        ? 0.32
+        : shrimp
+          ? 0.44
+          : clamp(f.speed * 4, 0.05, 1);
+      flex.value = inspect ? 0 : f.flex || 0;
+      if (!inspect) speed.value = shrimp ? 6 + f.speed * 6 : 1 + f.speed * 25;
+    }
     a.userData.mat.opacity = inspect ? 1 : f.arrival;
-    if (f.i >= FIRST_NEW && !inspect && !park && i !== target)
+    if (f.i >= FIRST_NEW && !inspect && !park && !caught)
       a.userData.mat.opacity *=
         1 - T.MathUtils.smoothstep(Math.abs(f.home.y - player.y), 4, 6);
     if (inspect) {
@@ -693,11 +657,21 @@ function wildlife(inspect, surface, dt) {
         Math.min(
           narrow ? 0.88 * aspect : 0.57 * aspect,
           1.47,
-          (narrow ? 0.41 : 0.89) / a.children[0].geometry.parameters.height,
+          shellfish(f.i)
+            ? 1.04
+            : (narrow ? 0.41 : 0.89) / a.children[0].geometry.parameters.height,
         ),
       );
       if (f.i === CRAB) a.scale.multiplyScalar(1.43);
-      a.rotation.set(0, spin + 0.14 * sin(t * 0.65), 0.032 * sin(t));
+      if (shellfish(f.i)) {
+        a.scale.multiplyScalar(0.76);
+        a.position.x += 0.116 * a.scale.x;
+      }
+      a.rotation.set(
+        shellfish(f.i) ? 0.51 : 0,
+        spin + 0.14 * sin(t * 0.65),
+        0.032 * sin(t),
+      );
       a.userData.speed.value = 2.2;
     }
   });
@@ -716,104 +690,57 @@ function pose(a, f) {
   a.rotation.set(0, f.heading, -f.incline, "YXZ");
   a.userData.speed.value = (f.i === 7 ? 1.65 : 2.2) + Math.min(11, 5 * f.speed);
 }
-function lose(message) {
-  flee(school[target], player);
-  tension = 0;
-  state("idle");
-  toast(message, 2.6);
-  tone(110);
-}
-function angling(dt) {
-  if (!["cast", "bite", "fight"].includes(stage)) return;
-  const f = school[target],
-    a = animals[target];
-  if (stage === "cast") {
-    const u = clamp(age / flight, 0, 1);
-    hook.lerpVectors(start, end, u);
-    if (f.i === CRAB) hook.y += sin(u * PI) * 0.17;
-    else
-      hook.y +=
-        sin(u * PI) * (boat ? 0.85 : 0.26) - Math.max(0, age - flight) * 0.06;
-    if (boat && age > flight + 0.57 && age - dt <= flight + 0.57) flash();
-    limitCast(player, hook);
-    if (age < flight || (boat && age < flight + 0.57)) return;
-    if (f.position.distanceTo(hook) > 1.32 + 0.58 * f.size || age > 5.7) {
-      lose("Lure missed · Aim just ahead of the fish");
-      return;
+function shoot(dt) {
+  if (stage === "firing") {
+    const previous = distance;
+    distance = Math.min(LINE_METRES, distance + dt * 15);
+    net.copy(player).addScaledVector(ray, distance);
+    let first = Infinity;
+    for (const [i, a] of animals.entries()) {
+      if (!a.visible || a.userData.mat.opacity < 0.35) continue;
+      const hit = hitDistance(player, ray, previous, distance, school[i]);
+      if (hit < first) {
+        first = hit;
+        target = i;
+      }
     }
-    const close =
-      f.i === CRAB ? age > 2.18 : moveFish(f, dt, player, yaw, 0, false, hook);
-    pose(a, f);
-    if (close && age > flight + (boat ? 1.2 : 0.55) + 0.36 / f.power) {
-      state("bite");
-      tone(790);
-      toast("Bite! Click or press Space now", f.window);
+    if (first < Infinity) {
+      origin.copy(animals[target].position);
+      contact.copy(player).addScaledVector(ray, first);
+      state("capture");
+      tone(520, 0.32);
+    } else if (distance >= LINE_METRES) {
+      state("reload");
+      toast("Miss · Lead moving fish", 1.25);
     }
-  } else if (stage === "bite") {
-    hook.copy(
-      a.localToWorld(f.i === CRAB ? new V(0, -0.06, 0.07) : new V(-0.46, 0, 0)),
-    );
-    if (age > f.window) lose("Got away · Click when it bites");
-  } else {
-    const result = updateFight(f, line, dt, held, drag);
-    tension = line.tension;
-    const run = result === "run",
-      progress = line.progress;
-    const endpoint = new V(
+  }
+  if (stage === "reload") {
+    net
+      .copy(player)
+      .addScaledVector(ray, LINE_METRES * (1 - clamp(age / 0.46, 0, 1)));
+    if (age >= 0.46) state("idle");
+  }
+  if (stage === "capture") {
+    const a = animals[target],
+      size = school[target].size;
+    const u = clamp(age / (0.85 + distance * 0.035), 0, 1);
+    const destination = new V(
       0,
-      -0.09,
-      -Math.max(1.65, f.size * 1.22),
+      -0.06,
+      -Math.max(1.6, size * 1.34),
     ).applyMatrix4(camera.matrixWorld);
-    const old = f.position.clone();
-    f.position.lerpVectors(origin, endpoint, progress);
-    const crabFight = f.i === CRAB;
-    f.position.addScaledVector(
-      new V(cos(yaw), 0, sin(yaw)),
-      line.drift * (crabFight ? 0.38 : 1) * (1 - 0.6 * progress),
-    );
-    if (!crabFight)
-      f.position.y +=
-        line.energy * (0.14 * sin(age * 3) - 0.26 * Math.abs(line.drift));
-    const delta = f.position.clone().sub(old);
-    const angle = Math.atan2(delta.z, -delta.x) - f.heading;
-    f.heading += clamp(Math.atan2(sin(angle), cos(angle)), -dt * 3.4, dt * 3.4);
-    f.incline = T.MathUtils.damp(
-      f.incline,
-      clamp(delta.y / Math.max(0.01, delta.length()), -0.45, 0.45),
-      5,
-      dt,
-    );
-    f.speed = crabFight ? (run ? 0.8 : 0.2) : run ? 2.4 : 0.75;
-    pose(a, f);
-    hook.copy(a.position);
-    $("strain").textContent =
-      (tension < 0.08
-        ? "Slack · Reel now"
-        : run
-          ? crabFight
-            ? "Crab pulling"
-            : "Fish running"
-          : "Line strain") +
-      "  " +
-      Math.round(tension * 100) +
-      "% · " +
-      Math.floor(progress * 100) +
-      "% reeled · " +
-      Math.min(LINE_METRES, player.distanceTo(hook)).toFixed(1) +
-      " m";
-    $("bar").style.width = tension * 100 + "%";
-    $("bar").style.background = tension > 0.75 ? "#ff805e" : "#84ffe5";
-    if (result === "snap")
-      lose("Line snapped · Ease off when strain turns red");
-    else if (result === "escape") lose("Slack line · Keep some tension");
-    else if (result === "land") examine();
+    net.lerpVectors(origin, destination, T.MathUtils.smoothstep(u, 0, 1));
+    a.position.copy(net);
+    net.lerp(contact, 1 - T.MathUtils.smoothstep(age, 0, 0.14));
+    a.rotation.z += 0.09 * sin(age * 17);
+    if (u >= 1) examine();
   }
 }
 function labelFish() {
   const [id] = nearest();
   const selected = tracked >= 0 ? tracked : id;
   const label = $("tag");
-  label.hidden = !ping || stage !== "idle" || boat || selected < 0;
+  label.hidden = !ping || stage !== "idle" || (boat && !sight) || selected < 0;
   if (label.hidden) return;
   const a = animals[selected],
     p = a.position.clone().project(camera);
@@ -842,33 +769,19 @@ function loop(now) {
   ping = Math.max(0, ping - dt);
   toastTime -= dt;
   $("toast").style.opacity = toastTime > 0 ? 1 : 0;
-  const inspect = stage === "examine",
-    leap = boat && stage === "fight" && age > 1.1 && age < 2.14;
-  const surface =
-    boat &&
-    (stage === "idle" || (stage === "cast" && age < flight + 0.57) || leap);
-  currents(
-    t,
-    inspect || surface || -player.y > 11,
-    boat ? (stage === "cast" ? age - flight : leap ? age - 1.92 : -1) : -1,
-    leap ? hook.z : -LINE_METRES,
-  );
+  const inspect = stage === "examine";
+  const surface = boat && !sight && !inspect;
+  currents(t, inspect || surface || -player.y > 11, -1, -LINE_METRES);
   if (!ping) tracked = -1;
   if (stage === "idle") swim(dt);
-  if (stage === "cast" && !boat) {
-    const p = origin.clone().sub(player);
-    const delta = Math.atan2(p.x, -p.z) - yaw;
-    yaw += Math.atan2(sin(delta), cos(delta)) * dt * 1.35;
-    pitch += (Math.atan2(p.y, Math.hypot(p.x, p.z)) - pitch) * dt * 1.35;
-  }
-
   camera.position.copy(inspect ? new V() : player);
-  camera.rotation.set(
-    inspect ? 0 : pitch + 0.006 * sin(t * 0.7),
-    inspect ? 0 : -yaw,
-    0,
-    "YXZ",
-  );
+  if (stage !== "firing" && stage !== "reload")
+    camera.rotation.set(
+      inspect ? 0 : pitch + 0.006 * sin(t * 0.7),
+      inspect ? 0 : -yaw,
+      0,
+      "YXZ",
+    );
   camera.updateMatrixWorld();
   const threat = reefLife(
     t,
@@ -887,7 +800,7 @@ function loop(now) {
       "Shark  ·  " +
       threat.closest.toFixed(1) +
       " m   —   " +
-      (stage === "idle" ? "Swim away" : "Shift to drop line and escape");
+      (stage === "idle" ? "Swim away" : "Shift to drop net and escape");
   }
   danger = !warning.hidden;
   $("boost").hidden = boat || inspect || (stage !== "idle" && !danger);
@@ -899,26 +812,8 @@ function loop(now) {
     return;
   }
   wildlife(inspect, surface, dt);
-  angling(dt);
-  if (leap) {
-    const a = animals[target],
-      f = (age - 1.1) / 1.04;
-    a.visible = true;
-    a.position.set(0.75 - f * 1.5, -6.48 + sin(f * PI) * 1.09, hook.z);
-    a.rotation.z = -cos(f * PI) * 1.05;
-    hook.copy(a.position);
-  }
-  if (stage === "fight")
-    hook.add(
-      animals[target]
-        .localToWorld(
-          school[target].i === CRAB
-            ? new V(0, -0.06, 0.07)
-            : new V(-0.46, 0, 0),
-        )
-        .sub(animals[target].position),
-    );
-  if (stage === "fight" || stage === "bite") limitCast(player, hook);
+  shoot(dt);
+  if (!inspect && stage === "examine") return;
   ocean(
     t,
     -player.y,
@@ -928,17 +823,17 @@ function loop(now) {
     surface,
     inspect,
     Math.min(1, ping),
-    ["cast", "bite", "fight"].includes(stage),
+    stage !== "idle",
   );
   gear(
     t,
-    dt,
     !inspect && !park,
-    ["cast", "bite", "fight"].includes(stage) ? hook : null,
-    held,
-    tension,
-    stage === "cast" ? sin(Math.min(1, age / 0.7) * PI) : 0,
-    stage === "fight",
+    stage,
+    age,
+    net,
+    ray,
+    NET_RADIUS,
+    school[target].size,
   );
   if (!inspect) {
     $("depth").textContent = surface ? "0.0" : (-player.y).toFixed(1);
