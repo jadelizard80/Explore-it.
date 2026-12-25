@@ -1,3 +1,4 @@
+import { sharkFin } from "../models/sharkFins.js";
 import { createBoulders } from "./boulders.js";
 import { sealSkin, roundHead } from "../models/fishSkin.js";
 import { createShelters } from "./shelters.js";
@@ -251,6 +252,7 @@ abyss.forEach((f, index) => {
 newFish.forEach((f, i) => {
   profiles[STONEFISH + i] = f.shape;
 });
+const SHARK_SKIN = 9;
 const shapes = new Map();
 const mask = document.createElement("canvas");
 const ctx = mask.getContext("2d", { willReadFrequently: true });
@@ -263,7 +265,8 @@ function fitSkin(geo, image, id) {
   if (id !== OCTOPUS) roundHead(geo, pixels, w, h);
 }
 const maps = profiles.map((_, i) => {
-  const m = load(i, (texture) => {
+  // The shark's side fins are modeled, so its skin comes without them.
+  const m = load(i === SHARK_SKIN ? "shark" : i, (texture) => {
     const geo = shapes.get(i);
     if (geo) fitSkin(geo, texture.image, i);
   });
@@ -302,7 +305,7 @@ export function fish(i) {
         `
  vec3 transformed=position;
  tissue=max(smoothstep(.002,.025,abs(position.z)),(1.-smoothstep(.21,.36,uv.x))*(1.-smoothstep(.5,.97,abs(normal.z))));
- float f=phase;
+ float f=phase, along=${i === SHARK_SKIN ? "position.x+.5" : "uv.x"};
  ${
    i === OCTOPUS
      ? `
@@ -310,8 +313,8 @@ export function fish(i) {
  transformed.z+=sign(determinant(mat3(modelMatrix)))*.052*arm*sin(f-uv.x*12.+uv.y*5.);
  transformed.y+=.019*arm*sin(f*1.5-uv.x*14.+uv.y*6.)+.004*sin(f);
  `
-     : `transformed.z+=sign( determinant(mat3(modelMatrix)) )*sin(f-uv.x*${long ? "13." : "5.4"})*(.005+pow(uv.x,2.)*.127);
- transformed.y+=sin(uv.x*${long ? "16." : "6."}-f)*(${long ? ".029" : ".008"}*uv.x)+.006*sin(f*1.5-uv.x*8.)*(1.-tissue);`
+     : `transformed.z+=sign( determinant(mat3(modelMatrix)) )*sin(f-along*${long ? "13." : "5.4"})*(.005+pow(along,2.)*.127);
+ transformed.y+=sin(along*${long ? "16." : "6."}-f)*(${long ? ".029" : ".008"}*along)+.006*sin(f*1.5-uv.x*8.)*(1.-tissue);`
  }`,
       );
     s.fragmentShader =
@@ -339,7 +342,7 @@ export function fish(i) {
         );
   };
   mat.customProgramCacheKey = () =>
-    i === OCTOPUS ? "octopus" : i === 7 ? "oarfish" : long ? "eel" : "fish";
+    i === SHARK_SKIN ? "shark" : i === OCTOPUS ? "octopus" : i === 7 ? "oarfish" : long ? "eel" : "fish";
   const ratio =
     newFish[i - STONEFISH]?.aspect ??
     (luminous
@@ -379,6 +382,22 @@ export function fish(i) {
   }
   if (i === STONEFISH) phase.value = 0;
   root.userData = { speed, phase, mat };
+  if (i === SHARK_SKIN) {
+    // The pair of side fins bends with the body but has its own texture.
+    const fins = mat.clone();
+    fins.map = fins.bumpMap = load(i);
+    fins.map.colorSpace = T.SRGBColorSpace;
+    fins.vertexColors = true;
+    fins.onBeforeCompile = mat.onBeforeCompile;
+    fins.customProgramCacheKey = mat.customProgramCacheKey;
+    const geometry = sharkFin();
+    for (const side of [1, -1]) {
+      const fin = new T.Mesh(geometry, fins);
+      fin.scale.z = side;
+      root.add(fin);
+    }
+    root.userData.fins = fins;
+  }
   if (luminous) addGlow(root, luminous, phase, time);
   scene.add(root);
   return root;

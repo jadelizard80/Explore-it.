@@ -10,7 +10,7 @@ import { SHARK_LIMIT, inSharkRange, limitShark } from "../animals/sharkDepth.js"
 import { BARNACLE, MUSSEL, SCALLOP, isBottomInvertebrate } from "../data/bivalves.js";
 import { walkSeabed } from "../animals/crabWalk.js";
 import { colonize, settle } from "../animals/colonies.js";
-import { pursue, stopHunt, isPredator, VIPERFISH } from "../animals/predators.js";
+import { pursue, loseInterest, outOfSight, sameWater, isPredator, VIPERFISH } from "../animals/predators.js";
 import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
 import { ledgeFade } from "../world/shelters.js";
 import { localLedge, prawnLedge, SAND_Y, MAX_DEPTH } from "../world/caves.js";
@@ -462,29 +462,17 @@ export function patrols() {
     fade: 1,
   }));
 }
-export function patrol(s, player, yaw, dt) {
-  const hit = swimPatrol(s, player, yaw, dt);
+export function patrol(s, player, dt) {
+  const hit = swimPatrol(s, player, dt);
   limitShark(s);
   return hit;
 }
-function swimPatrol(s, player, yaw, dt) {
+function swimPatrol(s, player, dt) {
   const p = s.position;
-  const along =
-    (p.x - player.x) * Math.sin(yaw) - (p.z - player.z) * Math.cos(yaw);
-  if (p.distanceTo(player) > 31 || along < -12) {
-    const ahead = random(17, 25),
-      side = random(-8, 8);
-    s.home.x = player.x + Math.sin(yaw) * ahead + Math.cos(yaw) * side;
-    s.home.z = player.z - Math.cos(yaw) * ahead + Math.sin(yaw) * side;
-    p.copy(s.home);
-    s.prey = null;
-    stopHunt(s);
-    s.fade = 0;
-  }
   s.fade = Math.min(1, s.fade + dt);
   s.phase += dt * 0.34;
-  const inRange = inSharkRange(s, player.y);
-  if (!inRange && s.alert) stopHunt(s);
+  const inRange = inSharkRange(s, player.y) && sameWater(p, player);
+  if (!inRange && s.alert) loseInterest(s, player);
   const attack = inRange && pursue(s, player, dt, true);
   if (attack) {
     s.prey = null;
@@ -535,7 +523,8 @@ export function scheduleShark(travel = 0) {
     active: null,
   };
 }
-export function rareShark(schedule, travel, player, yaw, dt) {
+// A shark stays until the diver has left it far behind.
+export function rareShark(schedule, travel, player, yaw) {
   let s = schedule.active;
   if (!s && travel >= schedule.next) {
     s = patrols()[0];
@@ -552,21 +541,10 @@ export function rareShark(schedule, travel, player, yaw, dt) {
     s.heading = -yaw;
     s.fade = 0;
     s.depthDelay = random(8, 32);
-    s.remaining = 18;
-    s.start = travel;
     schedule.active = s;
   }
   if (!s) return null;
-  s.remaining -= dt;
-  if (
-    !s.alert &&
-    (!inSharkRange(s, player.y) ||
-      travel - s.start > 34 ||
-      player.distanceTo(s.position) > 25 ||
-      s.cooldown > 0)
-  )
-    s.remaining = Math.min(s.remaining, 1.5);
-  if (s.remaining <= 0 && !s.alert) {
+  if (!s.alert && outOfSight(s, player)) {
     Object.assign(schedule, scheduleShark(travel));
     return null;
   }

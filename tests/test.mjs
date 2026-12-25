@@ -99,6 +99,11 @@ try {
   // The last catch became the player. Its health is not the diver's.
   await p.keyboard.press("j");
   assert.equal(await p.innerText("#hp"), "102");
+  // This barracuda never loses interest, so it bites until the diver dies.
+  await p.evaluate(async () => {
+    const { balance } = await import("/src/config/balance.js");
+    balance.hunters.loseInterest = 0;
+  });
   await p.click("#book");
   await p.click('[data-id="24"]');
   await p.click("#teleport");

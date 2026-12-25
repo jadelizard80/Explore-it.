@@ -1,4 +1,4 @@
-import { kelpBlocks } from "./predators.js";
+import { kelpBlocks, stayOutOfKelp } from "./predators.js";
 import { skirtRock } from "../world/boulders.js";
 import { hunt } from "../gameplay/hunting.js";
 import { LINE_METRES, RADAR_SCALE } from "../gameplay/line.js";
@@ -12,9 +12,11 @@ const shallow = fish(9),
 scene.add(deepShark);
 export const sharkModels = { shark: shallow, sixgill: deepShark };
 let shark = shallow;
-// Only the timed shark patrol fades in and out.
-shark.userData.mat.transparent = true;
-shark.userData.mat.forceSinglePass = true;
+// A new shark fades in.
+for (const mat of [shark.userData.mat, shark.userData.fins]) {
+  mat.transparent = true;
+  mat.forceSinglePass = true;
+}
 let schedule = scheduleShark();
 export function resetReef() {
   schedule = scheduleShark();
@@ -27,29 +29,29 @@ export function killShark(travel) {
 }
 export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   const s =
-    hidden || park ? null : rareShark(schedule, travel, player, yaw, dt);
+    hidden || park ? null : rareShark(schedule, travel, player, yaw);
   shark.visible = false;
   shark = s?.sixgill ? deepShark : shallow;
   shark.visible = !!s;
   if (!s) return { closest: Infinity, hit: false };
   heal(s, dt);
-  const hit = patrol(s, player, yaw, dt);
-  if (!s.alert && !s.cooldown && s.remaining > 1.5) hunt(s, school, dt, true);
+  const hit = patrol(s, player, dt);
+  if (!s.alert && !s.cooldown) hunt(s, school, dt, true);
   skirtRock(s);
-  if (kelpBlocks(s, player)) {
+  // One that would start inside the kelp has not been seen yet.
+  if (s.fade < 0.1 && kelpBlocks(s, player)) {
     killShark(travel);
     return { closest: Infinity, hit: false };
   }
+  stayOutOfKelp(s, player);
   // Its fin breaks the surface, but the shark stays in the water.
   s.position.y = Math.min(s.position.y, -0.13 * s.size);
   shark.position.copy(s.position);
   shark.scale.setScalar(s.size);
   shark.rotation.set(0, s.heading, -s.pitch, "YXZ");
   shark.userData.phase.value += dt * (1.6 + 1.6 * s.speed);
-  shark.userData.mat.opacity = Math.min(
-    s.fade,
-    s.alert ? 1 : Math.max(0, s.remaining / 1.5),
-  );
+  shark.userData.mat.opacity = s.fade;
+  shallow.userData.fins.opacity = shallow.userData.mat.opacity;
   return {
     name: s.sixgill ? SIXGILL : "Shark",
     closest: s.alert ? player.distanceTo(s.position) : Infinity,

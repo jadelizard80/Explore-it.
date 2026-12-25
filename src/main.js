@@ -135,6 +135,9 @@ import {
   turnFromKelp,
   pursue,
   stopHunt,
+  loseInterest,
+  outOfSight,
+  stayOutOfKelp,
   delayPredator,
 } from "./animals/predators.js";
 import {
@@ -926,7 +929,7 @@ function panel(journal) {
       : `<h3>Travel</h3><div class="row travel"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button><button class="pill" id="kelp">Kelp forest</button><button class="pill" id="bloom">Jellyfish bloom</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float, and a man o’ war can still sting you. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint away to escape. Sharks and barracudas may follow you for a while, and lose interest in you 30% of the time after a bite or once you get away. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float, and a man o’ war can still sting you. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -2229,7 +2232,7 @@ function wildlife(inspect, dt, still) {
           ? !!record[f.i]
           : Math.abs(f.position.y - player.y) <
             // Keep long depth trips moving beyond the usual 6 m cutoff.
-            (inPod(f.i)
+            (inPod(f.i) || f.i === BARRACUDA
               ? 12
               : f.i >= FIRST_NEW
                 ? Math.max(6, depthRange(f) + 4)
@@ -2239,6 +2242,7 @@ function wildlife(inspect, dt, still) {
     const caught = i === target && stage === "capture";
     if (hunter === f && (!a.visible || park || inspect || caught)) {
       if (caught) stopHunt(f);
+      else if (f.i === BARRACUDA) loseInterest(f, player);
       else delayPredator(f, travelDistance);
       hunter = null;
     }
@@ -2439,7 +2443,12 @@ function wildlife(inspect, dt, still) {
             attack = pursue(f, exposedPoint(), dt);
             // Fish stay below the waves while they attack a floating diver.
             f.position.y = Math.min(f.position.y, -0.15 * f.size);
-            if (!attack && (chasing || leftBehind(f, player, yaw, swimSpeed))) {
+            // The barracuda stays when a chase ends, until it is out of sight.
+            const gone =
+              f.i === BARRACUDA
+                ? outOfSight(f, player, swimView)
+                : chasing || leftBehind(f, player, yaw, swimSpeed);
+            if (!attack && gone) {
               delayPredator(f, travelDistance);
               hunter = null;
               a.visible = false;
@@ -2476,7 +2485,9 @@ function wildlife(inspect, dt, still) {
       if (!caught && !seekingCover && !isWhale(f.i)) skirtRock(f);
       if (isCrab(f.i) && !caught) stepCrab(a, f, oldX, oldZ, dt);
       if (!caught && !park && f.i === MAHI) turnFromKelp(f, player);
-      if (!caught && a.userData.predator && kelpBlocks(f, player)) {
+      if (!caught && a.userData.predator && f.i === BARRACUDA && f.arrival >= 0.35) {
+        if (stayOutOfKelp(f, player) && hunter === f) hunter = null;
+      } else if (!caught && a.userData.predator && kelpBlocks(f, player)) {
         if (hunter === f) hunter = null;
         delayPredator(f, travelDistance);
         a.visible = false;
@@ -2880,6 +2891,9 @@ function loop(now) {
     if (hunter) stopHunt(hunter);
     hunter = null;
   }
+  // Sharks lose you once you are on land.
+  if (isAbove() && !isAfloat() && activeShark()?.alert)
+    loseInterest(activeShark(), player);
   const threat = reefLife(
     t,
     dt,
@@ -2936,6 +2950,12 @@ function loop(now) {
   moveInk(dt, inspect || isAbove());
   moveSpouts(dt, inspect || player.y < SAND_Y);
   if (attacker && attacker === hunter) takeDamage(attacker.i);
+  for (const f of [school[BARRACUDA], activeShark()]) {
+    if (!f?.gaveUp) continue;
+    f.gaveUp = false;
+    if (hp && !inspect)
+      toast((f.i === BARRACUDA ? species[f.i][0] : threat.name ?? "Shark") + " lost interest in you", 2);
+  }
   if (threat.hit && activeShark())
     takeDamage(threat.name === SIXGILL ? SIXGILL : "shark", BITE.shark);
   if (!park && !inspect) {
