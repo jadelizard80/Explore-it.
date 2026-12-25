@@ -1960,6 +1960,7 @@ function wildlife(inspect, dt) {
       if (f.pose) {
         // Mussels and barnacles hold on to their rock.
       } else if (isSnail(f.i)) {
+        a.userData.crawl(t);
         // Face the tangent of the figure-eight path followed by creep().
         const phase = f.trail ?? 0;
         a.rotation.y = -Math.atan2(0.9 * cos(2 * phase), cos(phase));
@@ -1985,6 +1986,10 @@ function wildlife(inspect, dt) {
           spin + 0.1 * sin(t * 0.65),
           0,
         );
+        if (isSnail(f.i)) {
+          a.scale.multiplyScalar(0.84);
+          a.position.y -= 0.26 * a.scale.y;
+        }
       }
       return;
     }
@@ -2184,6 +2189,7 @@ function wildlife(inspect, dt) {
       }
       a.userData.speed.value = 2.2;
     }
+    if (f.i === BLOBFISH) a.userData.animate();
     if (f.i === RAY) {
       if (!inspect) {
         a.rotation.x = (f.yawRate ?? 0) * 0.49;

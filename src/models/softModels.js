@@ -298,119 +298,135 @@ function flyerParts() {
   };
 }
 function blobParts() {
-  const pink = new T.Color(0xe6aca0),
-    pale = new T.Color(0xf6d3c6),
-    dusk = new T.Color(0xb9747a);
-  const body = new T.SphereGeometry(1, 56, 40);
-  const p = body.attributes.position;
+  // A broad, buoyant head and a narrow tail stock, as seen under pressure.
+  const back = new T.Color(0x895c52),
+    belly = new T.Color(0xefd0b8);
+  const patch = new T.Color(0x503c3b);
+  function skin(c, x, y, z) {
+    const cloud = sin(29 * x + 3 * sin(z * 23)) * cos(26 * y + 2 * sin(x * 36));
+    const grain = sin(174 * x + sin(142 * z)) * sin(133 * z + 129 * y);
+    c.copy(belly)
+      .lerp(back, smoothstep(y, -0.15, 0.115))
+      .lerp(
+        patch,
+        0.43 * smoothstep(cloud, 0.15, 0.9) * smoothstep(y, -0.18, 0.015),
+      )
+      .multiplyScalar(1 + 0.08 * grain + 0.042 * sin(62 * x + 39 * y + 23 * z));
+  }
+  const body = new T.SphereGeometry(1, 120, 86),
+    p = body.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i),
+    const u = p.getX(i),
       y = p.getY(i),
       z = p.getZ(i);
-    // A heavy, sagging head that narrows quickly towards the tail.
-    const back = smoothstep(x, -0.35, 1);
-    const slim = 1 - 0.76 * back;
-    const sag = y < 0 ? 1 + 0.14 * (1 - back) : 1;
-    const jowl = 1 + 0.13 * smoothstep(-y, 0, 0.6) * (1 - back);
-    y = y * 0.27 * slim * sag;
-    z = z * 0.27 * slim * jowl;
-    x = x * 0.4 - 0.08;
-    const fold = 0.007 * sin(x * 38 + y * 20) * (1 - back);
-    p.setXYZ(i, x + fold, y - 0.02 * (1 - back), z);
+    const rear = smoothstep(u, -0.59, 0.94);
+    const width =
+      0.26 * (1 - 0.79 * rear) * (1 + 0.09 * smoothstep(-y, 0, 0.65));
+    const folds =
+      0.004 * sin(u * 39 + y * 7) * smoothstep(Math.abs(z), 0.42, 0.85);
+    p.setXYZ(
+      i,
+      0.415 * u - 0.075 - 0.011 * expNose(y, z),
+      0.211 * y * (1 - 0.74 * rear) - 0.019 * (1 - rear),
+      z * (width + folds),
+    );
+  }
+  function expNose(y, z) {
+    return Math.exp(-15 * (y - 0.12) ** 2 - 17 * z * z);
   }
   body.computeVertexNormals();
-  const skin = (c, x, y, z) =>
-    c
-      .copy(pink)
-      .lerp(pale, smoothstep(-y, 0.02, 0.24) * 0.8)
-      .lerp(
-        dusk,
-        0.35 * smoothstep(sin(x * 19 + z * 11) * cos(y * 23), 0.4, 1),
-      );
-  const still = [
-    paint(body, skin),
-    // The famous drooping nose.
-    paint(ball(-0.475, 0.0, 0, 0.066, 0.085, 0.066, 24), (c, x, y) =>
-      c.copy(pink).lerp(dusk, 0.35 * smoothstep(-y, -0.02, 0.09)),
-    ),
-    paint(ball(-0.445, 0.065, 0, 0.055, 0.075, 0.045), 0xe6aca0),
-    // A wide mouth that turns down at both corners.
+  const still = [paint(body, skin)];
+  // The jaw wraps around the blunt snout, with the corners tucked into the cheeks.
+  const jaw = Array.from({ length: 15 }, (_, i) => {
+    const z = (i - 7) / 7;
+    return [
+      -0.477 + 0.086 * z * z + 0.076 * z ** 6,
+      -0.069 - 0.029 * z * z,
+      0.16 * z,
+    ];
+  });
+  still.push(
     limb(
-      [
-        [-0.3, -0.175, -0.2],
-        [-0.405, -0.13, -0.12],
-        [-0.45, -0.108, 0],
-        [-0.405, -0.13, 0.12],
-        [-0.3, -0.175, 0.2],
-      ],
-      0.016,
-      0x7a3d48,
+      jaw.map(([x, y, z]) => [x + 0.016, y - 0.014, z]),
+      0.018,
+      0xc68e7b,
     ),
+    limb(jaw, 0.0068, 0x421e26),
     limb(
-      [
-        [-0.31, -0.205, -0.17],
-        [-0.41, -0.168, -0.09],
-        [-0.435, -0.155, 0],
-        [-0.41, -0.168, 0.09],
-        [-0.31, -0.205, 0.17],
-      ],
-      0.025,
-      0xf0beb0,
+      jaw.map(([x, y, z]) => [x - 0.002, y + 0.009, z]),
+      0.009,
+      0xcd9786,
     ),
-  ];
+  );
   for (const s of [-1, 1]) {
     still.push(
-      paint(ball(-0.372, 0.09, s * 0.142, 0.047, 0.047, 0.043), 0xf4ddd2),
-      paint(ball(-0.4, 0.092, s * 0.16, 0.028, 0.031, 0.028), 0x0a0a0e),
-      paint(ball(-0.424, 0.104, s * 0.168, 0.006, 0.006, 0.006, 8), 0xffffff),
-      fin(
-        Array.from({ length: 8 }, (_, i) => {
-          const u = i / 7,
-            a = -0.9 + 1.8 * u;
-          return [
-            [-0.08 + 0.05 * u, -0.09 + 0.07 * u, s * 0.235],
-            [
-              -0.02 + 0.2 * cos(a * 0.8),
-              -0.1 + 0.15 * sin(a),
-              s * (0.32 + 0.03 * sin(u * PI)),
-            ],
-          ];
-        }),
-        0xd98f8c,
+      paint(ball(-0.349, 0.066, s * 0.132, 0.062, 0.056, 0.052, 32), skin),
+      paint(ball(-0.364, 0.073, s * 0.149, 0.043, 0.041, 0.04, 32), 0x39251f),
+      paint(ball(-0.372, 0.077, s * 0.158, 0.037, 0.035, 0.036, 32), 0xb5804f),
+      paint(ball(-0.38, 0.08, s * 0.165, 0.032, 0.032, 0.032, 32), 0x0a1015),
+      paint(ball(-0.398, 0.099, s * 0.183, 0.006, 0.006, 0.006, 12), 0xe3eff2),
+      paint(ball(-0.477, 0.018, s * 0.061, 0.009, 0.005, 0.007), 0x5d3533),
+      limb(
+        [
+          [-0.18, 0.052, s * 0.226],
+          [-0.163, -0.019, s * 0.235],
+          [-0.17, -0.076, s * 0.223],
+          [-0.21, -0.116, s * 0.199],
+        ],
+        0.005,
+        0x855447,
       ),
     );
   }
-  still.push(
-    fin(
-      Array.from({ length: 12 }, (_, i) => {
-        const u = i / 11,
-          x = -0.02 + 0.33 * u;
-        const y = 0.225 - 0.17 * u ** 1.3;
+  // A thin web between the supporting fin rays.
+  function fan(point, rays) {
+    const parts = [],
+      pairs = [];
+    for (let k = 0; k <= rays * 3; k++) {
+      const u = k / (rays * 3);
+      const [base, tip] = point(u);
+      pairs.push([base, tip]);
+      if (k % 3 === 0) parts.push(limb([base, tip], 0.00125, 0xb18269));
+    }
+    parts.push(fin(pairs, 0x966253));
+    return mergeGeometries(parts);
+  }
+  for (const s of [-1, 1])
+    still.push(
+      fan((u) => {
+        const x = -0.115 + 0.405 * u;
         return [
-          [x, y, 0],
-          [x + 0.03, y + 0.075 * sin(PI * u) ** 0.6 + 0.006 * (i % 2), 0],
+          [x, 0, 0],
+          [
+            x + 0.032,
+            s *
+              (0.158 - 0.135 * u + 0.058 * sin(PI * u) ** 0.6) *
+              (s < 0 ? 0.76 : 1),
+            0,
+          ],
         ];
-      }),
-      0xd98f8c,
-    ),
+      }, 16),
+    );
+  const fins = [-1, 1].map((s) =>
+    fan((u) => {
+      const a = (u - 0.5) * 2.78;
+      return [
+        [0, 0.052 * sin(a), 0],
+        [0.23 * cos(a), 0.133 * sin(a) - 0.026, s * (0.046 + 0.113 * cos(a))],
+      ];
+    }, 15),
   );
-  return {
-    still: mergeGeometries(still),
-    tail: mergeGeometries([
-      paint(ball(0.02, 0, 0, 0.09, 0.055, 0.05), 0xe0a197),
-      fin(
-        Array.from({ length: 10 }, (_, i) => {
-          const a = -0.85 + (1.7 * i) / 9;
-          return [
-            [0.05, 0.05 * sin(a), 0],
-            [0.05 + 0.18 * cos(a * 0.7), 0.15 * sin(a), 0],
-          ];
-        }),
-        0xd98f8c,
-      ),
-    ]),
-    hinge: 0.29,
-  };
+  const tail = mergeGeometries([
+    paint(ball(0.013, 0, 0, 0.075, 0.033, 0.023), skin),
+    fan((u) => {
+      const a = (u - 0.5) * 1.85;
+      return [
+        [0.018, 0.031 * sin(a), 0],
+        [0.207 * cos(a * 0.76), 0.103 * sin(a), 0],
+      ];
+    }, 13),
+  ]);
+  return { still: mergeGeometries(still), tail, hinge: 0.293, fins };
 }
 
 const kinds = {
@@ -418,12 +434,12 @@ const kinds = {
   tadpole: { build: tadpoleParts, roughness: 0.35 },
   horseshoe: { build: horseshoeParts, roughness: 0.45 },
   flyingfish: { build: flyerParts, roughness: 0.25 },
-  blobfish: { build: blobParts, roughness: 0.3, glow: 0.2 },
+  blobfish: { build: blobParts, roughness: 0.47, glow: 0.085 },
 };
 function makeSoft(name, id = 0) {
   const kind = kinds[name];
   kind.parts ??= kind.build();
-  const { still, tail, hinge, wings } = kind.parts;
+  const { still, tail, hinge, wings, fins } = kind.parts;
   const material = new T.MeshPhysicalMaterial({
     vertexColors: true,
     roughness: kind.roughness,
@@ -439,15 +455,33 @@ function makeSoft(name, id = 0) {
   group.add(new T.Mesh(still, material));
   const phase = { value: id * 1.3 },
     speed = { value: 1 };
-  if (tail) {
-    const mesh = new T.Mesh(tail, material);
-    mesh.position.x = hinge;
-    mesh.onBeforeRender = () => {
-      mesh.rotation.y = 0.38 * sin(phase.value * 1.6);
-    };
-    group.add(mesh);
+  const caudal = tail && new T.Mesh(tail, material);
+  if (caudal) {
+    caudal.position.x = hinge;
+    if (!fins)
+      caudal.onBeforeRender = () => {
+        caudal.rotation.y = 0.38 * sin(phase.value * 1.6);
+      };
+    group.add(caudal);
   }
   group.userData = { mat: material, phase, speed, soft: true };
+  if (fins) {
+    const fans = fins.map((geometry, i) => {
+      const fan = new T.Mesh(geometry, material);
+      fan.position.set(-0.155, -0.033, i ? 0.198 : -0.198);
+      group.add(fan);
+      return fan;
+    });
+    group.userData.animate = () => {
+      const beat = phase.value * 0.59;
+      caudal.rotation.y = 0.145 * sin(beat);
+      fans.forEach((fan, i) => {
+        const side = i ? 1 : -1;
+        fan.rotation.y = side * (0.08 + 0.15 * sin(beat + 0.3 * side));
+        fan.rotation.x = side * 0.09 * cos(beat);
+      });
+    };
+  }
   if (wings) {
     const joints = wings.map((geometry, k) => {
       const side = k ? 1 : -1;
