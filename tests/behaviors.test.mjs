@@ -206,7 +206,7 @@ import {
 import { existsSync } from "node:fs";
 import shapesData from "../src/data/fishShapes.json" with { type: "json" };
 test("All additions have a unique catch record, image and real movement profile", () => {
-  assert.equal(species.length, 105);
+  assert.equal(species.length, 109);
   assert.equal(species[HORSESHOE_CRAB][1], "Limulus polyphemus");
   assert.equal(species[CRAB][0], "Reef Crab");
   assert.equal(new Set(species.map((s) => s[1])).size, species.length);

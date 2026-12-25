@@ -4,6 +4,10 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 
 ## Further reading by journal entry
 
+- [Moon jelly at Monterey Bay Aquarium](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/moon-jelly)
+- [Crystal jelly at Monterey Bay Aquarium](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/crystal-jelly)
+- [Box jellyfish at the Australian Museum](https://australian.museum/learn/animals/jellyfish/boxjellyfish/)
+- [Portuguese man o’ war at NOAA](https://oceanservice.noaa.gov/facts/portuguese-man-o-war.html)
 - [Yellow Watchman Goby and its shrimp partner](https://sustainableaquatics.com/sustainable-islands-fish/gobies/yellow-watchman-goby/)
 - [Tiger Pistol Shrimp](https://www.aboutfishonline.com/articles/tiger-pistol-shrimp.html)
 - [Wheeler’s Shrimp Goby](https://fishesofaustralia.net.au/home/species/71)

@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as T from "three";
 import {
-  PISTOL, TIGER_PISTOL, WATCHMAN, YELLOW_WATCHMAN,
+  PISTOL, TIGER_PISTOL, WATCHMAN, YELLOW_WATCHMAN, MANOWAR, MOON, CRYSTAL, BOX,
   PERIWINKLE, URCHIN, balance,
 } from "../src/config/balance.js";
 import { EMERALD_CRAB, SARDINE, species } from "../src/data/catalog.js";
 import { HALFWAY, movePair } from "../src/animals/burrowPairs.js";
+import { jellies } from "../src/animals/jellies.js";
+import { choosePrey } from "../src/animals/chase.js";
 import { createSwimmer, moveFish } from "../src/animals/behaviors.js";
 import { snapAtPrey, snapBack, tiny } from "../src/animals/pistolSnap.js";
+import { snareFish } from "../src/animals/tentacles.js";
 import { hazards, tickSting } from "../src/gameplay/hazards.js";
 import { sandAt } from "../src/world/burrowShape.js";
 import { makeDen, makePistol } from "../src/models/burrowModels.js";
@@ -209,6 +212,18 @@ test("A curious tiny fish swims to the burrow and gets snapped up", () => {
   assert.deepEqual(shy.home.toArray(), [4, -6.2, -3]);
 });
 
+test("Seabirds leave the man o’ war and the fish in its tentacles alone", () => {
+  const bird = animal(80, 1, [0, 3, 0]), chase = { fliers: [] };
+  const at = [0, -0.1, 0];
+  assert.equal(choosePrey(chase, bird, [animal(MANOWAR, 1.65, at)]), undefined);
+  for (const id of [MOON, CRYSTAL, BOX])
+    assert.equal(choosePrey(chase, bird, [animal(id, 0.4, at)]), undefined);
+  const fish = animal(12, 0.9, at);
+  assert.equal(choosePrey(chase, bird, [fish]), fish);
+  fish.snare = {};
+  assert.equal(choosePrey(chase, bird, [fish]), undefined);
+});
+
 test("A netted pistol shrimp snaps back 30% of the time for 20 HP and 6 ticks of 2", () => {
   for (const id of [PISTOL, TIGER_PISTOL]) {
     assert.equal(snapBack(id, () => 0.3), null);
@@ -222,3 +237,28 @@ test("A netted pistol shrimp snaps back 30% of the time for 20 HP and 6 ticks of
   assert.equal(snapBack(WATCHMAN, () => 0), null);
 });
 
+test("The man o’ war holds fish in its tentacles until they die", () => {
+  const war = animal(MANOWAR, jellies.find((j) => j.id === MANOWAR).spawn[3], [0, -0.08, 0]);
+  const fish = animal(12, 0.9, [0.5, -1.5, 0]);
+  const deep = animal(12, 0.9, [0, -5, 0]), wide = animal(12, 0.9, [3, -1, 0]);
+  const leader = animal(SARDINE, 0.3, [0, -1, 0]);
+  const school = [war, fish, deep, wide, leader];
+  assert.deepEqual(snareFish(war, school, 0.1, false), []);
+  assert.deepEqual(snareFish(war, school, 0.1, true), [fish]);
+  war.position.x = 2;
+  snareFish(war, school, 0.1, true);
+  assert.ok(Math.abs(fish.position.x - 2) < 0.6, "It drifts with the colony");
+  let seconds = 0.1;
+  while (!fish.meal && seconds < 30) {
+    snareFish(war, school, 0.1, true);
+    seconds += 0.1;
+  }
+  assert.ok(Math.abs(seconds - 15 / balance.jellies.grab.drain) < 0.3, String(seconds));
+  assert.match(fish.meal.by, /Man o’ War/);
+  // Netting the colony or the fish frees it, and only so many fit.
+  const many = Array.from({ length: 9 }, () => animal(12, 0.9, [2, -1, 0]));
+  assert.equal(snareFish(war, many, 0.1, true).length, balance.jellies.grab.holds);
+  war.held = true;
+  snareFish(war, many, 0.1, true);
+  assert.ok(many.every((f) => !f.snare));
+});

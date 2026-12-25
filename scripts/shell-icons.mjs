@@ -21,6 +21,8 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   const images = await page.evaluate(
     async ([only, sixgill]) => {
+      const { makeJelly } = await import("/src/models/jellies.js");
+      const { jellies } = await import("/src/animals/jellies.js");
       const { makeCrab } = await import("/src/models/crabModel.js");
       const { MANTIS, PISTOL, WATCHMAN, TIGER_PISTOL, YELLOW_WATCHMAN, isPistolShrimp } = await import("/src/config/balance.js");
       const { makeMantis, makePistol, makeWatchman } = await import("/src/models/burrowModels.js");
@@ -131,6 +133,7 @@ try {
         makeHorseshoeCrab,
       } = await import("/src/models/softModels.js");
       for (const [i, make, turn] of [
+        ...jellies.map(({id}) => [id, () => makeJelly(id), 0.28]),
         [MANTIS, makeMantis, 0.36],
         [PISTOL, makePistol, 0.16],
         [WATCHMAN, makeWatchman, 0.22],

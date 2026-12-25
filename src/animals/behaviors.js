@@ -1,3 +1,4 @@
+import { jellies } from "./jellies.js";
 import { snails } from "./snails.js";
 import { SHARK_LIMIT } from "./sharkDepth.js";
 import { barnacles, bivalves } from "../data/bivalves.js";
@@ -68,6 +69,7 @@ traits.push(
   [0.38, 5, 1, 1.3], // Peacock mantis shrimp
   [0.18, 3, 0.45, 0.85], // Tiger pistol shrimp
   [0.34, 4, 0.5, 1], // Yellow watchman goby
+  ...jellies.map(() => [0.15, 1, 1.2, 0.45]),
 );
 export function createSwimmer([x, y, z, size], i) {
   const [cruise, turn, range, power, fastEscape = false] = traits[i];

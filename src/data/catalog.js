@@ -1,3 +1,4 @@
+import { jellies, jellyDepth, isJelly } from "../animals/jellies.js";
 import { snails } from "../animals/snails.js";
 import { barnacles, bivalves } from "./bivalves.js";
 import { birds } from "../animals/birds.js";
@@ -172,6 +173,7 @@ export function additionalSpawns() {
       [-2.8, -7.93, -0.66, 0.58],
       [24, -7.98, 7.2, 0.45],
       [23.7, -7.96, 6.84, 0.62],
+      ...jellies.map(j => j.spawn),
     ]);
 }
 
@@ -340,6 +342,10 @@ species.push(
     "Look for blue spots on a bright yellow face above the sand. A flick of its tail sends the tiger pistol shrimp back into their shared burrow.", 9, 10],
 );
 zones.push("Reef", "Reef");
+for (const jelly of jellies) {
+  species.push(jelly.entry);
+  zones.push("Reef");
+}
 // Species that some net can hold. Only these count towards the journal.
 export const isCatchable = (id) => balance.minimumNetRange[id] !== Infinity;
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
@@ -357,6 +363,7 @@ export function isBird(id) {
   return id >= FIRST_BIRD && id < FIRST_BIRD + birds.length;
 }
 export function habitatDepth(id) {
+  if (isJelly(id)) return jellyDepth(id);
   if (isAshore(id)) return 0;
   if (id === SAILFISH) return balance.sailfish.depth;
   if (id === DOLPHIN) return balance.dolphins.depth;

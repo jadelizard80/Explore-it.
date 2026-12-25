@@ -1,3 +1,4 @@
+import { isJelly } from "../animals/jellies.js";
 import { HORSESHOE_CRAB, isPistolShrimp, MANTIS, balance } from "../config/balance.js";
 import {
   isCrab,
@@ -22,6 +23,7 @@ export const goalFish = species
     (id) =>
       !isCrab(id) &&
       !shellfish(id) &&
+      !isJelly(id) &&
       id !== MANTIS &&
       !isPistolShrimp(id) &&
       id !== OCTOPUS &&

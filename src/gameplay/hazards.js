@@ -1,3 +1,4 @@
+import { BOX, MANOWAR } from "../config/balance.js";
 import { MathUtils } from "three";
 import { SAND_Y, MOUTH, caveDistance } from "../world/caves.js";
 
@@ -10,6 +11,8 @@ export const PUFFER = 36,
   MORAY = 69,
   OCTOPUS = 70;
 export const hazards = {
+  [BOX]: { damage: 40, radius: 0.5, trailing: 1.9, perSecond: 2, duration: 30 },
+  [MANOWAR]: { damage: 60, radius: 0.45, trailing: 6.8, perSecond: 10, duration: Infinity },
   [PUFFER]: { damage: 7, radius: 0.93 },
   [LIONFISH]: { damage: 20, radius: 1.08 },
   [STONEFISH]: { damage: 60, radius: 0.99, perSecond: 4, duration: 5 },
@@ -99,7 +102,10 @@ export const newFish = [
 // Contact only hurts once until the diver clears the animal.
 export function contactDamage(f, player) {
   const hazard = hazards[f.i];
-  const d = f.position.distanceTo(player);
+  // The trailing tentacles can sting even when the bell is overhead.
+  const p = f.position;
+  const y = MathUtils.clamp(player.y, p.y - (hazard.trailing || 0) * (f.size ?? 1), p.y);
+  const d = Math.hypot(p.x - player.x, y - player.y, p.z - player.z);
   if (d > hazard.radius + 0.45) f.touching = false;
   if (f.touching || d > hazard.radius) return 0;
   f.touching = true;

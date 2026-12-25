@@ -1,6 +1,7 @@
 // Journal IDs. This file imports nothing, so any other file can use it.
 export const URCHIN = 99, PISTOL = 100, WATCHMAN = 101, MANTIS = 102;
 export const TIGER_PISTOL = 103, YELLOW_WATCHMAN = 104;
+export const MOON = 105, CRYSTAL = 106, BOX = 107, MANOWAR = 108;
 export const isPistolShrimp = id => id === PISTOL || id === TIGER_PISTOL;
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
@@ -201,7 +202,25 @@ export const balance = {
   // the edge of the nearest one, and the usual gap between their centres.
   seagrass: { size: 100, nearest: 90, spacing: 400 },
   // Kelp forests, measured the same way.
+  // The man o' war holds up to "holds" fish that come within "reach" metres
+  // of its tentacles. Each loses "drain" HP per second. The wind carries it
+  // at "drift" m/s towards fish within "notice" metres.
+  jellies: {
+    boxEvery: 500,
+    warEvery: 60000,
+    grab: { reach: 0.8, drain: 4, holds: 4, drift: 0.6, notice: 9 },
+  },
   mantis: { range: 2.5, damage: 10, otherChance: 0.01 },
+  // A bloom of harmless jellies drifts by once in "every" metres of swimming.
+  // Batfish eat one of them after "meals" seconds.
+  bloom: {
+    every: 20000,
+    moons: 34,
+    crystals: 14,
+    radius: 4.5,
+    drift: 0.12,
+    meals: [18, 40],
+  },
   // Pistol shrimp rest halfway out after "loads" trips with sand. A snap kills
   // an animal of up to "prey" cm within "range" metres. A caught shrimp snaps
   // at the diver with a chance of "chance".
@@ -314,6 +333,7 @@ export const balance = {
       [HUMPBACK]: 240,
       [URCHIN]: 10,
       [MANTIS]: 18,
+      [MANOWAR]: 20,
       [PISTOL]: 10,
       [TIGER_PISTOL]: 10,
       [WATCHMAN]: 15,

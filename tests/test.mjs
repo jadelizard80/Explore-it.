@@ -341,7 +341,7 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 105);
+  assert.equal(await p.locator("#entries .item").count(), 109);
   for (const [id, name] of [
     [24, "Great Barracuda"],
     [62, "Viperfish"],

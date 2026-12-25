@@ -4,6 +4,7 @@ import { FROGFISH, species } from "../data/catalog.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
 import { hazards, stingEffect } from "../gameplay/hazards.js";
 import { HALFWAY, isPartner } from "./burrowPairs.js";
+import { isJelly } from "./jellies.js";
 import { exposed, smallFish } from "./mantis.js";
 import { isSnail } from "./snails.js";
 
@@ -14,6 +15,7 @@ export const snapTime = 0.45;
 export const tiny = ({ i }) =>
   species[i][4] <= longest &&
   !isPartner(i) &&
+  !isJelly(i) &&
   !hazards[i] &&
   (!isBottomInvertebrate(i) || isSnail(i)) &&
   ![MANTIS, FROGFISH].includes(i);

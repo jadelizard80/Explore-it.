@@ -2,6 +2,10 @@
 // names so new entries cannot shift the other animals' facts. See FIELD_GUIDE.md.
 export const fieldFacts = {
   "Odontodactylus scyllarus": ["Crabs, snails and small fish", "Large reef fish", "About 15–18 cm long"],
+  "Aurelia aurita": ["Plankton and small crustaceans", "Sea turtles and larger jellies", "Bell about 25 cm across"],
+  "Aequorea victoria": ["Plankton and other jellies", "Larger jellies", "Bell about 10 cm across"],
+  "Chironex fleckeri": ["Prawns and small fish", "Sea turtles", "Bell up to 30 cm, tentacles up to 3 m"],
+  "Physalia physalis": ["Fish and small crustaceans", "Sea turtles and blue sea dragons", "Float up to about 30 cm long"],
   "Alpheus bellulus": ["Small invertebrates and scraps", "Larger reef fish", "About 5 cm long"],
   "Cryptocentrus cinctus": ["Tiny crustaceans and plankton", "Larger reef fish", "About 9 cm long"],
   "Alpheus randalli": ["Food scraps and tiny invertebrates", "Larger reef fish", "About 4 cm long"],

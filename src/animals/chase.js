@@ -2,6 +2,7 @@ import { turnFromKelp } from "./predators.js";
 import { MathUtils, Vector3 } from "three";
 import { balance } from "../config/balance.js";
 import { FLYINGFISH, MAHI, isAshore, species } from "../data/catalog.js";
+import { isJelly } from "./jellies.js";
 import { REACH, groundAt, nearestIsland, skirtIsland } from "../world/islands.js";
 
 // Dolphinfish (mahi-mahi) drive flying fish along the surface while seabirds
@@ -129,7 +130,7 @@ function eat(prey, eater) {
   if (prey.chase) release(prey);
 }
 // Birds prefer flying fish, but also take small fish near the surface.
-function choosePrey(c, f, school) {
+export function choosePrey(c, f, school) {
   const near = (o, reach) => f.position.distanceTo(o.position) < reach;
   const flying = c.fliers.filter((o) => o.chase && free(o) && near(o, 14));
   const others = school.filter(
@@ -141,6 +142,8 @@ function choosePrey(c, f, school) {
       o.position.y > -numbers.birdDepth &&
       o.position.y < 0 &&
       !isAshore(o.i) &&
+      !isJelly(o.i) &&
+      !o.snare &&
       species[o.i][4] <= 35 &&
       near(o, 13) &&
       groundAt(o.position.x, o.position.z) === -Infinity,

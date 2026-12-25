@@ -1,3 +1,4 @@
+import { isJelly } from "./jellies.js";
 import { MathUtils, Vector3 } from "three";
 import { MANTIS, balance } from "../config/balance.js";
 import {
@@ -69,6 +70,7 @@ export function smallFish(f) {
     !isAshore(id) &&
     !f.shore &&
     !isCrab(id) &&
+    !isJelly(id) &&
     !shellfish(id) &&
     !isBottomInvertebrate(id) &&
     !hazards[id] &&

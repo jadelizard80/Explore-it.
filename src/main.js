@@ -1,5 +1,8 @@
+import { makeBloomJelly, makeBloomLife, makeJelly, moveStreams } from "./models/jellies.js";
+import { drift, isJelly, journey, jellies } from "./animals/jellies.js";
 import { pinchDamage } from "./animals/crabReaction.js";
 import { BLUE_CRAB } from "./data/catalog.js";
+import { BOX, MANOWAR } from "./config/balance.js";
 import { stingEffect, stingLeft, tickSting } from "./gameplay/hazards.js";
 import { crawlOnCoral } from "./animals/frogfish.js";
 import {
@@ -16,6 +19,8 @@ import { moveMantis, smallFish } from "./animals/mantis.js";
 import { makePistol, makeWatchman, makeDen, makeMantis, makeCrevice } from "./models/burrowModels.js";
 import { isPartner, updatePairs } from "./animals/burrowPairs.js";
 import { snapAtPrey, snapBack, snapTime } from "./animals/pistolSnap.js";
+import { FRY, PLANKTON, createBloom, gather, moveBloom } from "./animals/bloom.js";
+import { snareFish } from "./animals/tentacles.js";
 import { MANTIS, PISTOL, WATCHMAN, TIGER_PISTOL, YELLOW_WATCHMAN, isPistolShrimp } from "./config/balance.js";
 import { makeUrchin } from "./models/urchinModel.js";
 import { nearbyUrchins, cling } from "./animals/urchins.js";
@@ -391,6 +396,9 @@ let checkStillness = trackStillness(player);
 let school = population(positions);
 let sailfishHunt = createSailfishHunt(school);
 let pods = createPods(school);
+let bloom = createBloom(school);
+const bloomLife = makeBloomLife(PLANKTON, FRY);
+scene.add(bloomLife);
 const dens = school.pairs.map(() => {
   const den = makeDen();
   scene.add(den);
@@ -402,6 +410,7 @@ const crevices = school.mantis.map(() => {
   return rock;
 });
 const softModels = {
+  ...Object.fromEntries(jellies.map(({ id }) => [id, () => makeJelly(id)])),
   [MANTIS]: makeMantis,
   [PISTOL]: () => makePistol(),
   [WATCHMAN]: () => makeWatchman(),
@@ -417,6 +426,11 @@ const softModels = {
   [HORSESHOE_CRAB]: makeHorseshoeCrab,
 };
 const animals = school.map((f, i) => {
+  if (f.bloom !== undefined) {
+    const model = makeBloomJelly(f.i);
+    scene.add(model);
+    return model;
+  }
   if (softModels[f.i] || isCrab(f.i)) {
     const model = isCrab(f.i) ? makeCrab(f.i, i) : softModels[f.i](i);
     scene.add(model);
@@ -462,7 +476,9 @@ const hazardIds = Object.keys(hazards).map(Number);
 let hp = MAX_HP,
   maxHp = MAX_HP;
 let fatalHit;
+const jellyRoute = journey();
 let stingStatus = null;
+const tangled = () => stingStatus?.id === MANOWAR;
 let nextHeal = Infinity;
 let hunter = null;
 function setHealth(value, max = maxHp) {
@@ -501,6 +517,10 @@ function takeDamage(id, damage = BITE[id]) {
 function startSting(sting) {
   if (!hp || stingLeft(sting) < stingLeft(stingStatus)) return;
   stingStatus = sting;
+  if (tangled()) {
+    releaseControls();
+    state("idle");
+  }
 }
 let travelDistance = 0,
   danger = false;
@@ -708,6 +728,7 @@ function reset(depth = -spawn.y) {
   school = population(positions, park);
   sailfishHunt = createSailfishHunt(school);
   pods = createPods(school);
+  bloom = createBloom(school);
   flock.splice(0, Infinity, ...school.filter(islandBird));
   chase = createChase();
   travelDistance = 0;
@@ -759,6 +780,7 @@ function netDetail({ maxLength, rarities, always = [] }) {
   );
 }
 function shop() {
+  if (tangled()) return;
   if (stage !== "idle") return;
   releaseControls();
   modal.classList.remove("journal");
@@ -844,6 +866,7 @@ function shop() {
 }
 $("shop").onclick = shop;
 function story() {
+  if (tangled()) return;
   if (stage === "examine") return;
   releaseControls();
   modal.classList.remove("journal", "shop");
@@ -859,6 +882,7 @@ function story() {
 }
 $("story").onclick = story;
 function panel(journal) {
+  if (tangled()) return;
   if (stage === "examine") return;
   // The journal travels straight to any species, which would give goals away.
   if (journal && goal !== null) {
@@ -889,10 +913,10 @@ function panel(journal) {
           )
           .join("") +
         `<p id="empty" hidden>No matching species</p></div><button class="pill primary" id="park">${park ? "Return to atoll" : "Enter sanctuary"}</button>`
-      : `<h3>Travel</h3><div class="row travel"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button><button class="pill" id="kelp">Kelp forest</button></div>
+      : `<h3>Travel</h3><div class="row travel"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button><button class="pill" id="kelp">Kelp forest</button><button class="pill" id="bloom">Jellyfish bloom</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float, and a man o’ war can still sting you. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -942,7 +966,13 @@ function panel(journal) {
     });
 
     function teleportTo(i) {
-      if (i === MANTIS) {
+      if (isJelly(i)) {
+        travel(habitatDepth(i));
+        const f = school[i];
+        f.absent = false;
+        f.position.set(0, i === MANOWAR ? -0.08 : player.y, i === MANOWAR ? -4 : i === BOX ? -3.5 : -2.4);
+        f.home.copy(f.position);
+      } else if (i === MANTIS) {
         travel(6.65);
         const rock = school[i].home;
         player.x = rock.x - 1.5;
@@ -987,6 +1017,7 @@ function panel(journal) {
         i >= FIRST_NEW &&
         !shellfish(i) &&
         !isCrab(i) &&
+        !isJelly(i) &&
         i !== MANTIS &&
         !isPartner(i) &&
         !isBottomInvertebrate(i) &&
@@ -1031,6 +1062,12 @@ function panel(journal) {
     $("island").onclick = () => visitIsland();
     $("seagrass").onclick = () => visitHabitat(nearestMeadow(player.x, player.z));
     $("kelp").onclick = () => visitHabitat(nearestForest(player.x, player.z), true);
+    $("bloom").onclick = () => {
+      travel(4);
+      // Open water north-east of the start, clear of the giant boulder.
+      gather(bloom, player.x + 3, player.z - 9.5, day === 3);
+      toast("Jellyfish bloom · Harmless moon and crystal jellies", 3);
+    };
     function visitHabitat({ x, z }, kelp = false) {
       travel(6.2);
       // Arrive near the middle, away from any opening.
@@ -1196,6 +1233,7 @@ function nearest(x = 0, y = 0) {
   return [chosen, best];
 }
 function press() {
+  if (tangled()) return;
   if (stage !== "idle" || modal.open) return;
   if (park) {
     held = true;
@@ -1315,7 +1353,7 @@ function scare(f) {
     f.panic = 1;
     return;
   }
-  if (isPartner(f.i)) return;
+  if (isPartner(f.i) || isJelly(f.i)) return;
   if (f.shore) {
     hideCrab(f);
     return;
@@ -1376,7 +1414,7 @@ function respawn(f) {
   if (f.meal) return;
   if (isPredator(f.i)) delayPredator(f, travelDistance);
   // It comes back with the next pod.
-  else if (inPod(f.i)) f.absent = true;
+  else if (isJelly(f.i) || inPod(f.i)) f.absent = true;
   else if (f.seabird) f.position.y = 6;
   else if (f.shore) settleCrab(f, f.island);
   else if (isBird(f.i)) settleBird(f, birdStyle(f), f.island, flock);
@@ -1517,6 +1555,7 @@ function leaveForm(died = false) {
   showForm();
 }
 function switchBack() {
+  if (tangled()) return;
   if (!form || stage !== "idle" || modal.open) return;
   leaveForm();
   unseen = Math.max(unseen, balance.forms.recover);
@@ -1536,6 +1575,7 @@ function hideFromPredators(seconds) {
   hunter = null;
 }
 function useAbility() {
+  if (tangled()) return;
   if (!form || form.wait > 0 || stage !== "idle" || modal.open) return;
   const { kind, name, damage } = form.ability;
   const { wait, hideTime, dart } = balance.forms;
@@ -1570,6 +1610,7 @@ function showMorph() {
 }
 showMorph();
 $("morph").onclick = () => {
+  if (tangled()) return;
   if (form && stage !== "idle") return toast("Wait for the net to return");
   if (form) switchBack();
   morphEnabled = !morphEnabled;
@@ -1646,7 +1687,7 @@ function moveForm(dt, inspect) {
 }
 window.oncontextmenu = (e) => {
   e.preventDefault();
-  if (e.target !== canvas || stage !== "idle" || modal.open) return;
+  if (tangled() || e.target !== canvas || stage !== "idle" || modal.open) return;
   pointer = null;
   held = false;
   if (!morphEnabled) return toast("Turn Morph on to become an animal");
@@ -1740,6 +1781,7 @@ window.onkeyup = (e) => {
 };
 let scrollDive = 0; // Keep sinking for a moment after scrolling down.
 window.onwheel = (e) => {
+  if (tangled()) return;
   if (modal.open || stage !== "idle") return;
   if (e.deltaY > 0 && isAbove()) scrollDive = t + 0.5;
   else moveDiver(player, 0, -e.deltaY * 0.013, 0);
@@ -1869,6 +1911,7 @@ function radar() {
   if (ping) circle(0, 0, 150 * (1 - (ping % 1)));
 }
 function swim(dt) {
+  if (tangled()) return;
   const k = (key) => +keys.has("Key" + key);
   const darting = !!form?.dart;
   const forward = darting || boosting || k("W") || (park && held);
@@ -1899,6 +1942,7 @@ function swim(dt) {
   moveDiver(player, step.x, step.y, step.z);
   if (above && !dive) moveDiver(player, 0, 3 * dt, 0);
   stayInWater();
+  if (!park && (!above || isAfloat())) jellyRoute.metres += Math.hypot(player.x - x, player.z - z);
   if (forward) travelDistance += Math.hypot(player.x - x, player.z - z);
   $("boost").classList.toggle("active", !!sprint);
   $("pace").textContent =
@@ -1963,9 +2007,28 @@ function wildlife(inspect, dt, still) {
       if (toastTime <= 0) toast("Mantis shrimp punched " + species[hit.i][0]);
     }
   }
+  if (!inspect) {
+    const war = school[MANOWAR];
+    for (const f of snareFish(war, school, dt, !park)) {
+      detach(f, school.indexOf(f));
+      if (toastTime <= 0 && f.position.distanceTo(player) < 16)
+        toast("Man o’ war caught " + species[f.i][0]);
+    }
+  }
+  if (!inspect) {
+    const eaten = moveBloom(bloom, player, yaw, jellyRoute, dt, day === 3, !park);
+    if (eaten) detach(eaten, school.indexOf(eaten));
+  }
+  bloomLife.visible = bloom.here && !inspect && !above && player.y > SAND_Y;
+  if (bloomLife.visible) {
+    bloomLife.userData.update(bloom, t);
+    moveStreams(t);
+  }
   const sites = park || inspect ? [] : nearbyUrchins(player);
   animals.forEach((a, i) => {
     const f = school[i];
+    if (isJelly(f.i) && f.bloom === undefined && !inspect && !(stage === "capture" && i === target))
+      drift(f, player, yaw, t, jellyRoute, park);
     if (
       f.i === URCHIN &&
       !inspect &&
@@ -2025,6 +2088,13 @@ function wildlife(inspect, dt, still) {
         }
         return;
       }
+    }
+    if (f.snare && !inspect) {
+      a.visible = !above && f.position.distanceTo(player) < LINE_METRES;
+      a.scale.setScalar(f.size);
+      pose(a, f);
+      a.userData.speed.value = 12;
+      return;
     }
     if ((f.chase || f.seabird) && !inspect) {
       const caught = i === target && stage === "capture";
@@ -2088,7 +2158,8 @@ function wildlife(inspect, dt, still) {
       return;
     }
     // One sonar dot stands for a whole school or colony.
-    a.userData.follower = f.leader !== undefined || f.colony?.member > 0;
+    a.userData.follower =
+      f.leader !== undefined || f.colony?.member > 0 || f.bloom > 0;
     a.userData.predator = isPredator(f.i) && !park;
     a.userData.hazard = hazards[f.i] && !park;
     const ready = !f.unlock || travelDistance >= f.unlock;
@@ -2102,7 +2173,7 @@ function wildlife(inspect, dt, still) {
     a.visible = inspect
       ? target === i
       : // Dolphins and whales can be seen from above while they breathe.
-        (!above || (afloat && isPredator(f.i)) || (inPod(f.i) && f.position.y > -0.11 * f.size - 0.2)) &&
+        (!above || f.i === MANOWAR || (afloat && isPredator(f.i)) || (inPod(f.i) && f.position.y > -0.11 * f.size - 0.2)) &&
         ready &&
         (!f.absent || (i === target && stage === "capture")) &&
         (park ||
@@ -2131,6 +2202,24 @@ function wildlife(inspect, dt, still) {
       return;
     }
     a.scale.setScalar(park && f.i === 7 ? 2.3 : f.size * (f.fade ?? 1));
+    if (isJelly(f.i)) {
+      if (caught && !inspect) return;
+      if (inspect) {
+        const narrow = innerWidth <= 650;
+        const long = !!hazards[f.i];
+        const scale = Math.min(narrow ? 0.8 * camera.aspect : 0.52 * camera.aspect,
+          long ? (narrow ? 0.16 : 0.38) : (narrow ? 0.32 : 0.72));
+        a.scale.setScalar(scale);
+        a.position.set(narrow ? 0 : 0.195 * camera.aspect,
+          (narrow ? 0.278 : 0) + scale * (long ? 0.66 : 0.09), -1);
+        a.rotation.set(long ? 0.05 : 0.36, spin + 0.32, 0);
+      } else {
+        a.position.copy(f.position);
+        a.rotation.set(0, f.heading, f.lean ?? 0);
+      }
+      a.userData.animate(t, inspect ? null : f);
+      return;
+    }
     if (f.i === MANTIS && !inspect) {
       if (caught) return;
       a.visible = !f.sheltered && crevices[f.rockSlot].visible;
@@ -2772,7 +2861,7 @@ function loop(now) {
       if (!isWhale(f.i) || park || f.absent || f.meal) continue;
       const push = whaleContact(f, player, new V());
       // A diver afloat is only pushed aside, not under the water.
-      if (push) moveDiver(player, push.x, isAbove() ? 0 : push.y, push.z);
+      if (push && !tangled()) moveDiver(player, push.x, isAbove() ? 0 : push.y, push.z);
       stayInWater();
     }
   }
@@ -2867,7 +2956,9 @@ function loop(now) {
   if (stingStatus) {
     warning.hidden = false;
     const { perSecond, duration } = stingStatus;
-    warning.textContent = attackerName(stingStatus.id) + (isPistolShrimp(stingStatus.id) ? " snap" : " sting") + " · −" + perSecond + " HP/s · " + (duration - stingStatus.ticks) + " s left";
+    warning.textContent = tangled()
+      ? "Tangled in man o’ war tentacles · −" + perSecond + " HP/s"
+      : attackerName(stingStatus.id) + (isPistolShrimp(stingStatus.id) ? " snap" : " sting") + " · −" + perSecond + " HP/s · " + (duration - stingStatus.ticks) + " s left";
   }
   danger = !warning.hidden;
   $("boost").hidden = inspect || (stage !== "idle" && !danger);

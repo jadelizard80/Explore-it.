@@ -3,6 +3,7 @@ import { isBottomInvertebrate } from "../data/bivalves.js";
 import { MathUtils, Vector3 } from "three";
 import { isCrab, isLobster, shellfish } from "../data/catalog.js";
 import { hazards, MORAY, OCTOPUS } from "./hazards.js";
+import { isJelly } from "../animals/jellies.js";
 import { isPredator } from "../animals/predators.js";
 import { localLedge, SAND_Y } from "../world/caves.js";
 
@@ -14,7 +15,12 @@ function suitable(h, f, shark) {
   if (!f.available || f.sheltered || f.buried || f.meal || f.arrival < 0.9)
     return false;
   if (h.i === MORAY || h.i === OCTOPUS) return isCrab(f.i) || isLobster(f.i);
-  // Leave school leaders swimming so their followers keep their formation.
+  return edible(f);
+}
+
+// Open-water fish that any hunter can take. Leave school leaders swimming so
+// their followers keep their formation.
+export function edible(f) {
   return (
     !isBottomInvertebrate(f.i) &&
     f.size <= 1.6 &&
@@ -23,6 +29,7 @@ function suitable(h, f, shark) {
     f.i !== MORAY &&
     f.i !== OCTOPUS &&
     !hazards[f.i] &&
+    !isJelly(f.i) &&
     !isPredator(f.i) &&
     (f.i !== 8 || f.leader !== undefined)
   );

@@ -1,4 +1,4 @@
-import { MANTIS, balance } from "../config/balance.js";
+import { BOX, MANOWAR, MANTIS, balance } from "../config/balance.js";
 import { abyss } from "../data/abyss.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
 import {
@@ -54,6 +54,8 @@ const stings = {
   [STONEFISH]: "Venom",
   [EEL]: "Shock",
   [RAY]: "Sting",
+  [BOX]: "Sting",
+  [MANOWAR]: "Sting",
 };
 // What the F key does.
 export function abilityOf({ i }) {
