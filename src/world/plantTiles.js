@@ -7,6 +7,20 @@ const fract = (n) => n - Math.floor(n);
 export const hash = (x, z, k) =>
   fract(Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453);
 
+// Shared with animals attached to a particular plant.
+export function plantAt(i, j, row, a, b, height, vary) {
+  const x = (i + (a + hash(i * row + a, j * row + b, 1)) / row) * TILE;
+  const z = (j + (b + hash(i * row + a, j * row + b, 2)) / row) * TILE;
+  const h = height(x, z);
+  if (!h) return null;
+  return [
+    x,
+    z,
+    h * (1 - vary + 2 * vary * hash(x, z, 3)),
+    6.28 * hash(x, z, 4),
+  ];
+}
+
 export const plantRoom = (row) => SIDE * SIDE * row * row * 4;
 // "row" is the number of plants along one side of a tile. "inside" gives the
 // distance to the edge of the area, and "height" is 0 where nothing grows.
@@ -20,16 +34,8 @@ export function plantTiles(geometry, place, { row, inside, height, vary }) {
     if (inside((i + 0.5) * TILE, (j + 0.5) * TILE) > -TILE)
       for (let a = 0; a < row; a++)
         for (let b = 0; b < row; b++) {
-          const x = (i + (a + hash(i * row + a, j * row + b, 1)) / row) * TILE,
-            z = (j + (b + hash(i * row + a, j * row + b, 2)) / row) * TILE;
-          const h = height(x, z);
-          if (h)
-            data.push(
-              x,
-              z,
-              h * (1 - vary + 2 * vary * hash(x, z, 3)),
-              6.28 * hash(x, z, 4),
-            );
+          const plant = plantAt(i, j, row, a, b, height, vary);
+          if (plant) data.push(...plant);
         }
     if (cache.size > 3 * SIDE * SIDE) cache.delete(cache.keys().next().value);
     cache.set(key, data);

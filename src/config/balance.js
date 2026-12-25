@@ -1,4 +1,5 @@
 // Journal IDs. This file imports nothing, so any other file can use it.
+export const URCHIN = 99;
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
 export const SAILFISH = 93;
@@ -198,7 +199,8 @@ export const balance = {
   // the edge of the nearest one, and the usual gap between their centres.
   seagrass: { size: 100, nearest: 90, spacing: 400 },
   // Kelp forests, measured the same way.
-  kelp: { size: 100, nearest: 260, spacing: 1000 },
+  urchins: { min: 30, max: 100 },
+  kelp: { size: 400, nearest: 330, spacing: 2000 },
 
   // Islands stand about "spacing" metres apart, each with one or two trees.
   // "birds" is how many of each species live there, by rarity.
@@ -295,6 +297,7 @@ export const balance = {
       [SAILFISH]: 80,
       [DOLPHIN]: 60,
       [HUMPBACK]: 240,
+      [URCHIN]: 10,
       [PERIWINKLE]: 8,
       [DOG_WHELK]: 8,
     },

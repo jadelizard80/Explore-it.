@@ -166,6 +166,7 @@ export function additionalSpawns() {
       [-4, -7.88, -2, 0.17],
       [6, -balance.dolphins.depth, -14, balance.dolphins.size],
       [-8, -balance.whales.depth, -20, balance.whales.size],
+      [1.5, -7.85, -3.2, 0.33],
     ]);
 }
 
@@ -303,6 +304,15 @@ species.push(
   ],
 );
 zones.push("Open water", "Open water");
+species.push([
+  "Purple Sea Urchin",
+  "Strongylocentrotus purpuratus",
+  "Common",
+  "Look for purple spines on the swaying stalks in kelp forests. Aim at the center of the urchin with the 15 m net.",
+  9,
+  105,
+]);
+zones.push("Reef");
 // Species that some net can hold. Only these count towards the journal.
 export const isCatchable = (id) => balance.minimumNetRange[id] !== Infinity;
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");

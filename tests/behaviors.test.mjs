@@ -206,7 +206,7 @@ import {
 import { existsSync } from "node:fs";
 import shapesData from "../src/data/fishShapes.json" with { type: "json" };
 test("All additions have a unique catch record, image and real movement profile", () => {
-  assert.equal(species.length, 99);
+  assert.equal(species.length, 100);
   assert.equal(species[HORSESHOE_CRAB][1], "Limulus polyphemus");
   assert.equal(species[CRAB][0], "Reef Crab");
   assert.equal(new Set(species.map((s) => s[1])).size, species.length);
@@ -228,7 +228,7 @@ test("All additions have a unique catch record, image and real movement profile"
     assert.ok(zones[i]);
     // Birds join an island when they are first seen.
     if (!isAshore(i)) assert.ok(Math.abs(park[i].position.y + 6.2) < 2);
-    if (i === MUSSEL || i === BARNACLE) assert.equal(f.cruise, 0);
+    if (i === MUSSEL || i === BARNACLE || i === URCHIN) assert.equal(f.cruise, 0);
     else assert.ok(f.cruise > 0 && f.power > 0 && f.turn > 0);
     f.position.set(0, 0, -5);
     assert.ok(
@@ -1838,14 +1838,13 @@ test("Grass covers a plain, without coral, boulders or grass in the openings", (
 
 import { forestAt, insideForest } from "../src/world/kelpForests.js";
 import { kelpHeight } from "../src/world/kelp.js";
-test("Kelp forests are 100 m wide, 260 m from the start and far apart", () => {
-  assert.deepEqual(balance.kelp, { size: 100, nearest: 260, spacing: 1000 });
-  let closest = Infinity;
-  for (let x = -700; x <= 700; x += 2)
-    for (let z = -700; z <= 700; z += 2)
-      if (insideForest(x, z) >= 0)
-        closest = Math.min(closest, Math.hypot(x, z));
-  assert.ok(closest >= 260 && closest < 263, String(closest));
+test("400 m kelp forests start 330 m south and repeat every 2,000 m", () => {
+  assert.equal(insideForest(0, 0), -330);
+  assert.equal(insideForest(0, 330), 0);
+  assert.equal(insideForest(0, 530), 200);
+  assert.equal(insideForest(0, 730), 0);
+  assert.equal(insideForest(-200, 530), 0);
+  assert.equal(insideForest(200, 530), 0);
   for (let i = -5; i <= 5; i++)
     for (let j = -5; j <= 5; j++) {
       const f = forestAt(i, j);
@@ -1856,10 +1855,11 @@ test("Kelp forests are 100 m wide, 260 m from the start and far apart", () => {
         [1, -1],
       ]) {
         const g = forestAt(i + a, j + b);
-        assert.ok(Math.hypot(f.x - g.x, f.z - g.z) >= 700);
+        assert.equal(g.x - f.x, a * 2000);
+        assert.equal(g.z - f.z, b * 2000);
       }
-      for (let x = -50; x <= 50; x += 10)
-        for (let z = -50; z <= 50; z += 10) {
+      for (let x = -200; x <= 200; x += 20)
+        for (let z = -200; z <= 200; z += 20) {
           assert.ok(insideMeadow(f.x + x, f.z + z) < 0);
           assert.ok(!onIsland(f.x + x, f.z + z));
         }
@@ -1876,7 +1876,7 @@ test("Kelp fills a forest but leaves lanes, openings and boulders clear", () => 
       if (!h) continue;
       kelp++;
       assert.ok(caveDistance(a, b) > MOUTH);
-      assert.ok(SAND_Y + h * 0.94 > 0, "Reaches the surface");
+      assert.ok(SAND_Y + h * 0.94 * 0.96 > 0, "Reaches the surface");
     }
   assert.ok(kelp / all > 0.45 && kelp / all < 0.95, String(kelp / all));
   assert.equal(kelpHeight(0, 0), 0);
@@ -2298,6 +2298,88 @@ test("Shore crabs can bury in place until the diver leaves", () => {
   assert.ok(f.sheltered && f.position.equals(near));
   for (let i = 0; i < 15; i++) moveCrab(f, 0.05, far, island);
   assert.ok(!f.sheltered && !f.sandDepth);
+});
+
+import { URCHIN } from "../src/config/balance.js";
+import { urchinSites, cling } from "../src/animals/urchins.js";
+test("Each forest has 30–100 purple urchins on distinct, swaying kelp plants", () => {
+  const counts = new Set();
+  for (let i=-3;i<=3;i++) for (let j=-3;j<=3;j++) {
+    const forest = forestAt(i,j);
+    const sites = urchinSites(forest);
+    assert.ok(sites.length>=30 && sites.length<=100);
+    counts.add(sites.length);
+    assert.equal(new Set(sites.map(s=>s.plant.join())).size, sites.length);
+    for (const {plant:[x,z,h],up} of sites) {
+      assert.ok(kelpHeight(x,z)>0);
+      assert.ok(Math.abs(x-forest.x)<200 && Math.abs(z-forest.z)<200);
+      assert.ok(SAND_Y+h*up<0);
+    }
+  }
+  assert.ok(counts.size>1);
+  const site = urchinSites(forestAt(0,0))[0];
+  const f = createSwimmer([0,0,0,0.33],URCHIN);
+  cling(f,site,0,new Vector3());
+  const start = f.position.clone();
+  cling(f,site,2,new Vector3());
+  assert.ok(start.distanceTo(f.position)>0);
+  assert.ok(f.position.equals(f.home));
+});
+
+import { kelpBlocks } from "../src/animals/predators.js";
+
+test("Only 30% of hostile fish enter kelp, with one roll per approach", () => {
+  const player = new Vector3(0, -5, 331);
+  for (const i of [BARRACUDA, VIPERFISH, undefined]) {
+    const f = { i, position: new Vector3(0, -5, 329), alert: 1 };
+    let entered = 0, rolls = 0;
+    for (let n = 0; n < 100; n++) {
+      const roll = () => { rolls++; return n / 100; };
+      player.z = 331;
+      const blocked = kelpBlocks(f, player, roll);
+      if (!blocked) entered++;
+      f.position.z = 332;
+      for (let frame = 0; frame < 60; frame++)
+        assert.equal(kelpBlocks(f, player, roll), blocked);
+      player.z = f.position.z = 329;
+      assert.equal(kelpBlocks(f, player, roll), false);
+    }
+    assert.equal(entered, 30);
+    assert.equal(rolls, 100);
+  }
+});
+
+test("Kelp also limits patrols that spawn inside, but leaves deep water alone", () => {
+  const player = new Vector3(0, -5, 335);
+  const f = { position: new Vector3(0, -4, 340), alert: 0 };
+  assert.ok(kelpBlocks(f, player, () => 0.3));
+  f.position.y = player.y = -45;
+  f.alert = 1;
+  assert.ok(!kelpBlocks(f, player, () => assert.fail("Below the kelp")));
+});
+
+import { turnFromKelp } from "../src/animals/predators.js";
+test("Sailfish and mahi-mahi roll once each and turn away on a blocked approach", () => {
+  const player = new Vector3(0, -3, 335);
+  for (const id of [SAILFISH, MAHI]) {
+    let rolls = 0, entered = 0;
+    for (let n = 0; n < 100; n++) {
+      const f = createSwimmer([0, -3, 331, 2], id);
+      const roll = () => {
+        rolls++;
+        return n / 100;
+      };
+      if (!turnFromKelp(f, player, roll)) entered++;
+      assert.equal(insideForest(f.position.x, f.position.z) > 0, n < 30);
+      for (let frame = 0; frame < 10; frame++) {
+        turnFromKelp(f, player, roll);
+        f.position.z = 331;
+        assert.equal(turnFromKelp(f, player, roll), n >= 30);
+      }
+    }
+    assert.equal(rolls, 100);
+    assert.equal(entered, 30);
+  }
 });
 
 import { relaxLobster, trackStillness } from "../src/animals/lobsterEscape.js";

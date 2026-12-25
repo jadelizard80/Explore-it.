@@ -4,6 +4,7 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 
 ## Further reading by journal entry
 
+- [Purple Sea Urchin](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/purple-sea-urchin)
 - [Emerald Crab](https://www.tfhmagazine.com/articles/saltwater/mithraculus-mithrax-sculptus)
 - [Common Periwinkle](https://www.wildlifetrusts.org/wildlife-explorer/marine/sea-snails-and-sea-slugs/edible-periwinkle)
 - [Dog Whelk](https://www.wildlifetrusts.org/wildlife-explorer/marine/sea-snails-and-sea-slugs/dog-whelk)

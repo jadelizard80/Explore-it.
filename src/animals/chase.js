@@ -1,3 +1,4 @@
+import { turnFromKelp } from "./predators.js";
 import { MathUtils, Vector3 } from "three";
 import { balance } from "../config/balance.js";
 import { FLYINGFISH, MAHI, isAshore, species } from "../data/catalog.js";
@@ -180,6 +181,7 @@ export function moveChase(c, school, player, yaw, dt, allowed) {
     if (!f.chase || !free(f)) return;
     where(c, to, -0.3 - 0.14 * k, k % 2 ? 0.9 : -0.7, leap(time, k));
     steer(f, dt, 8);
+    if (turnFromKelp(f, player)) release(f);
   });
   if (time > c.nextBite) {
     // The closest hunter takes the last fish that is back in the water.

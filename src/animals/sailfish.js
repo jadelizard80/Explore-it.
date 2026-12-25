@@ -1,3 +1,4 @@
+import { turnFromKelp } from "./predators.js";
 import { MathUtils, Vector3 } from "three";
 import { SAILFISH, SARDINE } from "../data/catalog.js";
 import { balance } from "../config/balance.js";
@@ -147,6 +148,10 @@ export function moveSailfish(h, player, yaw, dt, hunt) {
     f.arrival = Math.min(1, f.arrival + dt * 1.9);
     if (strike) f.goal.copy(h.prey.position);
     steer(f, dt, strike);
+    if (hunt && turnFromKelp(f, player)) {
+      if (strike) finishPass(h, false);
+      continue;
+    }
     if (!strike) continue;
     // The mouth sits behind the bill. Register a meal only on contact.
     const mouth = f.position.clone().addScaledVector(forward, 0.28 * f.size);

@@ -4,7 +4,7 @@ A desktop WebGL 2 net fishing game built with Three.js. Run `npm ci` and `npm ru
 
 ## Field journal
 
-There are 98 catchable species including 70 fish, the bottlenose dolphin, six seabirds, a frog and its tadpole, the blue crab, emerald crab, the Atlantic horseshoe crab, the day octopus, reef crab, Caribbean spiny lobster, American lobster, scarlet skunk cleaner shrimp, common prawn, common starfish, two brittle stars, two clams, blue mussel, queen scallop, acorn barnacle, common periwinkle and dog whelk. The six glowing species use IDs 60–65, preserving earlier discoveries. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select any species to examine it, then choose **Teleport to** followed by its name to visit its habitat and briefly track an individual. Previewing a species does not record a catch.
+There are 99 catchable species including 70 fish, the bottlenose dolphin, six seabirds, a frog and its tadpole, the blue crab, emerald crab, the Atlantic horseshoe crab, the day octopus, reef crab, Caribbean spiny lobster, American lobster, scarlet skunk cleaner shrimp, common prawn, common starfish, two brittle stars, two clams, blue mussel, queen scallop, acorn barnacle, purple sea urchin, common periwinkle and dog whelk. The six glowing species use IDs 60–65, preserving earlier discoveries. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select any species to examine it, then choose **Teleport to** followed by its name to visit its habitat and briefly track an individual. Previewing a species does not record a catch.
 
 | Game zone  | Dive depth | Encounters                                                                                                        |
 | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -56,7 +56,9 @@ Now and then the reef gives way to a seagrass plain of 100 by 100 m, without cor
 
 ## Kelp forests
 
-Kelp forests are rare. Each covers 100 by 100 m, with stalks that reach the surface and trail along it, and winding lanes between them. The nearest one begins 260 m south of the start, and others lie roughly 1000 m apart. A forest shows as a green area on the sonar.
+Kelp forests are rare. Each covers 400 by 400 m, with stalks that reach the surface and trail along it, and winding lanes between them. The nearest one begins 330 m due south of the start. Neighboring forest centers are 2,000 m apart. Choose Kelp forest in Dive settings to visit the nearest one. A forest shows as a green area on the sonar. Barracudas, viperfish and sharks have a 30% chance per approach to enter the kelp or follow you inside. Otherwise barracudas and sharks turn away at the edge. Each sailfish and mahi-mahi also has a 30% chance to enter, even while hunting prey.
+
+Each forest has 30–100 purple sea urchins clinging to kelp stalks. They have 10 HP and fit the 15 m starter net. Press J and select Purple Sea Urchin before your first catch to track one.
 
 ## Surface and islands
 

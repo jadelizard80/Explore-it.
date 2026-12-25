@@ -9,7 +9,7 @@ import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
 import { ledgeFade } from "../world/shelters.js";
 import { localLedge, prawnLedge, SAND_Y, MAX_DEPTH } from "../world/caves.js";
 import { LINE_METRES } from "./line.js";
-import { GOLDEN_KOI, balance, HORSESHOE_CRAB } from "../config/balance.js";
+import { GOLDEN_KOI, URCHIN, balance, HORSESHOE_CRAB } from "../config/balance.js";
 import { KOI_SIZE } from "../animals/pondLife.js";
 import { SHORE_CRAB_SIZE, blueCrab } from "../animals/shoreCrabs.js";
 import {
@@ -349,6 +349,15 @@ export function population(positions, park = false) {
     f.home.y = f.usualY;
     f.position.y += shift;
     f.goal.y += shift;
+  }
+  // Reserve the same slots in every habitat so resets reuse the models.
+  if (positions.length > URCHIN) {
+    for (let slot = 0; slot < balance.urchins.max; slot++) {
+      const f = slot ? createSwimmer(positions[URCHIN], URCHIN) : list[URCHIN];
+      f.urchinSlot = slot;
+      f.absent = !park || slot > 0;
+      if (slot) list.push(f);
+    }
   }
   return list;
 }

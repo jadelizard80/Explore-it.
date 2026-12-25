@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync } from "node:fs";
-import { balance, PERIWINKLE, DOG_WHELK } from "../src/config/balance.js";
+import { balance, PERIWINKLE, DOG_WHELK, URCHIN } from "../src/config/balance.js";
 import { isCatchable, species } from "../src/data/catalog.js";
 import { goalChoices, goalFish, goalInfo, goalSharks } from "../src/gameplay/goals.js";
 import {
@@ -190,3 +190,11 @@ test("Both reef snails have 8 HP and fit the starter net", () => {
     assert.ok(nets.every((net) => netHolds(net, i)));
   }
 });
+
+test("Purple sea urchins have 10 HP and fit the 15 m starter net", () => {
+  assert.equal(species[URCHIN][0], "Purple Sea Urchin");
+  assert.equal(maxHealth({ i: URCHIN }), 10);
+  assert.equal(netNeeded(URCHIN), 15);
+  assert.ok(createWallet({}).canNet(URCHIN));
+});
+

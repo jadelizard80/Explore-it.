@@ -1,3 +1,4 @@
+import { URCHIN } from "../config/balance.js";
 import { isSnail } from "../animals/snails.js";
 import {
   SAND_Y,
@@ -87,7 +88,7 @@ export function isBivalve(id) {
   return id >= HARD_CLAM && id <= SCALLOP;
 }
 export function isBottomInvertebrate(id) {
-  return isSnail(id) || isStar(id) || isBivalve(id) || id === BARNACLE;
+  return id === URCHIN || isSnail(id) || isStar(id) || isBivalve(id) || id === BARNACLE;
 }
 
 export function clearSand(x, z) {

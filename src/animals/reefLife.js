@@ -1,3 +1,4 @@
+import { kelpBlocks } from "./predators.js";
 import { skirtRock } from "../world/boulders.js";
 import { hunt } from "../gameplay/hunting.js";
 import { LINE_METRES, RADAR_SCALE } from "../gameplay/line.js";
@@ -34,6 +35,10 @@ export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   const hit = patrol(s, player, yaw, dt);
   if (!s.alert && !s.cooldown && s.remaining > 1.5) hunt(s, school, dt, true);
   skirtRock(s);
+  if (kelpBlocks(s, player)) {
+    killShark(travel);
+    return { closest: Infinity, hit: false };
+  }
   // Its fin breaks the surface, but the shark stays in the water.
   s.position.y = Math.min(s.position.y, -0.13 * s.size);
   shark.position.copy(s.position);

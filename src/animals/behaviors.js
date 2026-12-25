@@ -62,6 +62,7 @@ traits.push(
   [0.15, 3, 0.45, 0.6], // Emerald crab
   [balance.dolphins.speed, balance.dolphins.turn, 8, 1.4], // Dolphin
   [balance.whales.speed, balance.whales.turn, 10, 1.2], // Humpback whale
+  [0, 0, 0, 0], // Purple sea urchin
 );
 export function createSwimmer([x, y, z, size], i) {
   const [cruise, turn, range, power, fastEscape = false] = traits[i];

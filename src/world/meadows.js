@@ -1,3 +1,4 @@
+import { nearestForest } from "./kelpForests.js";
 import { balance } from "../config/balance.js";
 
 // Seagrass plains: square areas of the sandy floor, far apart. Nothing here
@@ -14,10 +15,14 @@ export function meadowAt(i, j) {
   // Move the others a little, so they do not form a grid.
   const shift = (k) =>
     i || j ? (hash(i, j, k) - 0.5) * 0.4 * (spacing - size) : 0;
-  return {
-    x: first[0] + i * spacing + shift(1),
-    z: first[1] + j * spacing + shift(2),
-  };
+  const x = first[0] + i * spacing + shift(1);
+  let z = first[1] + j * spacing + shift(2);
+  // Move overlapping plains just beyond the forest, with a 10 m sand gap.
+  const forest = nearestForest(x, z);
+  const gap = balance.kelp.size / 2 + half + 10;
+  if (Math.abs(x - forest.x) < gap && Math.abs(z - forest.z) < gap)
+    z = forest.z + (z < forest.z ? -gap : gap);
+  return { x, z };
 }
 // Metres from this point to the edge of a plain. Negative values are outside.
 export function insideMeadow(x, z) {

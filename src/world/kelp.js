@@ -7,8 +7,9 @@ import {
   localLedge,
 } from "./caves.js";
 import { insideForest } from "./kelpForests.js";
-import { hash, plantRoom, plantTiles } from "./plantTiles.js";
+import { hash, plantAt, plantRoom, plantTiles } from "./plantTiles.js";
 
+const VARY = 0.06;
 const ROW = 3; // Plants along one side of a tile.
 // Longer than the water is deep, so the top of every plant trails along the
 // surface.
@@ -30,6 +31,40 @@ export function kelpHeight(x, z) {
   return TALL;
 }
 
+const bend = (s, y) => [
+  (s ? 0.16 : -0.12) + 0.12 * Math.sin(y * 7 + s * 2),
+  (s ? 0.1 : -0.08) + 0.12 * Math.cos(y * 6 + s * 3),
+];
+
+export function kelpAt(i, j, a, b) {
+  return plantAt(i, j, ROW, a, b, kelpHeight, VARY);
+}
+
+// Follow a vertex on the first stalk, including the displacement in the shader.
+export function stalkPoint(out, [x, z, height, angle], up, time, camera) {
+  const [dx, dz] = bend(0, up);
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  const swell =
+    Math.sin(time * 0.6 + x * 0.3 + z * 0.2 - up * 1.4) +
+    0.35 * Math.sin(time * 1.3 + x - up * 3);
+  out.set(
+    x + c * dx - s * dz + 0.8 * swell * 0.42 * up * up,
+    SAND_Y + height * up,
+    z + s * dx + c * dz + 0.45 * swell * 0.42 * up * up,
+  );
+  const ox = out.x - camera.x,
+    oz = out.z - camera.z,
+    d = Math.hypot(ox, oz);
+  const level = 1 - T.MathUtils.smoothstep(Math.abs(out.y - camera.y), 1, 3);
+  const shift =
+    ((1 - T.MathUtils.smoothstep(d, 0.2, 1.5)) * level * 0.85) /
+    Math.max(0.01, d);
+  out.x += ox * shift;
+  out.z += oz * shift;
+  return out;
+}
+
 // Two winding stalks with long, ruffled leaves on alternate sides. Heights run
 // from 0 to 1 and are stretched in the shader. "leaf" is the distance out
 // along a leaf, or 0 on the stalk.
@@ -37,10 +72,6 @@ function plant() {
   const vertices = [],
     leaf = [],
     indices = [];
-  const bend = (s, y) => [
-    (s ? 0.16 : -0.12) + 0.12 * Math.sin(y * 7 + s * 2),
-    (s ? 0.1 : -0.08) + 0.12 * Math.cos(y * 6 + s * 3),
-  ];
   function strip(points) {
     const n = vertices.length / 3;
     points.forEach(([a, b, u], k) => {
@@ -51,7 +82,7 @@ function plant() {
     });
   }
   for (let s = 0; s < 2; s++) {
-    const top = s ? 0.84 : 1,
+    const top = s ? 0.96 : 1,
       stalk = [];
     for (let k = 0; k <= 12; k++) {
       const y = (top * k) / 12,
@@ -171,7 +202,7 @@ export function createKelp(scene, common, water) {
     row: ROW,
     inside: insideForest,
     height: kelpHeight,
-    vary: 0.06,
+    vary: VARY,
   });
   return ({ position }, hide) => {
     mesh.visible = !hide && position.y > -8;

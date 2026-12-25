@@ -1,6 +1,11 @@
 // Diet, potential predators and adult size. Keyed by the journal's scientific
 // names so new entries cannot shift the other animals' facts. See FIELD_GUIDE.md.
 export const fieldFacts = {
+  "Strongylocentrotus purpuratus": [
+    "Kelp and other algae",
+    "Sea otters",
+    "About 10 cm across",
+  ],
   "Mithraculus sculptus": [
     "Algae, detritus and small animals",
     "Octopuses and larger reef fish",

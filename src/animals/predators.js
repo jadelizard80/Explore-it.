@@ -1,5 +1,44 @@
 import { MathUtils, Vector3 } from "three";
 
+import { SAND_Y } from "../world/caves.js";
+import { insideForest, nearestForest } from "../world/kelpForests.js";
+
+const inKelp = (p) => p.y > SAND_Y && insideForest(p.x, p.z) > 0;
+
+// Include the diver during a chase: a bite can reach past the forest edge.
+// Cache the decision through the whole approach, even across repeated bites.
+export function kelpBlocks(f, player, random = Math.random) {
+  if (!inKelp(f.position) && !(f.alert && inKelp(player))) {
+    f.kelpBlocked = undefined;
+    return false;
+  }
+  return (f.kelpBlocked ??= random() >= 0.3);
+}
+
+// School hunters stay in the world after a refused entry. Turn them back
+// and keep their decision while they circle near the same forest edge.
+export function turnFromKelp(f, player, random = Math.random) {
+  const p = f.position;
+  const depth = insideForest(p.x, p.z);
+  if (depth <= 0 || p.y <= SAND_Y) {
+    if (p.y <= SAND_Y || (depth < -5 && !inKelp(player)))
+      f.kelpBlocked = undefined;
+    return false;
+  }
+  if (!kelpBlocks(f, player, random)) return false;
+  const center = nearestForest(p.x, p.z);
+  const axis = Math.abs(p.x - center.x) > Math.abs(p.z - center.z) ? "x" : "z";
+  const sign = p[axis] < center[axis] ? -1 : 1;
+  p[axis] += sign * (depth + 0.5 * f.size);
+  f.heading = axis === "x" ? (sign > 0 ? Math.PI : 0) : sign * Math.PI / 2;
+  f.home.x = p.x;
+  f.home.z = p.z;
+  f.goal.copy(p);
+  f.goal[axis] += sign * 4;
+  f.decision = 1;
+  return true;
+}
+
 export const MAX_HP = 102;
 export const BARRACUDA = 24,
   VIPERFISH = 62;
@@ -16,6 +55,7 @@ export function isPredator(id) {
 // Use distance instead of rolling a new chance on every animation frame.
 export function delayPredator(f, travel) {
   stopHunt(f);
+  f.kelpBlocked = undefined;
   f.unlock = travel + MathUtils.randFloat(175, 255);
   f.cooldown = f.panic = 0;
 }

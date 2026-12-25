@@ -12,7 +12,9 @@ import { FROGFISH } from "./data/catalog.js";
 import { isSnail } from "./animals/snails.js";
 import { makeSnail } from "./models/snailModel.js";
 import { SIXGILL } from "./animals/sharkDepth.js";
-import { balance, HORSESHOE_CRAB } from "./config/balance.js";
+import { makeUrchin } from "./models/urchinModel.js";
+import { nearbyUrchins, cling } from "./animals/urchins.js";
+import { balance, HORSESHOE_CRAB, URCHIN } from "./config/balance.js";
 import {
   createWallet,
   dollars,
@@ -68,6 +70,7 @@ import {
   nearestPond,
 } from "./world/islands.js";
 import { insideMeadow, nearestMeadow } from "./world/meadows.js";
+import { kelpHeight } from "./world/kelp.js";
 import { insideForest, nearestForest } from "./world/kelpForests.js";
 import {
   movePond,
@@ -116,6 +119,8 @@ import {
   VIPERFISH,
   MAX_HP,
   isPredator,
+  kelpBlocks,
+  turnFromKelp,
   pursue,
   stopHunt,
   delayPredator,
@@ -201,6 +206,7 @@ import {
   SHRIMP,
   PRAWN,
   SAILFISH,
+  MAHI,
   DOLPHIN,
   HUMPBACK,
   isCatchable,
@@ -397,6 +403,11 @@ const animals = school.map((f, i) => {
   }
   if (isBird(f.i)) {
     const model = makeBird(f.i - FIRST_BIRD);
+    scene.add(model);
+    return model;
+  }
+  if (f.i === URCHIN) {
+    const model = makeUrchin();
     scene.add(model);
     return model;
   }
@@ -856,7 +867,7 @@ function panel(journal) {
           )
           .join("") +
         `<p id="empty" hidden>No matching species</p></div><button class="pill primary" id="park">${park ? "Return to atoll" : "Enter sanctuary"}</button>`
-      : `<h3>Travel</h3><div class="row"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button></div>
+      : `<h3>Travel</h3><div class="row travel"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button><button class="pill" id="kelp">Kelp forest</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
  <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
@@ -909,7 +920,14 @@ function panel(journal) {
     });
 
     function teleportTo(i) {
-      if (isBird(i)) {
+      if (i === URCHIN) {
+        const forest = nearestForest(player.x, player.z);
+        travel(5);
+        const site = nearbyUrchins(forest)[0];
+        cling(school[i], site, t, player);
+        player.copy(school[i].position);
+        player.z += 3;
+      } else if (isBird(i)) {
         const island = visitIsland();
         standAt(school[i], island, island.x + 0.5, player.z - 4.8);
       } else if (school[i].shore) {
@@ -975,29 +993,37 @@ function panel(journal) {
     $("reef").onclick = () => travel(6.2);
     $("trench").onclick = () => travel(31);
     $("island").onclick = () => visitIsland();
-    $("seagrass").onclick = () => {
-      const { x, z } = nearestMeadow(player.x, player.z);
+    $("seagrass").onclick = () => visitHabitat(nearestMeadow(player.x, player.z));
+    $("kelp").onclick = () => visitHabitat(nearestForest(player.x, player.z), true);
+    function visitHabitat({ x, z }, kelp = false) {
       travel(6.2);
-      // Arrive near the middle, over grass and away from any opening.
+      // Arrive near the middle, away from any opening.
       let clear = -1;
       const spot = player.clone();
       for (let k = 0; k < 40; k++) {
         const a = x + 14 * Math.sin(k * 2.4),
           b = z + 14 * Math.cos(k * 2.4);
         const d = caveDistance(a, b);
-        if (d > clear) {
-          clear = d;
+        if (d <= PASSAGE) continue;
+        // The diver faces north after travel. Favor open lanes ahead.
+        let score = d;
+        if (kelp)
+          for (let dx = -1; dx <= 1; dx++)
+            for (let dz = 0; dz <= 3; dz++)
+              if (!kelpHeight(a + dx, b - dz)) score += 2;
+        if (score > clear) {
+          clear = score;
           spot.set(a, player.y, b);
         }
       }
       player.copy(spot);
       moveDiver(player, 0, 0, 0);
-      // Bring the free swimmers along, so the plain is not empty.
+      // Bring the free swimmers along, so the habitat is not empty.
       const move = new V(player.x, 0, player.z);
       for (const f of school)
         if (f.i !== FROGFISH && !isAshore(f.i) && !isBottomInvertebrate(f.i))
           for (const p of [f.home, f.position, f.goal]) p.add(move);
-    };
+    }
     $("cycle").onchange = (e) => {
       cycle = e.target.checked;
       cycleTime = 0;
@@ -1043,7 +1069,7 @@ function examine(onTeleport = null) {
     <h1>${name}</h1><em>${latin}</em>
     ${factor == null
       ? `<div class="row">${zones[kind]} · ${isCatchable(kind) ? "Undiscovered" : "Too big to net"}</div>`
-      : `<div class="row"><div><h3>${isStar(kind) ? "Span" : "Length"}</h3>${cm.toFixed(1)} cm</div><div><h3>Weight</h3>${grams > 999 ? (grams / 1000).toFixed(2) + " kg" : grams + " g"}</div></div>`}
+      : `<div class="row"><div><h3>${isStar(kind) || kind === URCHIN ? "Span" : "Length"}</h3>${cm.toFixed(1)} cm</div><div><h3>Weight</h3>${grams > 999 ? (grams / 1000).toFixed(2) + " kg" : grams + " g"}</div></div>`}
     <table class="facts">
       <caption>In the wild</caption>
       <tbody>
@@ -1301,7 +1327,7 @@ function moveToSanctuary(f) {
     mouth: f.position.clone(),
     // Shellfish and stars keep their place on a rock, so leave it empty until
     // the diver reaches another one.
-    elapsed: f.colony ? -Infinity : swallowTime,
+    elapsed: f.colony || f.i === URCHIN ? -Infinity : swallowTime,
     saved: true,
   };
 }
@@ -1841,8 +1867,31 @@ function wildlife(inspect, dt, still) {
   const nearShore =
     player.y > SAND_Y &&
     Math.hypot(player.x - island.x, player.z - island.z) < UNDERWATER_ISLAND_RANGE;
+  const sites = park || inspect ? [] : nearbyUrchins(player);
   animals.forEach((a, i) => {
     const f = school[i];
+    if (
+      f.i === URCHIN &&
+      !inspect &&
+      !park &&
+      !(target === i && stage === "capture")
+    ) {
+      const site = sites[f.urchinSlot];
+      if (f.site !== site) {
+        f.site = site;
+        f.meal = null;
+        f.hp = undefined;
+      }
+      f.absent = !site;
+      if (
+        !site ||
+        Math.hypot(site.plant[0] - player.x, site.plant[1] - player.z) > LINE_METRES
+      ) {
+        a.visible = false;
+        return;
+      }
+      cling(f, site, t, player);
+    }
     covers[i]?.(f, false);
     heal(f, dt);
     if (a.userData.inShade) {
@@ -2003,7 +2052,7 @@ function wildlife(inspect, dt, still) {
     }
     if (isBottomInvertebrate(f.i)) {
       if (!inspect && !caught) {
-        if (f.pose) f.speed = 0;
+        if (f.pose || f.i === URCHIN) f.speed = 0;
         else if (isBivalve(f.i)) moveBivalve(f, dt, player);
         else creep(f, dt);
       }
@@ -2165,6 +2214,13 @@ function wildlife(inspect, dt, still) {
       }
       if (!caught && !seekingCover && !isWhale(f.i)) skirtRock(f);
       if (isCrab(f.i) && !caught) stepCrab(a, f, oldX, oldZ, dt);
+      if (!caught && !park && f.i === MAHI) turnFromKelp(f, player);
+      if (!caught && a.userData.predator && kelpBlocks(f, player)) {
+        if (hunter === f) hunter = null;
+        delayPredator(f, travelDistance);
+        a.visible = false;
+        return;
+      }
       pose(a, f);
       if (
         !caught &&
