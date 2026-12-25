@@ -56,7 +56,7 @@ Depths, specimen measurements, rarity and swimming styles are gameplay settings.
 - Press B to leave the sanctuary.
 - J opens the journal, except while you are an animal or a goal is open. Close the goal first. Select any species and use its teleport button to travel to its habitat and track it briefly. Look for the oarfish in Midnight Trench and the blobfish at 90 m.
 - Drag a catch to examine it. Both release and save record discoveries in this browser. A bird, pond animal, shell, snail or star that you release stays where you caught it. A saved one leaves the reef. Saved fish have a separate journal label. All discovered species swim in the sanctuary.
-- Click the sun to change the light. Settings also offers automatic cycling. Sound starts muted.
+- Click the sun to change the light. Settings also offers automatic cycling, a table of every key, and short tips by topic. Sound starts muted.
 
 ## Seagrass plains
 

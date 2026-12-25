@@ -1,0 +1,152 @@
+/* Settings: travel and light on top, then the keys and short tips. */
+dialog.settings {
+  width: min(960px, 94vw);
+}
+.settings h3 {
+  margin: 26px 0 10px;
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+.tiles button {
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid #ffffff38;
+  border-radius: 12px;
+  background: #0c3340;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tiles [aria-pressed="true"] {
+  background: #e6fff9;
+  border-color: transparent;
+  color: #052f39;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 4px;
+  color: #d1e3e7;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+}
+.keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.keys table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #0a2b37;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: block;
+}
+.keys tbody {
+  display: block;
+}
+.keys caption {
+  display: block;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 700;
+  padding-bottom: 4px;
+}
+.keys tr {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 8px;
+  align-items: center;
+  min-height: 38px;
+  border-top: 1px solid #ffffff17;
+}
+.keys th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.9;
+  white-space: nowrap;
+  word-spacing: -1px;
+  color: #a1d8ce;
+}
+.keys td {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.keys kbd {
+  display: inline-block;
+  min-width: 25px;
+  padding: 0 5px;
+  text-align: center;
+  background: #e6fff9;
+  border: 0;
+  border-bottom: 2px solid #8bb9b1;
+  color: #052f39;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.guide {
+  display: grid;
+  gap: 8px;
+}
+.guide details {
+  background: #0a2b37;
+  border-radius: 14px;
+}
+.guide summary {
+  min-height: 48px;
+  padding: 13px 16px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.guide ul {
+  margin: 0;
+  padding: 0 18px 14px 34px;
+  color: #d1e3e7;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.guide li + li {
+  margin-top: 6px;
+}
+.guide .legend {
+  list-style: none;
+  padding-left: 18px;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.legend i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.legend .ring {
+  border: 2.5px solid #ffda77;
+}
+.legend .square {
+  border-radius: 3px;
+  background: #2fc94f;
+}
+@media (max-width: 650px) {
+  dialog.settings {
+    padding: 18px;
+  }
+  .tiles {
+    grid-template-columns: 1fr 1fr;
+  }
+}

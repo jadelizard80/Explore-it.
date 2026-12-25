@@ -70,6 +70,11 @@ try {
 
   // Drive off the beach and back on.
   await p.click("#settings");
+  // Every control has its own line, and the tips open by topic.
+  assert.match(await p.innerText("dialog"), /Swim fast[^]*Fire the net or gun[^]*Shop/);
+  await p.click("summary >> text=Danger and health");
+  assert.equal(await p.isVisible("text=Do not touch a stonefish"), true);
+  await snap("settings");
   await p.click("#island");
   await place("Island");
   await snap("island");

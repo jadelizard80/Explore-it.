@@ -1,0 +1,116 @@
+import { balance } from "../config/balance.js";
+import { BARRACUDA, BITE, VIPERFISH } from "../animals/predators.js";
+
+const places = {
+  reef: "Azure Atoll",
+  trench: "Midnight Trench",
+  island: "Nearest island",
+  seagrass: "Seagrass plain",
+  kelp: "Kelp forest",
+  bloom: "Jellyfish bloom",
+};
+const keys = (text) =>
+  text
+    .split(" ")
+    .map((k) => (k === "+" || k === "or" ? k : `<kbd>${k.replaceAll("_", " ")}</kbd>`))
+    .join(" ");
+// Each row is [keys, what they do].
+const keyboard = {
+  Move: [
+    ["Drag", "Look around and aim"],
+    ["W A S D", "Swim"],
+    ["Shift + W", "Swim fast"],
+    ["E", "Go up"],
+    ["C", "Go down"],
+    ["Scroll", "Change depth"],
+  ],
+  Act: [
+    ["Click or Space", "Fire the net or gun"],
+    ["1", "Use the net"],
+    ["2", "Use the gun"],
+    ["Q", "Sonar"],
+    ["Right-click", "Become an animal, with Morph on"],
+    ["F", "Use your animal’s ability"],
+  ],
+  Open: [
+    ["J", "Journal, or become the diver again"],
+    ["P", "Shop"],
+    ["I", "Your story"],
+    ["B", "Leave the sanctuary"],
+    ["Esc", "These settings"],
+  ],
+};
+const guide = (range) => ({
+  "Sonar colors": `<ul class="legend">
+      <li><i style="background:#7dffde"></i>Harmless animal</li>
+      <li><i style="background:#ffb553"></i>Hurts you when you touch it</li>
+      <li><i style="background:#ff705f"></i>Bites: shark, barracuda or viperfish</li>
+      <li><i class="ring"></i>Cave. A long outline is a trench</li>
+      <li><i class="square"></i>Kelp forest</li>
+    </ul>`,
+  "Catching animals": [
+    `Your net reaches ${range} m. It flies through the water, so aim ahead of fast swimmers.`,
+    "Slow down before you get close, or fish dart away.",
+    "Small fish hide in rock cracks. Wait until they swim out.",
+    "Crabs, lobsters, octopuses and stingrays can hide under the sand.",
+    "Sharks and whales are too big for any net, but you can shoot them.",
+    "One click starts the machine gun and another click stops it.",
+  ],
+  "Danger and health": [
+    `One bite costs ${BITE.shark} HP from a shark, ${BITE[BARRACUDA]} from a barracuda and ${BITE[VIPERFISH]} from a viperfish.`,
+    "Swim away fast to escape. You can also net a barracuda or viperfish, even while it charges.",
+    "Sharks and barracudas may follow you. They lose interest 30% of the time after a bite or once you get away.",
+    "Do not touch a stonefish. It costs 60 HP, even when it is buried.",
+    `You heal 1 HP per second after ${balance.health.healDelay} seconds without damage.`,
+    "Predators and the man o’ war can reach you while you float. You are only safe on land.",
+  ],
+  "Going deeper": [
+    "Swim inside a cave or trench outline and go down through the rock.",
+    "Look for glowing fish in the Abyss, down to 100 m.",
+    "Below 50 m, watch out for bluntnose sixgill sharks.",
+    "Come back up through any opening.",
+  ],
+  "Islands and birds": [
+    "Go up to the surface, then drive onto an island. Birds fly off when you get close.",
+    "To dive again, leave the beach and go down, or look down and swim forward.",
+  ],
+  "Becoming an animal": [
+    "Turn Morph on, then catch a sea animal or right-click it.",
+    "You get its health, speed and ability. Your net and gun still work.",
+    "If the animal dies, you are the diver again.",
+  ],
+});
+
+export function settingsPage({ days, day, cycle, range }) {
+  const table = (groups) =>
+    `<div class="keys">${Object.entries(groups)
+      .map(
+        ([title, rows]) =>
+          `<table><caption>${title}</caption><tbody>${rows
+            .map(([k, text]) => `<tr><th scope="row">${keys(k)}</th><td>${text}</td></tr>`)
+            .join("")}</tbody></table>`,
+      )
+      .join("")}</div>`;
+  return `<div class="row"><h2>Dive settings</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>
+    <h3>Travel</h3>
+    <div class="tiles">${Object.entries(places)
+      .map(([id, name]) => `<button id="${id}">${name}</button>`)
+      .join("")}</div>
+    <h3>Time of day</h3>
+    <div class="tiles days">${days
+      .map(
+        (name, i) =>
+          `<button data-day="${i}" aria-pressed="${i === day}"><i data-lucide="${["sunrise", "sun", "sunset", "moon"][i]}"></i>${name}</button>`,
+      )
+      .join("")}</div>
+    <label class="check"><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Change the time every two minutes</label>
+    <h3>Controls</h3>
+    ${table(keyboard)}
+    <h3>How to play</h3>
+    <div class="guide">${Object.entries(guide(range))
+      .map(
+        ([title, tips], i) =>
+          `<details ${i ? "" : "open"}><summary>${title}</summary>${Array.isArray(tips) ? `<ul>${tips.map((tip) => `<li>${tip}</li>`).join("")}</ul>` : tips}</details>`,
+      )
+      .join("")}</div>`;
+}

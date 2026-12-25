@@ -317,10 +317,6 @@ dialog {
 dialog::backdrop {
   background: #00131c80;
 }
-.row.travel {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
 .row {
   justify-content: space-between;
   gap: 12px;
