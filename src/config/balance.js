@@ -328,6 +328,11 @@ export const balance = {
   // do. They then leave you alone for "calm" seconds.
   hunters: { loseInterest: 0.3, again: 4, lost: 28, calm: [40, 70] },
 
+  // At night, fish from the slope and trench swim up to between "reef" metres
+  // deep. Fish from the abyss rise to "share" of their usual depth. Each one
+  // sets off after "wait" seconds and swims at "speed" m/s.
+  nightRise: { reef: [3.5, 7], share: 0.4, wait: [0, 12], speed: [1.3, 2.1] },
+
   health: {
     // The player starts to heal this many seconds after the last damage.
     healDelay: 6,

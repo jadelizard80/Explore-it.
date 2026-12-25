@@ -96,7 +96,7 @@ export function createSwimmer([x, y, z, size], i) {
     decision: 0,
   };
 }
-export function depthRange(f) {
+function depthRange(f) {
   return (f.usualY ?? f.home.y) < -40 ? 20 : 2;
 }
 

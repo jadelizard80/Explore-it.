@@ -2911,3 +2911,88 @@ test("Sharks and barracudas turn away at the kelp instead of vanishing", () => {
     assert.equal(entered, 30);
   }
 });
+
+import { depthNow, riseAndSink, risesAtNight, settleNight } from "../src/animals/nightRise.js";
+import { habitatDepth as usualDepth, BLOBFISH as BLOB } from "../src/data/catalog.js";
+import { PASSAGE as SHAFT, caveDistance as fromOpening, SAND_Y as SAND, CEILING_Y as ROCK } from "../src/world/caves.js";
+
+const RISER = 42, OARFISH = 7, DRAGONFISH = 64;
+function deepFish(id, x, z) {
+  const f = createSwimmer([x, -usualDepth(id), z, 0.5], id);
+  f.usualY = f.home.y;
+  return f;
+}
+// Swim until the trip ends, and check that no step goes through rock.
+function travelLevels(f, night, diver) {
+  let longest = 0;
+  for (let time = 0; time < 90; time += 1 / 30) {
+    const before = f.position.clone();
+    f.trek = riseAndSink(f, night, 1 / 30, diver, true);
+    const p = f.position;
+    longest = Math.max(longest, p.distanceTo(before));
+    if (p.y < SAND && p.y > ROCK)
+      assert.ok(fromOpening(p.x, p.z) < SHAFT, "Inside the rock");
+    if (f.home.y === -depthNow(f.i, night)) return longest;
+  }
+  assert.fail("The fish never arrived");
+}
+
+test("Deep fish live higher at night, but reef fish and blobfish stay", () => {
+  for (const id of [RISER, OARFISH]) {
+    assert.ok(depthNow(id, true) >= 3.5 && depthNow(id, true) <= 7);
+    assert.equal(depthNow(id, false), usualDepth(id));
+  }
+  assert.ok(Math.abs(depthNow(DRAGONFISH, true) - 0.4 * usualDepth(DRAGONFISH)) < 0.01);
+  for (const id of [0, BARRACUDA, BLOB]) {
+    assert.ok(!risesAtNight(id));
+    assert.equal(depthNow(id, true), usualDepth(id));
+  }
+});
+
+test("Fish in sight swim up through an opening at night and back down by day", () => {
+  for (const [x, z] of [[8, -10], [20, 5], [30, -20], [-15, 12]]) {
+    const f = deepFish(RISER, x, z);
+    // The diver keeps close, but not close enough to scare it.
+    const follow = Object.defineProperties(new Vector3(), {
+      x: { get: () => f.position.x + 6 },
+      y: { get: () => f.position.y },
+      z: { get: () => f.position.z },
+    });
+    assert.ok(travelLevels(f, true, follow) < 0.1);
+    assert.ok(f.position.y > SAND);
+    assert.ok(travelLevels(f, false, follow) < 0.1);
+    assert.ok(Math.abs(f.position.y + usualDepth(RISER)) < 0.35);
+  }
+});
+
+test("A fish turns around when the day changes during its trip", () => {
+  const f = deepFish(DRAGONFISH, 0, 0);
+  const near = new Vector3(0, -90, 8);
+  for (let i = 0; i < 30 * 16; i++) f.trek = riseAndSink(f, true, 1 / 30, near, true);
+  assert.ok(f.position.y > -usualDepth(DRAGONFISH) + 3);
+  near.copy(f.position).z += 8;
+  travelLevels(f, false, near);
+  assert.ok(Math.abs(f.position.y + usualDepth(DRAGONFISH)) < 0.35);
+});
+
+test("Fish that nobody sees come out of an opening near a diver on the reef", () => {
+  const diver = new Vector3(0, -6, 0);
+  for (let n = 0; n < 40; n++) {
+    const f = deepFish(RISER, 5, 5);
+    for (let i = 0; i < 30 * 13 && !f.emerging; i++)
+      f.trek = riseAndSink(f, true, 1 / 30, diver, false);
+    assert.ok(f.emerging);
+    assert.ok(f.position.y < SAND && fromOpening(f.position.x, f.position.z) < SHAFT);
+    travelLevels(f, true, diver);
+    assert.ok(f.position.y > SAND && !f.emerging);
+  }
+});
+
+test("A dive that starts at night has every deep fish in place", () => {
+  const school = [deepFish(RISER, 0, 0), deepFish(DRAGONFISH, 0, 0), createSwimmer([0, -6, 0, 1], 0)];
+  settleNight(school);
+  assert.deepEqual(school.map((f) => f.position.y), [-depthNow(RISER, true), -depthNow(DRAGONFISH, true), -6]);
+  const still = school[0].position.clone();
+  assert.ok(!riseAndSink(school[0], true, 1, new Vector3(0, -6, 5), true));
+  assert.ok(school[0].position.equals(still));
+});

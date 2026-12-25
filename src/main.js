@@ -1,3 +1,4 @@
+import { depthNow, riseAndSink, settleNight } from "./animals/nightRise.js";
 import { journalPage, wireFilters } from "./ui/journal.js";
 import { settingsPage, TOUCH } from "./ui/settings.js";
 import { shopPage } from "./ui/shop.js";
@@ -178,7 +179,7 @@ import {
   scatter,
   sharkModels,
 } from "./animals/reefLife.js";
-import { moveFish, flee, leftBehind, depthRange } from "./animals/behaviors.js";
+import { moveFish, flee, leftBehind } from "./animals/behaviors.js";
 import * as T from "three";
 import {
   createIcons,
@@ -307,7 +308,7 @@ function showGoal() {
       goal !== null && goalMethod === method,
     );
   if (card.hidden) return;
-  const { name, image, where } = goalInfo(goal);
+  const { name, image, where } = goalInfo(goal, day === 3);
   card.querySelector("img").src = image + ".webp";
   card.querySelector("small").textContent =
     goalVerb() + " · " + dollars(goalPay()) + " · " + where;
@@ -358,6 +359,7 @@ function loseGoal() {
 function showMoney() {
   $("money").textContent = dollars(wallet.money);
 }
+let day = 1;
 showGoal();
 showMoney();
 let tracked = -1;
@@ -366,7 +368,6 @@ let cycle = false,
 let t = 0,
   yaw = 0,
   pitch = 0,
-  day = 1,
   park = false,
   stage = "idle",
   age = 0,
@@ -558,7 +559,11 @@ const exposedPoint = () => hull.copy(player).setY(Math.min(player.y, -0.35));
 
 const days = ["Golden hour", "High sun", "Sunset", "Night"];
 function changeDay(d) {
+  const wasNight = day === 3;
   day = d;
+  showGoal();
+  if (!park && wasNight !== (day === 3))
+    toast(wasNight ? "Deep-water fish swim back down" : "Night · Deep-water fish swim up", 3);
   $("day").innerHTML =
     '<i data-lucide="' +
     ["sunrise", "sun", "sunset", "moon"][d] +
@@ -745,6 +750,7 @@ function reset(depth = -spawn.y) {
   $("tag").hidden = true;
   $("toast").style.opacity = 0;
   school = population(positions, park);
+  if (day === 3 && !park) settleNight(school);
   sailfishHunt = createSailfishHunt(school);
   pods = createPods(school);
   bloom = createBloom(school);
@@ -940,7 +946,7 @@ function panel(journal) {
         player.z = island.z + 4.6;
         moveDiver(player, 0, 0, 0);
         waitInPond(school[i], island, i === FROG);
-      } else travel(habitatDepth(i));
+      } else travel(depthNow(i, day === 3 && !park));
       const f = school[i];
       if (i === SHARKSUCKER) {
         f.free = true;
@@ -2168,6 +2174,11 @@ function wildlife(inspect, dt, still) {
       f.leader !== undefined || f.colony?.member > 0 || f.bloom > 0;
     a.userData.predator = isPredator(f.i) && !park;
     a.userData.hazard = hazards[f.i] && !park;
+    const caught = i === target && stage === "capture";
+    // Travelling between the day and night depths replaces normal swimming.
+    f.trek =
+      !park && !inspect && !caught && tracked !== i && !f.held && !f.unlock &&
+      riseAndSink(f, day === 3, dt, player, a.visible);
     const ready = !f.unlock || travelDistance >= f.unlock;
     if (ready && f.unlock) {
       if (f.i === STONEFISH) {
@@ -2185,19 +2196,22 @@ function wildlife(inspect, dt, still) {
         (park ||
           player.y > SAND_Y ||
           f.home.y < CEILING_Y ||
+          f.trek ||
           (i === target && stage === "capture")) &&
         (park
           ? !!record[f.i]
           : Math.abs(f.position.y - player.y) <
             // Keep long depth trips moving beyond the usual 6 m cutoff.
-            (inPod(f.i) || f.i === BARRACUDA
+            (f.trek
+              ? LINE_METRES
+              : inPod(f.i) || f.i === BARRACUDA
               ? 12
               : f.i >= FIRST_NEW
-                ? Math.max(6, depthRange(f) + 4)
+                ? // Abyss fish keep their long range at night, when they live higher.
+                  habitatDepth(f.i) > 40 && player.y < SAND_Y ? 24 : 6
                 : f.i === 7
                   ? 13
                   : 11));
-    const caught = i === target && stage === "capture";
     if (hunter === f && (!a.visible || park || inspect || caught)) {
       if (caught) stopHunt(f);
       else if (f.i === BARRACUDA) loseInterest(f, player);
@@ -2371,7 +2385,7 @@ function wildlife(inspect, dt, still) {
             moveFish(f, dt, player, yaw, swimSpeed, park, swimView);
         } else if (f.i === STONEFISH) restOnSand(f, player, yaw);
         else if (hazards[f.i]) {
-          moveFish(f, dt, player, yaw, swimSpeed, true, swimView);
+          if (!f.trek) moveFish(f, dt, player, yaw, swimSpeed, true, swimView);
         } else if (shellfish(f.i)) {
           if (!seekingCover && !escaping)
             forage(
@@ -2420,7 +2434,7 @@ function wildlife(inspect, dt, still) {
             if (!park) scatter(f, flee);
             if (a.userData.follower)
               swimInSchool(f, school[f.leader], t, dt, player, swimSpeed, park);
-            else moveFish(f, dt, player, yaw, swimSpeed, park, swimView);
+            else if (!f.trek) moveFish(f, dt, player, yaw, swimSpeed, park, swimView);
           }
         }
       }

@@ -1,3 +1,4 @@
+import { depthNow, risesAtNight } from "../animals/nightRise.js";
 import { isJelly } from "../animals/jellies.js";
 import { HORSESHOE_CRAB, isPistolShrimp, MANTIS, balance } from "../config/balance.js";
 import {
@@ -5,7 +6,6 @@ import {
   isCrab,
   FROG,
   TADPOLE,
-  habitatDepth,
   isAshore,
   isBird,
   shellfish,
@@ -69,7 +69,7 @@ export function pickGoal(previous, from = goalFish) {
   return choices[Math.floor(Math.random() * choices.length)];
 }
 
-export function goalInfo(id) {
+export function goalInfo(id, night = false) {
   if (id === SHARK)
     return { name: "Shark", image: "9", where: "0–" + SHARK_LIMIT + " m" };
   if (id === SIXGILL)
@@ -85,6 +85,9 @@ export function goalInfo(id) {
       ? isBird(id)
         ? "Islands"
         : "Island ponds"
-      : zones[id] + " · " + Math.round(habitatDepth(id)) + " m",
+      : (night && risesAtNight(id) ? "Tonight" : zones[id]) +
+        " · " +
+        Math.round(depthNow(id, night)) +
+        " m",
   };
 }

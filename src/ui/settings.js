@@ -86,6 +86,7 @@ const guide = (range) => ({
     "Look for glowing fish in the Abyss, down to 100 m.",
     "Below 50 m, watch out for bluntnose sixgill sharks.",
     "Come back up through any opening.",
+    "At night, deep-water fish swim up. Those from the slope and trench reach the reef. By day they go back down.",
   ],
   "Islands and birds": [
     "Go up to the surface, then drive onto an island. Birds fly off when you get close.",

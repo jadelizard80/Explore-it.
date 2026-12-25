@@ -17,6 +17,8 @@ There are 110 catchable species including 74 fish, three jellyfish, the Portugue
 
 Free-swimming fish normally found deeper than 40 m can travel up to 20 m above or below their usual depth. Other fish make shorter trips of 1–2 m. Each trip has a 99% chance of returning to the usual depth and a 1% chance of settling at the new depth. Sardines follow their school leader. Bottom dwellers stay near the sand.
 
+At night, deep-water fish swim up a level. Fish from the slope and the trench come up through the caves and trenches to the reef, 3.5–7 m deep. That includes the lionfish and the electric eel, so watch out. Fish from the abyss rise to 40% of their usual depth, for example from 97 m to 39 m. When the night ends they all swim back down the same way. Goals show the depth where a fish lives at that time of day, and the journal's teleport takes you there. The blobfish and bottom dwellers stay where they are.
+
 Depths, specimen measurements, rarity and swimming styles are gameplay settings. The fictional reserve combines different oceans and compresses real depth ranges. The generated fish illustrations are intended for play, not field identification.
 
 ## Playing
