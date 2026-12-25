@@ -4,6 +4,8 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 
 ## Further reading by journal entry
 
+- [Sailfish](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sailfish/)
+- [Common Prawn](https://www.marlin.ac.uk/species/detail/2033) · [Diet](https://www.macduff-aquarium.org.uk/explore/fish-finder/common-prawn) · [Identification](https://habitas.org/mbdp/species.php?item=S22100)
 - [Mandarinfish](https://www.aquariumofpacific.org/onlinelearningcenter/species/mandarin_goby)
 - [Imperial Gold Koi](https://www.chesapeakebay.net/discover/field-guide/entry/common-carp)
 - [Queen Angelfish](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/)

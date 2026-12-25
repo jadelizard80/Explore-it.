@@ -385,7 +385,8 @@ export function createIslands(scene, sand, common, water, sky) {
         float d=distance(world,cameraPosition);
         if(cameraPosition.y<0.){
           // The bright, rippling ceiling seen by a diver.
-          float shine=caustic(p*.32)+.5*caustic(p*.21+3.);
+          float towardSun=max(0.,dot(normalize(world-cameraPosition),waterSun));
+          float shine=rippleLight(world)*(.2+.6*towardSun)+.65*pow(towardSun,36.);
           vec3 c=mix(vec3(.55,.86,.97),vec3(1.),min(1.,.25+shine))*waterLight();
           gl_FragColor=vec4(c,min(.85,.3+.5*shine)*exp(-.012*d*d)*shallows());
           return;
@@ -404,7 +405,7 @@ export function createIslands(scene, sand, common, water, sky) {
         float r=length(off)/(1.+.05*sin(3.*a+isle.z)+.03*sin(5.*a+2.*isle.z));
         float depth=smoothstep(${SHORE.toFixed(1)},${(RIM + 7).toFixed(1)},r);
         vec3 body=mix(vec3(.36,.84,.80),vec3(.03,.36,.55),sqrt(depth));
-        body*=(.86+.5*(n.x+n.z))*mix(vec3(1.),light,.85);
+        body*=(.86+.7*dot(n.xz,sunDir.xz))*mix(vec3(1.),light,.85);
         vec3 c=mix(body,openSky(reflect(view,n)),mirror);
         float glint=pow(max(0.,dot(reflect(view,n),sunDir)),260.);
         c+=light*glint*1.1;

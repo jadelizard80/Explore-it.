@@ -69,7 +69,7 @@ export const newFish = [
       "Spotted Moray Eel",
       "Gymnothorax moringa",
       "Rare",
-      "Watch near the sand for a spotted head turning toward a passing crab or lobster. The eel strikes in a short burst.",
+      "Watch the gap beneath a rock ledge. The moray darts out after crabs and lobsters, then slips back under the same rock.",
       105,
       4200,
     ],

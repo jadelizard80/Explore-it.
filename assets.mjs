@@ -2,7 +2,6 @@ import sharp from "sharp";
 // Optional texture packing from the original, full-size PNGs. Runtime assets are already included.
 const source = (id) => sharp("originals/" + id + ".png");
 await source("reef").webp({ quality: 96 }).toFile("public/reef.webp");
-await source("boat").webp({ quality: 95 }).toFile("public/boat.webp");
 const rects = [
   [0, 0, 619, 313],
   [626, 0, 628, 310],

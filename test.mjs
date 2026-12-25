@@ -1,5 +1,6 @@
 import "./behaviors.test.mjs";
 import sharp from "sharp";
+import { goalPenalty } from "./wallet.js";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium } from "playwright";
@@ -22,7 +23,11 @@ try {
       console.log(m.text().slice(0, 1200));
   });
   // Use the largest net, so every species in this playthrough is catchable.
-  await p.addInitScript(() => (localStorage.aquaShop ??= '{"net":2}'));
+  await p.addInitScript(
+    () =>
+      (localStorage.aquaShop ??=
+        '{"net":2,"money":37,"owned":["rifle"],"gun":"rifle","ammo":{"pistol":0,"rifle":9,"machineGun":0}}'),
+  );
   await p.goto(server.resolvedUrls.local[0]);
   const wait = (ms) => p.waitForTimeout(ms),
     snap = (name) =>
@@ -39,7 +44,7 @@ try {
   );
   assert.match(
     await p.innerText("#toast"),
-    /^(Moray eel|Octopus) ate (Reef Crab|Caribbean Spiny Lobster)$/,
+    /^(?:(Moray eel|Octopus) ate (Reef Crab|Blue Crab|Caribbean Spiny Lobster|American Lobster)|Sailfish ate Pacific Sardine)$/,
   );
   await snap("reef-hunt");
   await p.click("#book");
@@ -56,8 +61,8 @@ try {
   assert.match(await p.innerText("#toast"), /Stonefish.*60 HP/);
   await wait(600);
   assert.equal(await p.innerText("#hp"), "40");
-  await p.keyboard.press("b");
-  await p.keyboard.press("b");
+  await p.reload();
+  await p.waitForSelector("#action");
   await p.click("#book");
   for (const [id, name] of [
     [69, "Spotted Moray Eel"],
@@ -99,14 +104,16 @@ try {
   );
   assert.ok(Number(await p.innerText("#hp")) >= 62);
   assert.match(await p.innerText("#warning"), /Circling/);
-  await p.keyboard.press("b");
-  assert.equal(await p.innerText("#hp"), "100");
-  assert.equal(await p.isVisible("#warning"), false);
-  await p.keyboard.press("b");
-  await p.click("#book");
-  await p.click('[data-id="24"]');
   await p.click("#goal-net");
-  const failedGoal = await p.innerText("#goal strong");
+  const activeGoal = await p.innerText("#goal strong");
+  const progress = () =>
+    p.evaluate(() => ({
+      wallet: JSON.parse(localStorage.aquaShop),
+      journal: localStorage.aquaLog,
+      goal: localStorage.aquaGoal,
+      method: localStorage.aquaGoalMethod,
+    }));
+  const beforeDeath = await progress();
   await p.waitForFunction(
     () => Number(document.querySelector("#hp").textContent) <= 33,
     null,
@@ -114,23 +121,44 @@ try {
   );
   await snap("low-health");
   await p.waitForFunction(() =>
-    document.querySelector("#boat").textContent.includes("Dive"),
+    document.querySelector("#toast").textContent.includes("You died"),
   );
   assert.equal(await p.innerText("#hp"), "100");
   assert.match(
     await p.innerText("#toast"),
     /You died\s+You ran out of health after a bite from a great barracuda\./,
   );
+  const afterDeath = await progress();
   const newGoal = await p.innerText("#goal strong");
-  assert.notEqual(newGoal, failedGoal);
-  const deathMessage = await p.innerText("#toast");
-  assert.ok(deathMessage.includes("Goal failed · " + failedGoal));
-  assert.ok(deathMessage.includes("New goal · Catch " + newGoal));
-  await snap("death");
-  await p.keyboard.press("b");
+  assert.notEqual(newGoal, activeGoal);
+  assert.notEqual(afterDeath.goal, beforeDeath.goal);
+  const penalty = goalPenalty(Number(beforeDeath.goal));
+  assert.deepEqual(afterDeath, {
+    ...beforeDeath,
+    goal: afterDeath.goal,
+    wallet: {
+      ...beforeDeath.wallet,
+      money: beforeDeath.wallet.money - penalty,
+    },
+  });
+  const message = await p.innerText("#toast");
+  assert.ok(
+    message.includes("Goal failed · " + activeGoal + " · −$" + penalty),
+  );
+  assert.ok(message.includes("New goal · Catch " + newGoal));
+  assert.equal(await p.innerText("#place"), "Azure Atoll");
+  assert.equal(await p.isVisible("#warning"), false);
+  assert.equal(await p.locator("#boat").count(), 0);
   await p.waitForFunction(
     () => document.querySelector("#depth").textContent === "6.2",
   );
+  assert.deepEqual(
+    await p.evaluate(async () =>
+      (await import("/ocean.js")).camera.position.toArray(),
+    ),
+    [0, -6.2, 0],
+  );
+  await snap("death");
   // The journal stays closed during a goal, so close the goal first.
   await p.keyboard.press("j");
   assert.equal(await p.isVisible("dialog"), false);
@@ -294,7 +322,7 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 92);
+  assert.equal(await p.locator("#entries .item").count(), 94);
   for (const [id, name] of [
     [24, "Great Barracuda"],
     [62, "Viperfish"],
@@ -386,6 +414,8 @@ try {
   await p.click("#release");
   await p.click("#book");
   for (const [id, name] of [
+    [93, "Sailfish"],
+    [92, "Common Prawn"],
     [58, "Caribbean Spiny Lobster"],
     [59, "Scarlet Skunk Cleaner Shrimp"],
     [71, "Common Starfish"],
@@ -417,10 +447,8 @@ try {
   await p.click("#park");
   await wait(1000);
   await snap("park");
-  await p.click("#boat");
-  await p.click("#boat");
-  await wait(800);
-  await snap("surface");
+  await p.click("#leave-park");
+  assert.equal(await p.innerText("#place"), "Azure Atoll");
   await p.click("#settings");
   await p.click("#trench");
   await wait(900);
@@ -429,8 +457,8 @@ try {
   await p.click("#day");
   await wait(500);
   await snap("night");
-  await p.click("#boat");
-  await p.click("#action");
+  await p.click("#settings");
+  await p.click("#reef");
   assert.match(await p.innerText("#action"), /Fire net/);
   await p.mouse.move(640, 170);
   await p.mouse.down();
@@ -498,9 +526,57 @@ try {
     document.querySelector("#toast").textContent.includes("Miss"),
   );
   await p.waitForFunction(() => !document.querySelector("#action").disabled);
+  // Isolate open water so moving fish cannot obscure the sampled pixel.
+  // The previous background repeated its shafts every 120 degrees.
+  const lighting = await p.evaluate(async () => {
+    const { T, scene, camera, renderer, ocean, common } =
+      await import("/ocean.js");
+    const sky = scene.children.find((o) => o.material?.uniforms?.viewScale);
+    const sun = scene.children.find((o) => o.isDirectionalLight);
+    const background = new T.Scene();
+    background.add(sky.clone());
+    const target = new T.WebGLRenderTarget(3, 3);
+    const pixel = new Uint8Array(4);
+    renderer.setRenderTarget(target);
+    const samples = [];
+    for (const x of [0, 5]) {
+      camera.position.set(x, -6.2, -x);
+      for (const turn of [0, 120, 240, 360]) {
+        const yaw = T.MathUtils.degToRad(-45 + turn);
+        camera.rotation.set(0.55, -yaw, 0, "YXZ");
+        camera.updateMatrixWorld();
+        ocean(12, 6.2, 1, false, 0, false, false);
+        renderer.render(background, camera);
+        renderer.readRenderTargetPixels(target, 1, 1, 1, 1, pixel);
+        samples.push({
+          brightness: pixel[0] + pixel[1] + pixel[2],
+          direction: sun.position.clone().normalize().toArray(),
+          error: sun.position
+            .clone()
+            .normalize()
+            .distanceTo(common.waterSun.value),
+        });
+      }
+    }
+    renderer.setRenderTarget(null);
+    target.dispose();
+    return samples;
+  });
+  for (const sample of lighting) {
+    assert.deepEqual(sample.direction, lighting[0].direction);
+    assert.ok(sample.error < 1e-6);
+  }
+  for (const start of [0, 4]) {
+    const [front, left, right, back] = lighting.slice(start, start + 4);
+    assert.ok(
+      front.brightness > Math.max(left.brightness, right.brightness) + 10,
+    );
+    assert.equal(front.brightness, back.brightness);
+  }
+
   assert.deepEqual(errors, []);
   console.log(
-    "Catch, save, reload, sanctuary, travel, boat sight, miss and reload passed.",
+    "Catch, save, reload, sanctuary, travel, respawn, miss and reload passed.",
   );
 } finally {
   await browser.close();

@@ -1,11 +1,18 @@
 import * as T from "three";
-import { CRAB, LOBSTER, AMERICAN_LOBSTER, isLobster } from "./catalog.js";
+import {
+  CRAB,
+  BLUE_CRAB,
+  isCrab,
+  LOBSTER,
+  AMERICAN_LOBSTER,
+  isLobster,
+} from "./catalog.js";
 import { STONEFISH, OCTOPUS, RAY, sandHeight } from "./hazards.js";
 import { SAND_Y, MOUTH, caveDistance, localLedge } from "./caves.js";
 
 export function canBurrow(id) {
   return (
-    id === CRAB ||
+    isCrab(id) ||
     isLobster(id) ||
     id === OCTOPUS ||
     id === RAY ||
@@ -70,6 +77,7 @@ export function burrow(f, dt, player, chased = false) {
 
 // Forward offset, half eye spacing, eye radius and socket colour in model units.
 const eyeProfiles = {
+  [BLUE_CRAB]: [0.205, 0.077, 0.02, 0x51604f],
   [CRAB]: [0.085, 0.079, 0.018, 0xb74525],
   [LOBSTER]: [0.262, 0.063, 0.017, 0xbb6330],
   [AMERICAN_LOBSTER]: [0.262, 0.063, 0.017, 0x4a3a26],
@@ -83,7 +91,7 @@ const glint = new T.MeshBasicMaterial({ color: 0xe5ffff });
 function peekingEyes(id) {
   const [forward, spread, radius, color] = eyeProfiles[id];
   const skin = new T.MeshStandardMaterial({ color });
-  const stalk = id === CRAB || isLobster(id);
+  const stalk = isCrab(id) || isLobster(id);
   const iris = stalk
     ? pupil
     : new T.MeshStandardMaterial({
@@ -149,7 +157,7 @@ export function sandCover(scene, animal, id, sand, common, water) {
       void main(){
         if(radius>=1.)discard;
         vec2 hit=world.xz;
-        float shimmer=caustic(hit*.96)+.44*caustic(hit*1.19);
+        float shimmer=rippleLight(world);
         vec3 color=texture2D(sand,hit*.22).rgb*vec3(.63,.96,1.12)*(.9+.46*shimmer);
         color*=light*(1.14-.44*smoothstep(.15,.75,radius));
         float d=distance(cameraPosition,world);
@@ -174,10 +182,13 @@ export function sandCover(scene, animal, id, sand, common, water) {
     animal.userData.speed.value *= 1 - depth;
     if (animal.userData.shadow) animal.userData.shadow.visible = false;
     const radius =
-      (ray ? 0.54 : id === CRAB ? 0.47 : 0.65) * f.size * Math.sqrt(sink);
+      (ray ? 0.54 : id === BLUE_CRAB ? 0.85 : id === CRAB ? 0.47 : 0.65) *
+      f.size *
+      Math.sqrt(sink);
     mound.position.set(f.position.x, SAND_Y + 0.005, f.position.z);
-    mound.rotation.y =
-      id === CRAB ? animal.rotation.y + Math.PI / 2 : f.heading;
+    mound.rotation.y = isCrab(id)
+      ? animal.rotation.y + (id === CRAB ? Math.PI / 2 : 0)
+      : f.heading;
     mound.scale.set(
       radius,
       (stone ? 0.046 : 0.115) * sink,

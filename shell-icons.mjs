@@ -21,11 +21,13 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   const images = await page.evaluate(
     async ([only, sixgill]) => {
-      const { HORSESHOE_CRAB } = await import("/balance.js");
+      const { HORSESHOE_CRAB, SAILFISH } = await import("/balance.js");
+      const { makeSailfish } = await import("/sailfishModel.js");
       const { crustacean } = await import("/crustaceans.js");
       const {
         LOBSTER,
         SHRIMP,
+        PRAWN,
         AMERICAN_LOBSTER,
         FIRST_BIRD,
         FROG,
@@ -49,7 +51,7 @@ try {
       const sun = new T.DirectionalLight(0xfff4df, 2.4);
       sun.position.set(-2, 3, 3);
       scene.add(sun, new T.HemisphereLight(0xffffff, 0x8fb5fa, 1.65));
-      const crustaceans = [LOBSTER, SHRIMP, AMERICAN_LOBSTER]
+      const crustaceans = [LOBSTER, SHRIMP, AMERICAN_LOBSTER, PRAWN]
         .filter(wanted)
         .map((i) => {
           const model = crustacean(i, 1);
@@ -121,6 +123,7 @@ try {
         makeHorseshoeCrab,
       } = await import("/softModels.js");
       for (const [i, make, turn] of [
+        [SAILFISH, makeSailfish, 0.14],
         [FROG, makeFrog, 0.55],
         [TADPOLE, makeTadpole, 0.4],
         [BLOBFISH, makeBlobfish, 0.75],
@@ -131,7 +134,11 @@ try {
         if (!wanted(i)) continue;
         const model = make(0);
         model.userData.setWings?.(1);
-        model.rotation.set(i >= BLUE_CRAB ? 0.8 : 0.25, turn, 0);
+        model.rotation.set(
+          i === BLUE_CRAB || i === HORSESHOE_CRAB ? 0.8 : 0.25,
+          turn,
+          0,
+        );
         scene.add(model);
         const box = new T.Box3().setFromObject(model, true);
         const center = box.getCenter(new T.Vector3()),

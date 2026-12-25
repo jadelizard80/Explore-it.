@@ -112,7 +112,7 @@ export function createSeagrass(scene, common, water) {
         float alpha=(1.-smoothstep(12.,20.,d))*smoothstep(-8.,-7.2,cameraPosition.y);
         if(alpha<.02) discard;
         vec3 leaf=mix(vec3(.10,.27,.10),vec3(.36,.62,.20),shade*.55+.2);
-        vec3 color=leaf*(.35+.85*up)*(.85+.5*up*caustic(world.xz+world.y*.42));
+        vec3 color=leaf*(.35+.85*up)*(.85+.5*up*rippleLight(world));
         color=mix(color,waterHaze(vec3(.015,.39,.61)),1.-exp(-.004*d*d))*light;
         gl_FragColor=vec4(color,alpha);
       }`,

@@ -8,6 +8,7 @@ export function dollars(value) {
 }
 
 export function netHolds(net, id) {
+  if (net.range < (balance.minimumNetRange[id] ?? 0)) return false;
   const [, , rarity, , length] = species[id];
   return (
     !!net.always?.includes(id) ||

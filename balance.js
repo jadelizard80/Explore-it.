@@ -1,18 +1,30 @@
 // Journal IDs. This file imports nothing, so any other file can use it.
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
+export const SAILFISH = 93;
 export const BOOBY = 83,
   FRIGATEBIRD = 85;
 const MANDARINFISH = 0,
+  QUEEN_ANGELFISH = 2,
   OARFISH = 7,
   ACHILLES_TANG = 13,
+  EMPEROR_ANGELFISH = 18,
+  FLAME_ANGELFISH = 20,
   BARRACUDA = 24,
   PUFFER = 36,
   CLEANER_SHRIMP = 59,
   EEL = 67,
   RAY = 68;
 // Species that every net holds, whatever their rarity or length.
-const always = [MANDARINFISH, GOLDEN_KOI, ACHILLES_TANG, CLEANER_SHRIMP];
+const always = [
+  MANDARINFISH,
+  GOLDEN_KOI,
+  QUEEN_ANGELFISH,
+  ACHILLES_TANG,
+  EMPEROR_ANGELFISH,
+  FLAME_ANGELFISH,
+  CLEANER_SHRIMP,
+];
 
 // Every price, reward, damage and health number lives here. Change a value
 // and the shop, HUD and combat all follow. Money is in dollars, ranges are in
@@ -20,7 +32,7 @@ const always = [MANDARINFISH, GOLDEN_KOI, ACHILLES_TANG, CLEANER_SHRIMP];
 export const balance = {
   startingMoney: 0,
 
-  // Goal payouts. "lose" applies when you die or switch to another goal.
+  // Goal payouts. "lose" applies when you die with an active goal, switch goals or close one.
   goals: {
     Common: { earn: 1, lose: 1 },
     Schooling: { earn: 1, lose: 1 }, // Pacific sardine
@@ -40,6 +52,7 @@ export const balance = {
   // holds the listed rarities up to maxLength cm. Leave either out for no
   // limit. "always" lists species that ignore both. No net holds a shark.
   // Net goals follow the same rules. Gun goals ignore them.
+  minimumNetRange: { [BARRACUDA]: 30, [SAILFISH]: 30 },
   nets: [
     {
       range: 15,
@@ -129,6 +142,7 @@ export const balance = {
   // Three sardine schools, each with a random number of fish in this range. One
   // is small, one medium and one large. Sizes change when the game is reloaded.
   sardines: { schools: 3, perSchool: [10, 100] },
+  sailfish: { depth: 3, perSchool: [4, 5], betweenStrikes: [5, 9] },
 
   // Seagrass plains in metres: length of each side, distance from the start to
   // the edge of the nearest one, and the usual gap between their centres.
@@ -167,6 +181,7 @@ export const balance = {
       [EEL]: 20,
       [RAY]: 18,
       [BARRACUDA]: 30,
+      [SAILFISH]: 80,
     },
     shark: 150,
     sixgill: 120,

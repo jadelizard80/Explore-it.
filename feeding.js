@@ -8,7 +8,7 @@ const flat = new Quaternion();
 const { smoothstep } = MathUtils;
 
 // Progress is kept per ledge for the whole session, so a slow meal carries on
-// while the diver is elsewhere or changes boats.
+// while the diver is elsewhere.
 const ledges = new Map();
 export function feedingAt(key) {
   if (!ledges.has(key))

@@ -3,7 +3,8 @@ import { BARNACLE, MUSSEL, SCALLOP, isBottomInvertebrate } from "./bivalves.js";
 import { colonize, settle } from "./colonies.js";
 import { pursue, stopHunt, isPredator, VIPERFISH } from "./predators.js";
 import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
-import { SAND_Y, MAX_DEPTH } from "./caves.js";
+import { ledgeFade } from "./shelters.js";
+import { localLedge, prawnLedge, SAND_Y, MAX_DEPTH } from "./caves.js";
 import { LINE_METRES } from "./line.js";
 import { GOLDEN_KOI, balance, HORSESHOE_CRAB } from "./balance.js";
 import { KOI_SIZE } from "./pondLife.js";
@@ -11,7 +12,9 @@ import { SHORE_CRAB_SIZE, blueCrab } from "./shoreCrabs.js";
 import {
   CRAB,
   SARDINE as sardine,
+  SAILFISH,
   SHRIMP,
+  PRAWN,
   shellfish,
   FIRST_NEW,
   FIRST_ABYSS,
@@ -24,16 +27,17 @@ import {
   isAshore,
   isBird,
   isPondAnimal,
-  isShoreCrab,
+  isCrab,
   depths,
   species,
   zones,
 } from "./catalog.js";
 import { Vector3 as V, MathUtils } from "three";
 import { changeDepth, createSwimmer, flee, moveFish } from "./behaviors.js";
-const { randFloat: random, clamp, damp } = MathUtils;
+const { randFloat: random, clamp, damp, smoothstep } = MathUtils;
 export { sardine };
 // Every dive and the sanctuary share these sizes, since each fish keeps its model.
+export const sailfishCount = MathUtils.randInt(...balance.sailfish.perSchool);
 export const schoolSizes = (() => {
   const { schools, perSchool } = balance.sardines;
   const [least, most] = perSchool;
@@ -121,20 +125,49 @@ export function population(positions, park = false) {
   }
   for (let i = FIRST_NEW; i < positions.length; i++) {
     const f = list[i];
-    if (isBottomInvertebrate(i) || isPondAnimal(i) || isShoreCrab(i)) continue;
+    if (isBottomInvertebrate(i) || isPondAnimal(i) || i === HORSESHOE_CRAB)
+      continue;
     if (isBird(i)) {
       const flock = balance.islands.birds[species[i][2]];
       for (let j = 1; j < flock; j++)
         list.push(createSwimmer([0, 0, 0, f.size * random(0.92, 1.06)], i));
       continue;
     }
-    if (shellfish(i)) {
+    if (i === SAILFISH) {
+      // Keep the same number of models on resets and trips to the sanctuary.
+      for (let j = 0; j < sailfishCount; j++) {
+        const member = j ? createSwimmer(positions[i], i) : f;
+        const row = Math.ceil(j / 2),
+          side = j % 2 ? -1 : 1;
+        member.position.x += row * 1.7;
+        member.position.z += side * row * 1.55;
+        if (park) member.position.y = -5.8;
+        member.position.y += side * row * 0.16;
+        member.home.copy(member.position);
+        member.heading = 0;
+        member.size *= random(0.88, 1.05);
+        if (j) list.push(member);
+      }
+      continue;
+    }
+    if (i === PRAWN) {
+      const start = new V(0, -depths.Reef, 0);
+      for (let slot = 0; slot < 6; slot++) {
+        const member = slot ? createSwimmer(positions[i], i) : f;
+        member.prawnSlot = slot;
+        member.size *= 1 - 0.035 * slot;
+        foragePrawn(member, 0, start, 0, false);
+        if (slot) list.push(member);
+      }
+      continue;
+    }
+    if (shellfish(i) || isCrab(i)) {
       for (let j = 1; j < 6; j++) {
         const side = (j + i) % 2 ? 1 : -1;
         list.push(
           createSwimmer(
             [
-              side * (1.3 + (j % 3)),
+              side * ((i === BLUE_CRAB ? 3.2 : 1.3) + (j % 3)),
               f.home.y,
               -5 - j * 2.1,
               f.size * random(0.8, 1.12),
@@ -235,11 +268,10 @@ export function population(positions, park = false) {
         createSwimmer([0, 0, 0, list[id].size * random(0.75, 1.1)], id),
       );
   }
-  // Some reef crabs live on the shore with the blue crabs.
+  // Both crab species also have a separate population on shore.
   if (positions.length > BLUE_CRAB) {
     const { blue, reef } = balance.islands.crabs;
-    list[BLUE_CRAB].shore = true;
-    for (let j = 1; j < blue + reef; j++) {
+    for (let j = 0; j < blue + reef; j++) {
       const [id, size] =
         j < blue ? [BLUE_CRAB, blueCrab.size] : [CRAB, SHORE_CRAB_SIZE];
       const f = createSwimmer([0, 0, 0, size * random(0.8, 1.1)], id);
@@ -267,7 +299,7 @@ export function population(positions, park = false) {
     if (
       park ||
       isAshore(f.i) ||
-      f.i === CRAB ||
+      isCrab(f.i) ||
       shellfish(f.i) ||
       isBottomInvertebrate(f.i) ||
       f.i === STONEFISH ||
@@ -487,8 +519,88 @@ export function rareShark(schedule, travel, player, yaw, dt) {
   return s;
 }
 
+// Three prawns face out of each end of the gap under a ledge. Their feeding
+// trips are staggered so most of the group stays under the stone.
+function foragePrawn(f, dt, player, time, tracked, moray) {
+  const ledge = localLedge(player.x, player.z);
+  const relocating = f.home.x !== ledge.x || f.home.z !== ledge.z;
+  if (relocating) {
+    f.home.set(ledge.x, SAND_Y + 0.1, ledge.z);
+    f.crossing = 0;
+    f.fleeing = false;
+  }
+  const second = prawnLedge(ledge);
+  if (second && moray && !moray.meal) {
+    const p = moray.position;
+    const near = (rock) =>
+      Math.hypot(p.x - rock.x, p.y - SAND_Y, p.z - rock.z) < 1.9;
+    if (near(ledge)) f.fleeing = true;
+    else if (near(second)) f.fleeing = false;
+  }
+  // Stay at the new shelter during the eel's hunting trips.
+  f.crossing = clamp(f.crossing + (f.fleeing ? dt : -dt) * 0.52, 0, 1);
+  const u = f.crossing;
+  const moving = u > 0 && u < 1;
+  const rock = u > 0.5 ? second : ledge;
+  const slot = f.prawnSlot;
+  const side = slot % 2 ? -1 : 1;
+  const angle = rock.angle;
+  const phase = time * 0.46 + (slot * Math.PI) / 3;
+  const across =
+    (Math.floor(slot / 2) - 1) * 0.174 + 0.016 * Math.sin(phase * 4);
+  const startled =
+    !tracked && !relocating && player.distanceTo(f.position) < 1.8;
+  const feed = tracked
+    ? 1
+    : startled
+      ? 0
+      : smoothstep(Math.cos(phase), 0.54, 0.94);
+  // Slip out of the tunnel before crossing sideways around the supports.
+  const travel = smoothstep(u, 0.17, 0.83);
+  const clearance = smoothstep(Math.min(u, 1 - u), 0, 0.17);
+  const along =
+    side *
+    (0.43 + 0.045 * Math.sin(phase * 3) + 0.68 * Math.max(feed, clearance));
+  const centerX = ledge.x + travel * ((second?.x ?? ledge.x) - ledge.x);
+  const centerZ = ledge.z + travel * ((second?.z ?? ledge.z) - ledge.z);
+  const scale =
+    ledge.scale + travel * ((second?.scale ?? ledge.scale) - ledge.scale);
+  const x =
+    centerX + scale * (across * Math.cos(angle) + along * Math.sin(angle));
+  const z =
+    centerZ + scale * (along * Math.cos(angle) - across * Math.sin(angle));
+  const y =
+    SAND_Y +
+    0.102 +
+    0.023 * Math.sin(phase * 6) +
+    0.052 * feed +
+    0.22 * clearance;
+  const p = f.position;
+  if (relocating) p.set(x, y, z);
+  const { x: px, y: py, z: pz } = p;
+  const rate = moving || startled ? 12 : 4;
+  p.set(damp(p.x, x, rate, dt), damp(p.y, y, rate, dt), damp(p.z, z, rate, dt));
+  f.speed = dt ? Math.hypot(p.x - px, p.y - py, p.z - pz) / dt : 0;
+  f.flex = Math.min(1, f.speed * 0.8);
+  f.heading = angle + (side * Math.PI) / 2 + 0.14 * Math.sin(phase * 3);
+  if (moving && f.speed > 0.1) f.heading = Math.atan2(p.z - pz, px - p.x);
+  f.sheltered = Math.hypot(p.x - rock.x, p.z - rock.z) < 0.72 * rock.scale;
+  f.arrival = ledgeFade(Math.hypot(player.x - centerX, player.z - centerZ));
+}
+
 // Spiny lobsters walk along the bottom. Cleaner shrimp hover and tail-flip.
-export function forage(f, dt, player, yaw, time, id, park) {
+export function forage(
+  f,
+  dt,
+  player,
+  yaw,
+  time,
+  id,
+  park,
+  tracked = false,
+  moray,
+) {
+  if (f.i === PRAWN) return foragePrawn(f, dt, player, time, tracked, moray);
   if (Math.hypot(f.home.x - player.x, f.home.z - player.z) > LINE_METRES + 3)
     placeAhead(f, player, yaw);
   f.arrival = Math.min(1, f.arrival + dt * 2);

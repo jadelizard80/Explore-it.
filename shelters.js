@@ -6,9 +6,10 @@ import {
   SAND_Y,
   ledgeAt,
   localLedge,
+  prawnLedge,
   ledgeSpacing,
 } from "./caves.js";
-import { CRAB, SHRIMP } from "./catalog.js";
+import { isCrab, SHRIMP } from "./catalog.js";
 
 export { ledgeAt };
 export const pebbleSpacing = 5;
@@ -82,7 +83,7 @@ export function takeCover(f, dt, player, chased, school = []) {
   const d = p.distanceTo(goal);
   f.speed = r.leaving ? 0.88 : f.i === SHRIMP ? 2.6 : 1.65;
   const step = Math.min(d, f.speed * dt);
-  if (f.i !== CRAB) {
+  if (!isCrab(f.i)) {
     const heading = Math.atan2(goal.z - p.z, p.x - goal.x);
     const delta = heading - f.heading;
     f.heading += T.MathUtils.clamp(
@@ -148,6 +149,10 @@ export function ledgeGeometry() {
   ]);
 }
 
+export function ledgeFade(distance) {
+  return 1 - T.MathUtils.smoothstep(distance, 11, 16);
+}
+
 export function createShelters(scene, sand) {
   const rocks = ledgeGeometry();
   const mesh = new T.InstancedMesh(
@@ -158,7 +163,7 @@ export function createShelters(scene, sand) {
       bumpMap: sand,
       bumpScale: 0.045,
     }),
-    9,
+    18,
   );
   const pebbles = new T.InstancedMesh(
     stone(0, 0.09, 0, 1, 0.62, 0.8, 0.09),
@@ -173,7 +178,7 @@ export function createShelters(scene, sand) {
       vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec2 v;void main(){gl_FragColor=vec4(.012,.062,.065,.84*(1.-smoothstep(.17,.5,length(v-.5))));}`,
     }),
-    90,
+    99,
   );
   shadow.renderOrder = -3;
   scene.add(mesh, pebbles, shadow);
@@ -194,17 +199,24 @@ export function createShelters(scene, sand) {
         for (let b = j - radius; b <= j + radius; b++) {
           const rock = at(a, b);
           if (!rock) continue;
-          obj.position.set(rock.x, SAND_Y + 0.009, rock.z);
-          const distance = camera.position.distanceTo(obj.position);
-          if (distance >= 16) continue;
-          obj.rotation.y = rock.angle;
-          const fade = 1 - T.MathUtils.smoothstep(distance, 11, 16);
-          const size = rock.scale * fade;
-          obj.scale.set(size, layer === mesh ? 0.92 * fade : size, size);
-          obj.updateMatrix();
-          layer.setMatrixAt(layer.count++, obj.matrix);
-          shadow.setMatrixAt(shadow.count++, obj.matrix);
+          draw(layer, rock);
+          if (layer === mesh) {
+            const small = prawnLedge(rock);
+            if (small) draw(layer, small);
+          }
         }
+    }
+    function draw(layer, rock) {
+      obj.position.set(rock.x, SAND_Y + 0.009, rock.z);
+      const distance = camera.position.distanceTo(obj.position);
+      if (distance >= 16) return;
+      obj.rotation.y = rock.angle;
+      const fade = ledgeFade(distance);
+      const size = rock.scale * fade;
+      obj.scale.set(size, layer === mesh ? 0.92 * fade : size, size);
+      obj.updateMatrix();
+      layer.setMatrixAt(layer.count++, obj.matrix);
+      shadow.setMatrixAt(shadow.count++, obj.matrix);
     }
     scatter(mesh, ledgeSpacing, 1, ledgeAt);
     scatter(pebbles, pebbleSpacing, 4, pebbleAt);

@@ -1,13 +1,14 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { AMERICAN_LOBSTER, SHRIMP } from "./catalog.js";
+import { AMERICAN_LOBSTER, PRAWN, SHRIMP } from "./catalog.js";
 import { common, water } from "./ocean.js";
 
 const shapes = new Map(),
   V = T.Vector3;
 const { sin, cos, PI } = Math;
 function build(kind) {
-  const shrimp = kind === SHRIMP,
+  const prawn = kind === PRAWN,
+    shrimp = kind === SHRIMP || prawn,
     american = kind === AMERICAN_LOBSTER;
   const pieces = [];
   const cream = 0xffefc3,
@@ -84,7 +85,13 @@ function build(kind) {
     const top = cos(a),
       side = Math.abs(sin(a));
     const c = new T.Color(shrimp ? 0xffac40 : head ? 0x754529 : 0x86331a);
-    if (shrimp) {
+    if (prawn) {
+      // Pale shell with narrow russet bands across each abdominal plate.
+      c.setHex(0xbce3ce);
+      const band = (head ? 3 * u : u) + 0.17 * top;
+      if (Math.abs(band - Math.round(band)) < 0.105) c.setHex(0xa5481e);
+      else if (top > 0.9) c.setHex(0xffda75);
+    } else if (shrimp) {
       c.lerp(new T.Color(0xffebaa), Math.max(0, -top) * 0.8);
       if (top > 0.16 + 0.1 * sin(u * 5)) c.setHex(0xdc130b);
       if (top > 0 && side < 0.19) c.setHex(0xffffef);
@@ -144,7 +151,9 @@ function build(kind) {
   for (let j = -2; j <= 2; j++)
     plate(24, 32, (u, a) => {
       const span = Math.pow(Math.max(0.0001, sin(PI * u)), 0.44);
-      const c = new T.Color(shrimp ? 0xf37a32 : american ? 0x4b3f26 : 0xb95921);
+      const c = new T.Color(
+        prawn ? 0x87c9bd : shrimp ? 0xf37a32 : american ? 0x4b3f26 : 0xb95921,
+      );
       if (u > 0.78)
         c.setHex(shrimp ? 0xfff7de : american ? 0x9a5428 : 0xf7bb65);
       if (u > 0.65 && u < 0.74)
@@ -392,7 +401,8 @@ float mottling(vec3 p){
  mix(mix(hashShell(p+e.xxy),hashShell(p+e.yxy),f.x),mix(hashShell(p+e.xyy),hashShell(p+1.),f.x),f.y),f.z);
 }`;
 export function crustacean(kind, id) {
-  const shrimp = kind === SHRIMP,
+  const prawn = kind === PRAWN,
+    shrimp = kind === SHRIMP || prawn,
     american = kind === AMERICAN_LOBSTER;
   if (!shapes.has(kind)) shapes.set(kind, build(kind));
   const mat = new T.MeshPhysicalMaterial({
@@ -406,7 +416,7 @@ export function crustacean(kind, id) {
     stride = { value: 0 },
     flex = { value: 0 };
   mat.customProgramCacheKey = () =>
-    shrimp ? "cleaner" : american ? "american" : "spiny";
+    prawn ? "prawn" : shrimp ? "cleaner" : american ? "american" : "spiny";
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, common, { gait: phase, stride, flex });
     s.vertexShader =
@@ -445,18 +455,23 @@ export function crustacean(kind, id) {
    float grain=mottling(shellPos*610.);
    float shellPattern=mottling(shellPos*39.+fleck*.63);
    ${
-     shrimp
+     prawn
        ? `
+    diffuseColor.rgb*=.85+.32*fleck;
+    if(diffuseColor.g>.45 && diffuseColor.b>.35) diffuseColor.a*=.68+.23*shellPattern;
+   `
+       : shrimp
+         ? `
     diffuseColor.rgb*=.82+.38*fleck;
     if(diffuseColor.g>.24 && diffuseColor.b<.42)diffuseColor.a*=.73+.25*shellPattern;
    `
-       : american
-         ? `
+         : american
+           ? `
     diffuseColor.rgb*=.7+.62*shellPattern;
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.035,.02),.55*smoothstep(.6,.8,fleck));
     diffuseColor.rgb*=.78+.4*grain;
    `
-         : `
+           : `
     float pale=smoothstep(.7,.84,shellPattern*.48+fleck*.52);
     diffuseColor.rgb*=.39+1.27*shellPattern;
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.66,.31),pale*.91);
@@ -475,7 +490,7 @@ export function crustacean(kind, id) {
         .replace(
           "#include <opaque_fragment>",
           `
-   float glint=caustic(reefPos.xz+reefPos.y*.42);
+   float glint=rippleLight(reefPos);
    float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
    outgoingLight*=1.09+glint*mix(.78,.23,showcase);
    outgoingLight+=diffuseColor.rgb*showcase*.18+edge*vec3(.08,.22,.24)*(.24+showcase);

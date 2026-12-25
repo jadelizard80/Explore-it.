@@ -1,4 +1,4 @@
-import { CRAB, SARDINE, shellfish, species } from "./catalog.js";
+import { isCrab, SARDINE, shellfish, species } from "./catalog.js";
 import { hazards, MORAY, OCTOPUS } from "./hazards.js";
 import { isPredator } from "./predators.js";
 import { isBottomInvertebrate } from "./bivalves.js";
@@ -49,7 +49,7 @@ function canUseCrack(f) {
   return (
     species[id] &&
     id !== SARDINE &&
-    id !== CRAB &&
+    !isCrab(id) &&
     !shellfish(id) &&
     id !== MORAY &&
     id !== OCTOPUS &&
@@ -139,7 +139,13 @@ export function skirtRock(f) {
   skirtIsland(p, reach);
   if (p.y > -1) return;
   const below = p.y - SAND_Y - reach;
-  if (below < 0.85 && f.i !== CRAB && !shellfish(f.i) && f.i !== OCTOPUS) {
+  if (
+    !(f.i === MORAY && f.refuge) &&
+    below < 0.85 &&
+    !isCrab(f.i) &&
+    !shellfish(f.i) &&
+    f.i !== OCTOPUS
+  ) {
     const ledge = localLedge(p.x, p.z);
     pushOutside(f, ledge, 1.25 * ledge.scale + reach);
   }
@@ -260,11 +266,11 @@ export function createBoulders(scene, sand, common, water) {
       float strata=uv.y*2.7+grain*.42+sin(uv.x*3.)*.09;
       float beds=sin(strata*6.28);
       float veins=1.-smoothstep(0.,.085,abs(fract(strata)-.5));
-      float sun=clamp(dot(normal,normalize(vec3(.5,.85,.23))),0.,1.);
+      float sun=clamp(dot(normal,waterSun),0.,1.);
       vec3 rock=mix(vec3(.12,.22,.26),vec3(.53,.51,.39),smoothstep(.54,1.04,mineral+.09*beds+.46*(grain-.5)));
       rock=mix(rock,vec3(.36,.45,.21),smoothstep(.57,.9,normal.y+.33*(mineral-.5)));
       rock*= (.15+grit)*(.48+.72*sun)*ao*(.45+grain)*(1.-.29*veins);
-      rock+=vec3(.12,.30,.27)*caustic(uv*.7)*ao*(.3+sun);
+      rock+=vec3(.12,.30,.27)*rippleLight(world)*ao*(.3+sun);
       float d=distance(cameraPosition,world);
       vec3 fog=mix(waterHaze(vec3(.014,.38,.62)),vec3(.008,.09,.2),deep);
       gl_FragColor=vec4(mix(rock*light,fog*light,1.-exp(-.003*d*d)),1.-smoothstep(15.,23.,d));

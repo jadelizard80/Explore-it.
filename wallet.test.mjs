@@ -12,6 +12,7 @@ import {
   hurt,
   maxHealth,
   netHolds,
+  netNeeded,
 } from "./wallet.js";
 
 const { nets, guns, goals, health } = balance;
@@ -92,8 +93,31 @@ test("Every net holds the species that ignore its limits", () => {
     ["Electric Eel", 20],
     ["Bluespotted Stingray", 18],
     ["Great Barracuda", 30],
+    ["Sailfish", 80],
   ])
     assert.equal(health.species[named(name)], hp, name);
+});
+test("Catches, hints and goals agree on minimum net sizes", () => {
+  for (const [name, minimum] of [
+    ["Queen Angelfish", 15],
+    ["Emperor Angelfish", 15],
+    ["Flame Angelfish", 15],
+    ["Regal Blue Tang", 15],
+    ["Yellow Tang", 15],
+    ["Achilles Tang", 15],
+    ["Great Barracuda", 30],
+    ["Sailfish", 30],
+  ]) {
+    const id = species.findIndex((s) => s[0] === name);
+    assert.equal(netNeeded(id), minimum, name);
+    const w = createWallet(rich());
+    for (const [i, net] of nets.entries()) {
+      if (i) assert.ok(w.buyNet(i));
+      const eligible = net.range >= minimum;
+      assert.equal(w.canNet(id), eligible, name);
+      assert.equal(goalChoices(w, "net").includes(id), eligible, name);
+    }
+  }
 });
 test("Damage kills at zero health and wounds heal over time", () => {
   const f = { i: pick("Common") };

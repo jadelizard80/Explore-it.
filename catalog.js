@@ -4,7 +4,7 @@ import { pondSpecies } from "./pondLife.js";
 import { blobfish } from "./blobfish.js";
 import { flyingFish } from "./flyingFish.js";
 import { blueCrab, horseshoeCrab } from "./shoreCrabs.js";
-import { GOLDEN_KOI, HORSESHOE_CRAB } from "./balance.js";
+import { balance, GOLDEN_KOI, HORSESHOE_CRAB, SAILFISH } from "./balance.js";
 import { stars } from "./stars.js";
 export const species = [
   [
@@ -149,8 +149,10 @@ export function additionalSpawns() {
       ...pondSpecies.map(({ size }) => [0, 0, 0, size]),
       [-1.2, -blobfish.depth, -16, blobfish.size],
       [3, -flyingFish.depth, -11, flyingFish.size],
-      [0, 0, 0, blueCrab.size],
+      [2.1, -7.88, -3.8, blueCrab.size],
       [0, 0, 0, horseshoeCrab.size],
+      [0, -7.95, 0, 0.36],
+      [5, -balance.sailfish.depth, -12, 2.7],
     ]);
 }
 
@@ -177,7 +179,7 @@ species.push(
 );
 zones.push("Reef", "Reef");
 export function shellfish(i) {
-  return isLobster(i) || i === SHRIMP;
+  return isLobster(i) || i === SHRIMP || i === PRAWN;
 }
 export function isLobster(i) {
   return i === LOBSTER || i === AMERICAN_LOBSTER;
@@ -226,23 +228,44 @@ species.push(
   blueCrab.entry,
   horseshoeCrab.entry,
 );
-zones.push("Abyss", "Open water", "Island", "Island");
+zones.push("Abyss", "Open water", "Reef", "Island");
+export const PRAWN = species.length;
+species.push([
+  "Common Prawn",
+  "Palaemon serratus",
+  "Common",
+  "Look beneath low rock ledges for groups of striped prawns. Wait for one to venture out before casting your net.",
+  8,
+  5,
+]);
+zones.push("Reef");
+export { SAILFISH };
+species.push([
+  "Sailfish",
+  "Istiophorus platypterus",
+  "Legendary",
+  "Follow the silver flashes of sardine schools in open water. Sailfish cruise in groups near 3 m and take turns rushing into the school. Use the 30 m net.",
+  245,
+  41000,
+]);
+zones.push("Open water");
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
 export function isPondAnimal(id) {
   return id === GOLDEN_KOI || id === FROG || id === TADPOLE;
 }
-export function isShoreCrab(id) {
-  return id === BLUE_CRAB || id === HORSESHOE_CRAB;
+export function isCrab(id) {
+  return id === CRAB || id === BLUE_CRAB;
 }
-// Birds, pond animals and shore crabs live on islands, out of the sea.
+// Island-only species. Reef and blue crabs use a per-animal shore flag.
 export function isAshore(id) {
-  return isBird(id) || isPondAnimal(id) || isShoreCrab(id);
+  return isBird(id) || isPondAnimal(id) || id === HORSESHOE_CRAB;
 }
 export function isBird(id) {
   return id >= FIRST_BIRD && id < FIRST_BIRD + birds.length;
 }
 export function habitatDepth(id) {
   if (isAshore(id)) return 0;
+  if (id === SAILFISH) return balance.sailfish.depth;
   if (id === BLOBFISH) return blobfish.depth;
   if (id === FLYINGFISH) return flyingFish.depth;
   if (id >= STONEFISH && zones[id] !== "Reef")

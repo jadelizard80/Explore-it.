@@ -1,6 +1,16 @@
 // Diet, potential predators and adult size. Keyed by the journal's scientific
 // names so new entries cannot shift the other animals' facts. See FIELD_GUIDE.md.
 export const fieldFacts = {
+  "Istiophorus platypterus": [
+    "Schooling fish, including sardines, and squid",
+    "Large predatory fish and seabirds when young",
+    "Up to 3.4 m including the bill",
+  ],
+  "Palaemon serratus": [
+    "Seaweed and scraps of dead animals",
+    "Larger fish and cuttlefish",
+    "Usually 6–8 cm, up to 11 cm",
+  ],
   "Mercenaria mercenaria": [
     "Microscopic algae and suspended particles",
     "Crabs, whelks and rays",

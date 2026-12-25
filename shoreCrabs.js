@@ -13,7 +13,7 @@ export const blueCrab = {
     "Blue Crab",
     "Callinectes sapidus",
     "Common",
-    "Coasts and estuaries of the western Atlantic. Look between the rocks on an island's shore. It runs under them when you get close.",
+    "Look for blue claws on the sandy seabed or along island shores. Underwater, blue crabs hide beneath ledges or bury themselves in sand.",
     18,
     300,
   ],

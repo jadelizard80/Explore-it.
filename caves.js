@@ -82,12 +82,41 @@ export function localLedge(x, z) {
   );
 }
 
+// Smaller shelter beside each ledge. Use the same site for the rock mesh,
+// diver collision and the prawns' escape route.
+const prawnRocks = new Map();
+export function prawnLedge(ledge) {
+  const key = ledge.x + "," + ledge.z;
+  if (prawnRocks.has(key)) return prawnRocks.get(key);
+  let rock;
+  for (const offset of [5.4, -5.4, 3.6, -3.6]) {
+    const x = ledge.x + offset * Math.cos(ledge.angle);
+    const z = ledge.z - offset * Math.sin(ledge.angle);
+    const boulder = localBoulder(x, z);
+    if (
+      caveDistance(x, z) < MOUTH + 1.2 ||
+      onIsland(x, z, 1) ||
+      (boulder &&
+        Math.hypot(x - boulder.x, z - boulder.z) < boulder.radius + 1.3)
+    )
+      continue;
+    rock = { x, z, angle: ledge.angle, scale: 0.78 };
+    break;
+  }
+  if (prawnRocks.size >= 64) prawnRocks.clear();
+  prawnRocks.set(key, rock);
+  return rock;
+}
+
 // Sweep in the ledge's local coordinates so even a sprint hits the near
 // side. Keep the tangential part of the step for sliding around the rock.
 function avoidLedge(p, x, y, z) {
   const top = SAND_Y + 1.18;
   if (y >= top || y < SAND_Y) return p.set(x, y, z);
-  const rock = localLedge(x, z);
+  const ledge = localLedge(x, z);
+  const small = prawnLedge(ledge);
+  const rock =
+    small && Math.hypot(x - small.x, z - small.z) < 1.5 ? small : ledge;
   const c = Math.cos(rock.angle),
     s = Math.sin(rock.angle);
   const w = 1.14 * rock.scale + 0.21,
@@ -332,9 +361,9 @@ export function createCaves(scene, common, water, sand, openings) {
         vec2 uv=world.xz*.42+world.y*vec2(.17,.44);
         vec3 rock=texture2D(sand,uv).rgb;
         float sun=smoothstep(-11.8,-7.8,world.y);
-        float facet=.6+.4*dot(n,normalize(vec3(.42,.86,.23)));
+        float facet=.6+.4*dot(n,waterSun);
         vec3 color=rock*mix(vec3(.05,.16,.27),vec3(.39,.69,.75),sun)*facet;
-        color+=vec3(.01,.28,.31)*sun*caustic(uv);
+        color+=vec3(.01,.28,.31)*sun*rippleLight(world);
         color+=vec3(.0,.33,.36)*smoothstep(.72,.9,rock.g)*(1.-sun);
         vec3 lit=mix(color,waterHaze(vec3(.01,.46,.64)),smoothstep(10.,15.,d));
         vec3 dim=vec3(.005,.051,.145)+rock*vec3(.014,.065,.108)*facet;
