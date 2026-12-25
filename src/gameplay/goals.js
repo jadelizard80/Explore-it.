@@ -1,6 +1,7 @@
 import { isJelly } from "../animals/jellies.js";
 import { HORSESHOE_CRAB, isPistolShrimp, MANTIS, balance } from "../config/balance.js";
 import {
+  CRAB,
   isCrab,
   FROG,
   TADPOLE,
@@ -12,7 +13,12 @@ import {
   zones,
 } from "../data/catalog.js";
 import { OCTOPUS } from "./hazards.js";
-import { isBottomInvertebrate } from "../data/bivalves.js";
+import {
+  BARNACLE,
+  isBivalve,
+  isBottomInvertebrate,
+} from "../data/bivalves.js";
+import { isSnail } from "../animals/snails.js";
 import { SHARK_LIMIT, SIXGILL } from "../animals/sharkDepth.js";
 import { MAX_DEPTH } from "../world/caves.js";
 
@@ -33,6 +39,19 @@ export const goalFish = species
       id !== TADPOLE &&
       (!isBird(id) || balance.islands.birdGoals),
   );
+// Barnacles are crustaceans, but horseshoe crabs are not.
+export const isCrustacean = (id) =>
+  isCrab(id) ||
+  shellfish(id) ||
+  isPistolShrimp(id) ||
+  id === MANTIS ||
+  id === BARNACLE;
+export const isMollusk = (id) =>
+  isBivalve(id) || isSnail(id) || id === OCTOPUS;
+// Net goals can also ask for these.
+export const goalInvertebrates = species
+  .map((_, id) => id)
+  .filter((id) => isCrustacean(id) || isMollusk(id));
 // Sharks have no journal entry. They can only be goals for a diver with a gun.
 export const SHARK = "shark";
 export const goalSharks = [SHARK, SIXGILL];
@@ -40,7 +59,8 @@ export const goalSharks = [SHARK, SIXGILL];
 // A net goal must be caught, so offer only what the net holds. A gun goal must
 // be shot, which works on every fish and both sharks once the diver has a gun.
 export function goalChoices(wallet, method) {
-  if (method === "net") return goalFish.filter((id) => wallet.canNet(id));
+  if (method === "net")
+    return [...goalFish, ...goalInvertebrates].filter((id) => wallet.canNet(id));
   return wallet.owned.length ? [...goalFish, ...goalSharks] : [];
 }
 
@@ -60,7 +80,7 @@ export function goalInfo(id) {
     };
   return {
     name: species[id][0],
-    image: String(id),
+    image: id === CRAB ? "crab" : String(id),
     where: isAshore(id)
       ? isBird(id)
         ? "Islands"

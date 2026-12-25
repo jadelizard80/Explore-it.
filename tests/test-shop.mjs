@@ -5,10 +5,11 @@ import { createServer } from "vite";
 import { chromium } from "playwright";
 import { balance } from "../src/config/balance.js";
 import { createWallet, dollars, goalPenalty, goalReward } from "../src/economy/wallet.js";
+import { species } from "../src/data/catalog.js";
 import { goalChoices } from "../src/gameplay/goals.js";
 
 const { guns, nets } = balance;
-const STONEFISH = 66;
+const STONEFISH = 66, CLEANER_SHRIMP = 59, CLAM = 74;
 const server = await createServer({
   server: { host: "127.0.0.1", port: 5180 },
 });
@@ -131,6 +132,17 @@ try {
   let cash = 10 + goalReward(STONEFISH);
   assert.equal(await p.textContent("#money"), dollars(cash));
   await p.click("#release");
+  // Crustaceans and mollusks count too.
+  for (const id of [CLEANER_SHRIMP, CLAM]) {
+    await start(10, null);
+    await track(id);
+    await pickGoal(id, "net");
+    assert.match(await p.innerText("#goal"), new RegExp("Catch[^]*" + species[id][0]));
+    await p.keyboard.press("Space");
+    await p.waitForSelector("#examine", { timeout: 10000 });
+    assert.equal(await p.textContent("#money"), dollars(10 + goalReward(id)));
+    await p.click("#release");
+  }
   await start(10, STONEFISH);
   await p.click("#goal-net");
   cash = 10 - goalPenalty(STONEFISH);

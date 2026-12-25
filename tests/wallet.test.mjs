@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { existsSync } from "node:fs";
 import { balance, PERIWINKLE, DOG_WHELK, URCHIN, MANTIS, PISTOL, TIGER_PISTOL, WATCHMAN, YELLOW_WATCHMAN } from "../src/config/balance.js";
 import { isCatchable, species } from "../src/data/catalog.js";
-import { goalChoices, goalFish, goalInfo, goalSharks } from "../src/gameplay/goals.js";
+import { goalChoices, goalFish, goalInfo, goalInvertebrates, goalSharks, isCrustacean, isMollusk } from "../src/gameplay/goals.js";
 import {
   createWallet,
   goalPenalty,
@@ -165,13 +165,35 @@ test("Net goals fit the net, while gun goals open everything to a gun owner", ()
     }
     previous = choices;
   }
-  assert.deepEqual(previous, goalFish.filter(isCatchable));
+  assert.deepEqual(previous, [...goalFish, ...goalInvertebrates].filter(isCatchable));
   assert.deepEqual(goalChoices(w, "gun"), []);
   const armed = createWallet(rich());
   const small = goalChoices(armed, "net");
   armed.buyGun("pistol");
   assert.deepEqual(goalChoices(armed, "net"), small);
   assert.deepEqual(goalChoices(armed, "gun"), [...goalFish, ...goalSharks]);
+});
+test("Net goals can ask for every crustacean and mollusk, but gun goals cannot", () => {
+  const names = (test) => goalInvertebrates.filter(test).map((id) => species[id][0]).sort();
+  assert.deepEqual(names(isCrustacean), [
+    "Acorn Barnacle", "American Lobster", "Blue Crab", "Caribbean Spiny Lobster",
+    "Common Prawn", "Emerald Crab", "Peacock Mantis Shrimp", "Randall’s Pistol Shrimp",
+    "Reef Crab", "Scarlet Skunk Cleaner Shrimp", "Tiger Pistol Shrimp",
+  ]);
+  assert.deepEqual(names(isMollusk), [
+    "Blue Mussel", "Common Periwinkle", "Day Octopus", "Dog Whelk", "Hard Clam",
+    "Manila Clam", "Queen Scallop",
+  ]);
+  const w = createWallet(rich());
+  w.buyGun("pistol");
+  const starter = goalChoices(w, "net");
+  // The starter net is too short for lobsters and the octopus.
+  for (const id of goalInvertebrates) {
+    assert.equal(starter.includes(id), netNeeded(id) === 15, species[id][0]);
+    assert.ok(!goalChoices(w, "gun").includes(id));
+    assert.ok(existsSync("public/" + goalInfo(id).image + ".webp"));
+    assert.ok(goalReward(id) > 0 && goalPenalty(id) > 0);
+  }
 });
 test("Shark goals have a card, a reward and a penalty", () => {
   for (const id of goalSharks) {
