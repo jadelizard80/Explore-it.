@@ -2,6 +2,7 @@ import { snails } from "./snails.js";
 import { SHARK_LIMIT } from "./sharkDepth.js";
 import { barnacles, bivalves } from "../data/bivalves.js";
 import { stars } from "./stars.js";
+import { balance } from "../config/balance.js";
 import { SAND_Y, MAX_DEPTH, CEILING_Y } from "../world/caves.js";
 import { newFish, RAY, OCTOPUS, STONEFISH } from "../gameplay/hazards.js";
 import { abyss } from "../data/abyss.js";
@@ -59,6 +60,8 @@ traits.push(
   [2.2, 3.6, 8, 1.4, true], // Sailfish
   ...snails.map((s) => s.movement),
   [0.15, 3, 0.45, 0.6], // Emerald crab
+  [balance.dolphins.speed, balance.dolphins.turn, 8, 1.4], // Dolphin
+  [balance.whales.speed, balance.whales.turn, 10, 1.2], // Humpback whale
 );
 export function createSwimmer([x, y, z, size], i) {
   const [cruise, turn, range, power, fastEscape = false] = traits[i];

@@ -151,13 +151,14 @@ function build(look) {
       bill[2],
     ),
   ];
+  const legs = [];
   if (look.pouch)
     pieces.push(paint(ball(-0.27, 0.01, 0, 0.075, 0.085, 0.062), look.pouch));
   for (const side of [-1, 1]) {
     pieces.push(
       paint(ball(-0.312, 0.128, side * 0.057, 0.013, 0.013, 0.01), 0x080808),
     );
-    pieces.push(
+    legs.push(
       paint(
         rod(
           [0.02, -0.08, side * 0.045],
@@ -169,7 +170,7 @@ function build(look) {
       ),
     );
     for (const toe of [-0.035, 0, 0.035])
-      pieces.push(
+      legs.push(
         paint(
           rod(
             [0.012, -0.285, side * 0.05],
@@ -250,6 +251,7 @@ function build(look) {
   ];
   return {
     body: mergeGeometries(pieces),
+    legs: mergeGeometries(legs),
     folded: mergeGeometries(folded),
     wings: [-1, 1].map((side) => [side, ...panels(side)]),
     half,
@@ -261,7 +263,7 @@ let material;
 export function makeBird(index) {
   const look = looks[index];
   if (!shapes.has(index)) shapes.set(index, build(look));
-  const { body, folded, wings, half } = shapes.get(index);
+  const { body, legs, folded, wings, half } = shapes.get(index);
   material ??= new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.8,
@@ -269,7 +271,8 @@ export function makeBird(index) {
   });
   const group = new T.Group();
   const rest = new T.Mesh(folded, material);
-  group.add(new T.Mesh(body, material), rest);
+  const stand = new T.Mesh(legs, material);
+  group.add(new T.Mesh(body, material), rest, stand);
   const joints = wings.map(([side, near, far]) => {
     const shoulder = new T.Group(),
       wrist = new T.Group();
@@ -282,7 +285,8 @@ export function makeBird(index) {
   });
   const phase = { value: index * 1.7 };
   function setFlight(flying, effort = 1) {
-    rest.visible = !flying;
+    // Birds tuck their legs into their feathers in flight.
+    rest.visible = stand.visible = !flying;
     const beat = Math.sin(phase.value) * effort,
       trail = Math.sin(phase.value - 0.9) * effort;
     for (const { side, shoulder, wrist } of joints) {

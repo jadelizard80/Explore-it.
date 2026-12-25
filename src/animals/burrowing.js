@@ -33,6 +33,14 @@ export function canDigAt(id, x, z) {
   );
 }
 
+// A lobster that is already hidden waits for the diver to leave.
+export function waitsForDiver(f, player) {
+  return (
+    isLobster(f.i) &&
+    f.position.distanceTo(player) < balance.lobsters.stayHidden
+  );
+}
+
 export function leaveSand(f) {
   if (f.dig) f.position.y = f.dig.start;
   f.dig = null;
@@ -76,6 +84,12 @@ export function burrow(f, dt, player, chased = false) {
   }
   const b = f.dig;
   b.elapsed += dt;
+  if (f.buried && waitsForDiver(f, player)) {
+    const end = b.duration + b.wait;
+    // Sink again if it had just started to come out.
+    if (b.elapsed > end) b.elapsed = end + b.duration - b.elapsed;
+    else b.elapsed = Math.min(b.elapsed, end - balance.lobsters.comeOut);
+  }
   const t =
     Math.min(b.elapsed, 2 * b.duration + b.wait - b.elapsed) / b.duration;
   if (t <= 0) {

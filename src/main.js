@@ -31,10 +31,25 @@ import { makeShell } from "./models/shellModel.js";
 import { isStar, creep, FIRST_STAR } from "./animals/stars.js";
 import { makeStar } from "./models/starModel.js";
 import { hideInCrack, skirtRock } from "./world/boulders.js";
-import { birds, moveBird, settleBird, standAt, startle } from "./animals/birds.js";
+import {
+  birds,
+  moveBird,
+  settleBird,
+  standAt,
+  startle,
+} from "./animals/birds.js";
 import { createSailfishHunt, moveSailfish } from "./animals/sailfish.js";
 import { makeCrab } from "./models/crabModel.js";
 import { makeSailfish } from "./models/sailfishModel.js";
+import {
+  createPods,
+  inPod,
+  isWhale,
+  movePods,
+  whaleContact,
+} from "./animals/pods.js";
+import { blow, clearSpouts, moveSpouts } from "./world/spouts.js";
+import { makeDolphin, makeHumpback } from "./models/cetaceanModels.js";
 import { makeBird } from "./models/birdModel.js";
 import {
   SHORE,
@@ -45,7 +60,12 @@ import {
 } from "./world/islands.js";
 import { insideMeadow, nearestMeadow } from "./world/meadows.js";
 import { insideForest, nearestForest } from "./world/kelpForests.js";
-import { movePond, settleInPond, startlePond, waitInPond } from "./animals/pondLife.js";
+import {
+  movePond,
+  settleInPond,
+  startlePond,
+  waitInPond,
+} from "./animals/pondLife.js";
 import {
   makeBlobfish,
   makeHorseshoeCrab,
@@ -53,10 +73,20 @@ import {
   makeFrog,
   makeTadpole,
 } from "./models/softModels.js";
-import { hideCrab, moveCrab, settleCrab, waitOnShore } from "./animals/shoreCrabs.js";
+import {
+  hideCrab,
+  moveCrab,
+  settleCrab,
+  waitOnShore,
+} from "./animals/shoreCrabs.js";
 import { createChase, moveChase, release } from "./animals/chase.js";
 import { fieldFacts } from "./data/fieldFacts.js";
-import { canBurrow, burrow, sandCover, leaveSand } from "./animals/burrowing.js";
+import {
+  canBurrow,
+  burrow,
+  sandCover,
+  leaveSand,
+} from "./animals/burrowing.js";
 import { takeCover, ledgeFade } from "./world/shelters.js";
 import { stingray } from "./models/stingray.js";
 import { hunt, moveMoray, digest, swallowTime } from "./gameplay/hunting.js";
@@ -155,6 +185,9 @@ import {
   SHRIMP,
   PRAWN,
   SAILFISH,
+  DOLPHIN,
+  HUMPBACK,
+  isCatchable,
   shellfish,
   species,
   zones,
@@ -328,8 +361,11 @@ const positions = [
 ];
 let school = population(positions);
 let sailfishHunt = createSailfishHunt(school);
+let pods = createPods(school);
 const softModels = {
   [SAILFISH]: makeSailfish,
+  [DOLPHIN]: makeDolphin,
+  [HUMPBACK]: makeHumpback,
   [FROG]: makeFrog,
   [TADPOLE]: makeTadpole,
   [BLOBFISH]: makeBlobfish,
@@ -592,6 +628,7 @@ function reset(depth = -spawn.y) {
   $("toast").style.opacity = 0;
   school = population(positions, park);
   sailfishHunt = createSailfishHunt(school);
+  pods = createPods(school);
   flock.splice(0, Infinity, ...school.filter(islandBird));
   chase = createChase();
   travelDistance = 0;
@@ -599,6 +636,7 @@ function reset(depth = -spawn.y) {
   hunter = null;
   resetReef();
   clearInk();
+  clearSpouts();
   $("warning").hidden = true;
   tracked = -1;
   player.copy(spawn).setY(-depth);
@@ -628,7 +666,8 @@ function releaseControls() {
 function netDetail({ maxLength, rarities, always = [] }) {
   // The sardine and the crab have rarity labels of their own.
   const kinds = rarities?.filter((r) => r !== "Schooling" && !/ /.test(r));
-  if (!kinds && !maxLength) return "Catches everything except sharks";
+  if (!kinds && !maxLength)
+    return "Catches everything except sharks and whales";
   return (
     "Catches " +
     (kinds ? kinds.join(" and ") + " species" : "all species") +
@@ -754,7 +793,7 @@ function panel(journal) {
     (journal ? "Field journal" : "Dive settings") +
     '</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>' +
     (journal
-      ? `<h3>${Object.keys(record).length} / ${species.length} discovered</h3>
+      ? `<h3>${Object.keys(record).length} / ${species.filter((_, i) => isCatchable(i)).length} discovered</h3>
          <div class="filters"><input id="searchFish" type="search" placeholder="Search common or scientific name" aria-label="Search journal"><select id="area" aria-label="Filter journal"><option value="">All habitats</option>${Object.keys(
            depths,
          )
@@ -766,14 +805,14 @@ function panel(journal) {
         species
           .map(
             ([name, , rarity], i) =>
-              `<button class="item" data-id="${i}"><img alt="" src="/${i === CRAB ? "crab" : i}.webp"><div>${name}<small>${zones[i]}${hazards[i] ? " · " + hazards[i].damage + " damage" : ""}</small></div><span>${record[i] ? (record[i].saved ? "Saved" : "Released") : rarity}</span></button>`,
+              `<button class="item" data-id="${i}"><img alt="" src="/${i === CRAB ? "crab" : i}.webp"><div>${name}<small>${zones[i]}${hazards[i] ? " · " + hazards[i].damage + " damage" : ""}</small></div><span>${record[i] ? (record[i].saved ? "Saved" : "Released") : isCatchable(i) ? rarity : "Too big to net"}</span></button>`,
           )
           .join("") +
         `<p id="empty" hidden>No matching species</p></div><button class="pill primary" id="park">${park ? "Return to atoll" : "Enter sanctuary"}</button>`
       : `<h3>Travel</h3><div class="row"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Neither shark can be caught, but both can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Nothing in the water can hurt you up there. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Nothing in the water can hurt you up there. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -801,7 +840,7 @@ function panel(journal) {
           !area ||
           area === zones[id] ||
           (area === "Discovered" && record[id]) ||
-          (area === "Undiscovered" && !record[id]);
+          (area === "Undiscovered" && !record[id] && isCatchable(id));
         el.hidden =
           !matches ||
           !species[id].slice(0, 2).join(" ").toLowerCase().includes(q);
@@ -868,8 +907,11 @@ function panel(journal) {
                       : player.y + 0.12,
                 onSand ? -3.95 : hazards[i] || i === MORAY ? -2.9 : -4.7,
               );
+              // A whale needs more room.
+              if (isWhale(i)) f.position.set(1, player.y - 0.4, -12);
               f.home.copy(f.position);
-              f.heading = 0;
+              // It swims away from the giant rock beside the start.
+              f.heading = isWhale(i) ? PI : 0;
               f.goal.copy(f.position).add(new V(-2, 0, 0));
               f.decision = 3;
             }
@@ -1189,6 +1231,8 @@ function moveToSanctuary(f) {
 function respawn(f) {
   if (f.meal) return;
   if (isPredator(f.i)) delayPredator(f, travelDistance);
+  // It comes back with the next pod.
+  else if (inPod(f.i)) f.absent = true;
   else if (f.seabird) f.position.y = 6;
   else if (f.shore) settleCrab(f, f.island);
   else if (isBird(f.i)) settleBird(f, birdStyle(f), f.island, flock);
@@ -1389,7 +1433,7 @@ function radar() {
     circle(
       p.x * RADAR_SCALE,
       p.z * RADAR_SCALE,
-      a.userData.predator ? 9 : ping ? 7 : 5,
+      a.userData.predator ? 9 : a.userData.big ? 13 : ping ? 7 : 5,
       true,
     );
     ctx.shadowBlur = 0;
@@ -1530,7 +1574,8 @@ function wildlife(inspect, dt) {
       if (a.visible) showBird(a, f, dt, island, inspect, caught, tracked === i);
       return;
     }
-    const oldX = f.position.x, oldZ = f.position.z;
+    const oldX = f.position.x,
+      oldZ = f.position.z;
     if (f.shore && !inspect) {
       const caught = i === target && stage === "capture";
       a.visible = caught || (above && (!park || !!record[f.i]));
@@ -1568,7 +1613,8 @@ function wildlife(inspect, dt) {
     }
     a.visible = inspect
       ? target === i
-      : !above &&
+      : // Dolphins and whales can be seen from above while they breathe.
+        (!above || (inPod(f.i) && f.position.y > -0.11 * f.size - 0.2)) &&
         ready &&
         (!f.absent || (i === target && stage === "capture")) &&
         (park ||
@@ -1579,11 +1625,13 @@ function wildlife(inspect, dt) {
           ? !!record[f.i]
           : Math.abs(f.position.y - player.y) <
             // Keep long depth trips moving beyond the usual 6 m cutoff.
-            (f.i >= FIRST_NEW
-              ? Math.max(6, depthRange(f) + 4)
-              : f.i === 7
-                ? 13
-                : 11));
+            (inPod(f.i)
+              ? 12
+              : f.i >= FIRST_NEW
+                ? Math.max(6, depthRange(f) + 4)
+                : f.i === 7
+                  ? 13
+                  : 11));
     const caught = i === target && stage === "capture";
     if (hunter === f && (!a.visible || park || inspect || caught)) {
       if (caught) stopHunt(f);
@@ -1671,7 +1719,11 @@ function wildlife(inspect, dt) {
       (isCrab(f.i) || shellfish(f.i)) &&
       takeCover(f, dt, player, chased, school);
     const digging =
-      !inspect && !caught && !escaping && !seekingCover && burrow(f, dt, player, chased);
+      !inspect &&
+      !caught &&
+      !escaping &&
+      !seekingCover &&
+      burrow(f, dt, player, chased);
     if (isCrab(f.i)) {
       if (a.userData.shadow) a.userData.shadow.visible = !inspect && !caught;
       if (!inspect && !caught && !seekingCover && !digging)
@@ -1706,7 +1758,7 @@ function wildlife(inspect, dt) {
               tracked === i,
               animals[MORAY].visible ? school[MORAY] : null,
             );
-        } else if (!isCrab(f.i) && f.i !== SAILFISH) {
+        } else if (!isCrab(f.i) && f.i !== SAILFISH && !inPod(f.i)) {
           let attack = null;
           if (
             a.userData.predator &&
@@ -1753,7 +1805,7 @@ function wildlife(inspect, dt) {
           a.userData.inShade = true;
         }
       }
-      if (!caught && !seekingCover) skirtRock(f);
+      if (!caught && !seekingCover && !isWhale(f.i)) skirtRock(f);
       if (isCrab(f.i) && !caught) stepCrab(a, f, oldX, oldZ, dt);
       pose(a, f);
       if (
@@ -1778,9 +1830,16 @@ function wildlife(inspect, dt) {
       shadow.material.uniforms.strength.value =
         (shrimp ? 0.13 : 0.62) * f.arrival;
       const pace = f.speed / f.size;
-      stride.value = inspect ? 0.45 : caught ? 0 : shrimp ? 0.5 : clamp(pace * 5, 0, 1);
+      stride.value = inspect
+        ? 0.45
+        : caught
+          ? 0
+          : shrimp
+            ? 0.5
+            : clamp(pace * 5, 0, 1);
       flex.value = inspect ? 0 : f.flex || 0;
-      if (!inspect) speed.value = shrimp ? 6 + f.speed * 6 : Math.min(24, pace * 32);
+      if (!inspect)
+        speed.value = shrimp ? 6 + f.speed * 6 : Math.min(24, pace * 32);
     }
     if (isCrab(f.i) || shellfish(f.i)) {
       a.userData.mat.opacity = inspect ? 1 : f.arrival;
@@ -1875,13 +1934,15 @@ function showBird(a, f, dt, island, inspect, caught, held) {
 }
 // Walk sideways in either direction without spinning at each reversal.
 function stepCrab(a, f, oldX, oldZ, dt) {
-  const dx = f.position.x - oldX, dz = f.position.z - oldZ;
+  const dx = f.position.x - oldX,
+    dz = f.position.z - oldZ;
   const distance = Math.hypot(dx, dz);
   const pace = dt && distance < 0.5 ? distance / (dt * f.size) : 0;
   if (pace > 0.01) {
     const turn = Math.atan2(dx, dz) - (f.walkHeading ?? Math.PI / 2);
     const delta = Math.atan2(sin(2 * turn), cos(2 * turn)) * 0.5;
-    f.walkHeading = (f.walkHeading ?? Math.PI / 2) + clamp(delta, -6 * dt, 6 * dt);
+    f.walkHeading =
+      (f.walkHeading ?? Math.PI / 2) + clamp(delta, -6 * dt, 6 * dt);
   }
   f.heading = f.walkHeading ?? Math.PI / 2;
   const direction = dx * sin(f.heading) + dz * cos(f.heading) < 0 ? -1 : 1;
@@ -1898,6 +1959,11 @@ function pose(a, f) {
   a.rotation.set(0, f.heading, -f.incline, "YXZ");
   if (f.i === STONEFISH) {
     a.userData.speed.value = 0;
+    return;
+  }
+  if (inPod(f.i)) {
+    a.userData.speed.value = a.userData.pace * (0.6 + f.speed);
+    a.userData.big = isWhale(f.i);
     return;
   }
   a.userData.speed.value = (f.i === 7 ? 1.65 : 2.2) + Math.min(11, 5 * f.speed);
@@ -1973,7 +2039,9 @@ function shoot(dt) {
 }
 function netAdvice(id) {
   const range = netNeeded(id);
-  return range ? "needs a " + range + " meter long net to catch" : "cannot be netted";
+  return range
+    ? "needs a " + range + " meter long net to catch"
+    : "cannot be netted";
 }
 function retrieveNet() {
   if (stage === "reload") {
@@ -2115,11 +2183,23 @@ function loop(now) {
   );
   if (!inspect && !isAbove() && player.y > SAND_Y)
     moveSailfish(sailfishHunt, player, yaw, dt, !park);
+  if (!inspect && player.y > SAND_Y) {
+    movePods(pods, player, yaw, travelDistance, dt, park, (x, z, height) =>
+      blow({ x, z }, height),
+    );
+    for (const f of school) {
+      if (!isWhale(f.i) || park || f.absent || f.meal) continue;
+      const push = whaleContact(f, player, new V());
+      // A diver afloat is only pushed aside, not under the water.
+      if (push) moveDiver(player, push.x, isAbove() ? 0 : push.y, push.z);
+    }
+  }
   const attacker = wildlife(inspect, dt);
   // A net intercept on the bite frame stops the attack.
   shoot(dt);
   fireGun(dt);
   moveInk(dt, inspect || isAbove());
+  moveSpouts(dt, inspect || player.y < SAND_Y);
   if (attacker && attacker === hunter) takeDamage(attacker.i);
   if (threat.hit && activeShark())
     takeDamage(threat.name === SIXGILL ? SIXGILL : "shark", BITE.shark);

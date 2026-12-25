@@ -16,6 +16,8 @@ import {
   CRAB,
   SARDINE as sardine,
   SAILFISH,
+  DOLPHIN,
+  HUMPBACK,
   SHRIMP,
   PRAWN,
   shellfish,
@@ -42,6 +44,10 @@ const { randFloat: random, clamp, damp, smoothstep } = MathUtils;
 export { sardine };
 // Every dive and the sanctuary share these sizes, since each fish keeps its model.
 export const sailfishCount = MathUtils.randInt(...balance.sailfish.perSchool);
+const podSize = {
+  [DOLPHIN]: MathUtils.randInt(...balance.dolphins.perPod),
+  [HUMPBACK]: MathUtils.randInt(...balance.whales.perPod),
+};
 export const schoolSizes = (() => {
   const { schools, perSchool } = balance.sardines;
   const [least, most] = perSchool;
@@ -150,6 +156,21 @@ export function population(positions, park = false) {
         member.home.copy(member.position);
         member.heading = 0;
         member.size *= random(0.88, 1.05);
+        if (j) list.push(member);
+      }
+      continue;
+    }
+    if (podSize[i]) {
+      // Both arrive later as a pod. See pods.js.
+      for (let j = 0; j < podSize[i]; j++) {
+        const member = j ? createSwimmer(positions[i], i) : f;
+        member.position.x += j * 2;
+        if (park) member.position.y = -5.8;
+        member.home.copy(member.position);
+        if (j) member.size *= random(0.8, 1);
+        // Bullets must hit the whole body of a whale, not only its spine.
+        if (i === HUMPBACK) member.girth = 0.09 * member.size;
+        member.absent = true;
         if (j) list.push(member);
       }
       continue;

@@ -23,8 +23,9 @@ try {
     async ([only, sixgill]) => {
       const { makeCrab } = await import("/src/models/crabModel.js");
       const { makeSnail } = await import("/src/models/snailModel.js");
-      const { HORSESHOE_CRAB, SAILFISH, PERIWINKLE, DOG_WHELK } = await import("/src/config/balance.js");
+      const { DOLPHIN, HUMPBACK, HORSESHOE_CRAB, SAILFISH, PERIWINKLE, DOG_WHELK } = await import("/src/config/balance.js");
       const { makeSailfish } = await import("/src/models/sailfishModel.js");
+      const { makeDolphin, makeHumpback } = await import("/src/models/cetaceanModels.js");
       const { crustacean } = await import("/src/models/crustaceans.js");
       const {
         LOBSTER,
@@ -129,6 +130,8 @@ try {
       } = await import("/src/models/softModels.js");
       for (const [i, make, turn] of [
         [SAILFISH, makeSailfish, 0.14],
+        [DOLPHIN, makeDolphin, 0.35],
+        [HUMPBACK, makeHumpback, 0.45],
         [PERIWINKLE, () => makeSnail(PERIWINKLE), -0.4],
         [DOG_WHELK, () => makeSnail(DOG_WHELK), -0.4],
         [FROG, makeFrog, 0.55],

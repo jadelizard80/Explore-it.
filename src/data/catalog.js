@@ -5,7 +5,14 @@ import { pondSpecies } from "../animals/pondLife.js";
 import { blobfish } from "../animals/blobfish.js";
 import { flyingFish } from "./flyingFish.js";
 import { blueCrab, horseshoeCrab } from "../animals/shoreCrabs.js";
-import { balance, GOLDEN_KOI, HORSESHOE_CRAB, SAILFISH } from "../config/balance.js";
+import {
+  balance,
+  DOLPHIN,
+  GOLDEN_KOI,
+  HORSESHOE_CRAB,
+  HUMPBACK,
+  SAILFISH,
+} from "../config/balance.js";
 import { stars } from "../animals/stars.js";
 export const FROGFISH = 3;
 export const species = [
@@ -157,6 +164,8 @@ export function additionalSpawns() {
       [5, -balance.sailfish.depth, -12, 2.7],
       ...snails.map((s) => s.spawn),
       [-4, -7.88, -2, 0.17],
+      [6, -balance.dolphins.depth, -14, balance.dolphins.size],
+      [-8, -balance.whales.depth, -20, balance.whales.size],
     ]);
 }
 
@@ -251,7 +260,7 @@ species.push([
   5,
 ]);
 zones.push("Reef");
-export { SAILFISH };
+export { DOLPHIN, HUMPBACK, SAILFISH };
 species.push([
   "Sailfish",
   "Istiophorus platypterus",
@@ -275,6 +284,27 @@ species.push([
   14,
 ]);
 zones.push("Reef");
+species.push(
+  [
+    "Bottlenose Dolphin",
+    "Tursiops truncatus",
+    "Rare",
+    "Warm and temperate seas around the world. Pods pass through near the surface, circle the diver and swim on. Use the 30 m net.",
+    250,
+    200000,
+  ],
+  [
+    "Humpback Whale",
+    "Megaptera novaeangliae",
+    "Legendary",
+    "All the major oceans. Look for its long white flippers as it glides past alone. It is far too big for any net.",
+    1300,
+    30000000,
+  ],
+);
+zones.push("Open water", "Open water");
+// Species that some net can hold. Only these count towards the journal.
+export const isCatchable = (id) => balance.minimumNetRange[id] !== Infinity;
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
 export function isPondAnimal(id) {
   return id === GOLDEN_KOI || id === FROG || id === TADPOLE;
@@ -292,6 +322,8 @@ export function isBird(id) {
 export function habitatDepth(id) {
   if (isAshore(id)) return 0;
   if (id === SAILFISH) return balance.sailfish.depth;
+  if (id === DOLPHIN) return balance.dolphins.depth;
+  if (id === HUMPBACK) return balance.whales.depth;
   if (id === BLOBFISH) return blobfish.depth;
   if (id === FLYINGFISH) return flyingFish.depth;
   if (id >= STONEFISH && zones[id] !== "Reef")

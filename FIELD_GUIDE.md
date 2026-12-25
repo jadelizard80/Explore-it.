@@ -7,6 +7,8 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 - [Emerald Crab](https://www.tfhmagazine.com/articles/saltwater/mithraculus-mithrax-sculptus)
 - [Common Periwinkle](https://www.wildlifetrusts.org/wildlife-explorer/marine/sea-snails-and-sea-slugs/edible-periwinkle)
 - [Dog Whelk](https://www.wildlifetrusts.org/wildlife-explorer/marine/sea-snails-and-sea-slugs/dog-whelk)
+- [Bottlenose Dolphin](https://www.fisheries.noaa.gov/species/common-bottlenose-dolphin)
+- [Humpback Whale](https://www.fisheries.noaa.gov/species/humpback-whale)
 - [Sailfish](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sailfish/)
 - [Common Prawn](https://www.marlin.ac.uk/species/detail/2033) · [Diet](https://www.macduff-aquarium.org.uk/explore/fish-finder/common-prawn) · [Identification](https://habitas.org/mbdp/species.php?item=S22100)
 - [Mandarinfish](https://www.aquariumofpacific.org/onlinelearningcenter/species/mandarin_goby)

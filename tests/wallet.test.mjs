@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync } from "node:fs";
 import { balance, PERIWINKLE, DOG_WHELK } from "../src/config/balance.js";
-import { species } from "../src/data/catalog.js";
+import { isCatchable, species } from "../src/data/catalog.js";
 import { goalChoices, goalFish, goalInfo, goalSharks } from "../src/gameplay/goals.js";
 import {
   createWallet,
@@ -94,6 +94,8 @@ test("Every net holds the species that ignore its limits", () => {
     ["Bluespotted Stingray", 18],
     ["Great Barracuda", 30],
     ["Sailfish", 80],
+    ["Bottlenose Dolphin", 60],
+    ["Humpback Whale", 240],
   ])
     assert.equal(health.species[named(name)], hp, name);
 });
@@ -107,6 +109,7 @@ test("Catches, hints and goals agree on minimum net sizes", () => {
     ["Achilles Tang", 15],
     ["Great Barracuda", 30],
     ["Sailfish", 30],
+    ["Bottlenose Dolphin", 30],
   ]) {
     const id = species.findIndex((s) => s[0] === name);
     assert.equal(netNeeded(id), minimum, name);
@@ -118,6 +121,20 @@ test("Catches, hints and goals agree on minimum net sizes", () => {
       assert.equal(goalChoices(w, "net").includes(id), eligible, name);
     }
   }
+});
+test("No net holds a whale, but it can be shot and be a gun goal", () => {
+  const id = species.findIndex((s) => s[0] === "Humpback Whale");
+  assert.equal(netNeeded(id), undefined);
+  const w = createWallet(rich());
+  w.buyNet(2);
+  w.buyGun("rifle");
+  assert.equal(w.canNet(id), false);
+  assert.ok(!goalChoices(w, "net").includes(id));
+  assert.ok(goalChoices(w, "gun").includes(id));
+  const f = { i: id };
+  let shots = 1;
+  while (!hurt(f, guns.rifle.damage)) shots++;
+  assert.equal(shots, 240 / guns.rifle.damage);
 });
 test("Damage kills at zero health and wounds heal over time", () => {
   const f = { i: pick("Common") };
@@ -148,7 +165,7 @@ test("Net goals fit the net, while gun goals open everything to a gun owner", ()
     }
     previous = choices;
   }
-  assert.deepEqual(previous, goalFish);
+  assert.deepEqual(previous, goalFish.filter(isCatchable));
   assert.deepEqual(goalChoices(w, "gun"), []);
   const armed = createWallet(rich());
   const small = goalChoices(armed, "net");

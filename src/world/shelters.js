@@ -9,6 +9,8 @@ import {
   prawnLedge,
   ledgeSpacing,
 } from "./caves.js";
+import { balance } from "../config/balance.js";
+import { waitsForDiver } from "../animals/burrowing.js";
 import { isCrab, isLobster, SHRIMP, walkerStyle } from "../data/catalog.js";
 
 export { ledgeAt };
@@ -97,6 +99,8 @@ export function takeCover(f, dt, player, chased, school = []) {
   if (!r) return false;
   if (f.sheltered) {
     r.wait -= dt;
+    if (waitsForDiver(f, player))
+      r.wait = Math.max(r.wait, balance.lobsters.comeOut);
     f.speed = 0;
     if (r.wait > 0) return true;
     f.sheltered = false;

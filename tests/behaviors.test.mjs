@@ -206,7 +206,7 @@ import {
 import { existsSync } from "node:fs";
 import shapesData from "../src/data/fishShapes.json" with { type: "json" };
 test("All additions have a unique catch record, image and real movement profile", () => {
-  assert.equal(species.length, 97);
+  assert.equal(species.length, 99);
   assert.equal(species[HORSESHOE_CRAB][1], "Limulus polyphemus");
   assert.equal(species[CRAB][0], "Reef Crab");
   assert.equal(new Set(species.map((s) => s[1])).size, species.length);
@@ -490,6 +490,8 @@ test("Crustaceans retreat, evade hunters under a ledge, then emerge", () => {
       for (let i = 0; i < 400; i++) takeCover(f, 0.02, diver, false);
       assert.ok(f.sheltered);
     }
+    // A lobster also waits for the diver to leave.
+    if (isLobster(kind)) diver.x += 20;
     for (let i = 0; i < steps && f.refuge; i++)
       takeCover(f, 0.02, diver, false);
     assert.ok(!f.sheltered && !f.refuge);
@@ -592,7 +594,10 @@ test("Sand burrowers settle, hide from hunters and return to their original heig
       assert.equal(contactDamage(f, swimmer), 60);
       assert.equal(contactDamage(f, swimmer), 0);
     }
-    for (let n = 0; n < 1000 && f.dig; n++) burrow(f, 0.02, diver);
+    // Lobsters wait for the diver to leave.
+    const later = diver.clone();
+    if (isLobster(id)) later.x += 20;
+    for (let n = 0; n < 1000 && f.dig; n++) burrow(f, 0.02, later);
     assert.ok(!f.buried && !f.dig);
     assert.ok(f.position.equals(start));
   }
@@ -929,8 +934,8 @@ test("Starfish creep 3 cm per minute while both brittle stars row faster on the 
 
 import { goalFish, pickGoal } from "../src/gameplay/goals.js";
 test("Goals pick a different catchable fish and exclude invertebrates", () => {
-  assert.equal(goalFish.filter((id) => !isBird(id)).length, 70);
-  assert.equal(goalFish.length, 70 + birds.length);
+  assert.equal(goalFish.filter((id) => !isBird(id)).length, 72);
+  assert.equal(goalFish.length, 72 + birds.length);
   for (const id of [
     CRAB,
     LOBSTER,
@@ -1655,7 +1660,8 @@ test("Shore crabs travel between rocks and rest under them on their own", () => 
 });
 for (const [name, member] of [["Reef crabs", isCrab], ["Lobsters", isLobster]])
 test(name + " walk to distant goals on open sand and share a ledge", () => {
-  const player = new Vector3(0, -6.2, 0);
+  // Far enough above that hidden lobsters do not wait for the diver to leave.
+  const player = new Vector3(0, -1.5, 0);
   const crabs = wholeSchool().filter((f) => member(f.i) && !f.shore);
   const starts = crabs.map((f) => f.position.clone());
   const far = crabs.map(() => 0);
@@ -1681,6 +1687,28 @@ test(name + " walk to distant goals on open sand and share a ledge", () => {
   }
   assert.ok(far.every((d) => d > 3));
   assert.ok(resting > 0.12 && most > 1);
+});
+import { makeBird } from "../src/models/birdModel.js";
+test("Birds show their legs only when they stand or walk", () => {
+  for (let k = 0; k < 6; k++) {
+    const bird = makeBird(k);
+    // The lowest visible point: the feet reach far below the body.
+    const lowest = () => {
+      bird.updateMatrixWorld(true);
+      let y = 0;
+      for (const part of bird.children) {
+        if (!part.isMesh || !part.visible) continue;
+        part.geometry.computeBoundingBox();
+        y = Math.min(y, part.geometry.boundingBox.min.y);
+      }
+      return y;
+    };
+    assert.ok(lowest() < -0.28);
+    bird.userData.setFlight(true);
+    assert.ok(lowest() > -0.13);
+    bird.userData.setFlight(false);
+    assert.ok(lowest() < -0.28);
+  }
 });
 test("Horseshoe crabs stay in the shallow water around the beach", () => {
   const crabs = wholeSchool().filter((f) => f.i === HORSESHOE_CRAB);
@@ -2044,5 +2072,177 @@ test("Frogfish crawl and turn on real coral without drifting into open water", (
     f.position.set(-3, -6, -3);
     perchFrogfish(f);
     assert.deepEqual(f.perch, patchAt(-1, -1));
+  }
+});
+
+import { DOLPHIN, HUMPBACK, isCatchable } from "../src/data/catalog.js";
+import { createPods, movePods, whaleContact } from "../src/animals/pods.js";
+import { localBoulder as rockNear } from "../src/world/caves.js";
+
+test("Dolphin pods and whales visit, keep clear of the diver and rocks, and leave", () => {
+  for (const id of [DOLPHIN, HUMPBACK]) {
+    const style = id === DOLPHIN ? balance.dolphins : balance.whales;
+    let visits = 0;
+    for (let run = 0; run < 6; run++) {
+      const pods = createPods(wholeSchool()).filter((p) => p.id === id);
+      const [pod] = pods;
+      const [least, most] = style.perPod;
+      assert.ok(pod.members.length >= least && pod.members.length <= most);
+      const player = new Vector3(run * -37, -4, run * 23);
+      movePods(pods, player, 0, 0, 1 / 30);
+      assert.ok(pod.members.every((f) => f.absent));
+      let near = Infinity,
+        travel = 1000,
+        here = false;
+      for (let n = 0; n < 30 * 200; n++) {
+        const before = pod.members.map((f) => f.position.clone());
+        movePods(pods, player, 0, travel, 1 / 30);
+        if (pod.here && !here) visits++;
+        else if (here)
+          pod.members.forEach((f, k) => {
+            const { x, y, z } = f.position;
+            assert.ok([x, y, z, f.heading, f.incline].every(Number.isFinite));
+            assert.ok(before[k].distanceTo(f.position) < 0.45, "No jumps");
+            assert.ok(y <= -style.rise && y > SAND_Y + 1);
+            const rock = rockNear(x, z);
+            if (rock && id === HUMPBACK)
+              assert.ok(Math.hypot(x - rock.x, z - rock.z) > rock.radius + 1.1);
+            near = Math.min(near, f.position.distanceTo(player));
+          });
+        here = pod.here;
+        // Walk away from the first visit, then let the next one come.
+        if (!pod.here) travel += 1;
+      }
+      assert.ok(near < 25, "Close enough to see");
+      if (id === HUMPBACK) assert.ok(near > 6.5, "Room to pass: " + near);
+    }
+    assert.ok(visits >= 6);
+  }
+});
+
+test("A frightened pod swims away, and a caught or shot member returns with the next one", () => {
+  const pods = createPods(wholeSchool()).filter((p) => p.id === DOLPHIN);
+  const [pod] = pods;
+  const player = new Vector3(0, -4, 0);
+  movePods(pods, player, 0, 1000, 1 / 30);
+  for (let n = 0; n < 30 * 14; n++) movePods(pods, player, 0, 1000, 1 / 30);
+  const start = pod.point.distanceTo(player);
+  pod.members[0].panic = 1;
+  for (let n = 0; n < 30 * 5; n++) movePods(pods, player, 0, 1000, 1 / 30);
+  assert.ok(pod.point.distanceTo(player) > start + 6);
+  pod.members[1].absent = true;
+  for (let n = 0; n < 30; n++) movePods(pods, player, 0, 1000, 1 / 30);
+  assert.ok(pod.members[1].absent);
+  const far = new Vector3(400, -4, 0);
+  movePods(pods, far, 0, 1000, 1 / 30);
+  movePods(pods, far, 0, 5000, 1 / 30);
+  assert.ok(pod.members.every((f) => !f.absent));
+});
+
+test("Bullets hit the whole whale and divers cannot swim into it", () => {
+  const f = wholeSchool()[HUMPBACK];
+  assert.ok(!isCatchable(HUMPBACK) && isCatchable(DOLPHIN));
+  f.position.set(0, -4, -12);
+  f.heading = 0;
+  const player = new Vector3(0, -4, 0);
+  const aim = (x, y) =>
+    hitDistance(player, new Vector3(x, y, -12).normalize(), 0, 30, f, undefined, 30, 0.1);
+  for (let x = -3.6; x <= 3.6; x += 0.2) assert.ok(aim(x, 0) < 13, "x " + x);
+  assert.ok(aim(0, 0.8) < Infinity);
+  assert.equal(aim(0, 2.5), Infinity);
+  assert.equal(whaleContact(f, player, new Vector3()), null);
+  const inside = new Vector3(2, -4.1, -11.6);
+  inside.add(whaleContact(f, inside, new Vector3()));
+  assert.equal(whaleContact(f, inside.addScaledVector(new Vector3(0, 0, 1), 0.01), new Vector3()), null);
+});
+
+test("Dolphins and whales surface and blow once per breath", () => {
+  for (const id of [DOLPHIN, HUMPBACK]) {
+    const { breath, rise, depth, spout } =
+      id === DOLPHIN ? balance.dolphins : balance.whales;
+    const pods = createPods(wholeSchool()).filter((p) => p.id === id);
+    const [pod] = pods;
+    const player = new Vector3(0, -4, 0);
+    const blows = [];
+    let highest = -Infinity,
+      lowest = 0,
+      seen = 0;
+    const step = () =>
+      movePods(pods, player, 0, 1000, 1 / 30, false, (x, z, height) => {
+        assert.equal(height, spout);
+        assert.ok(pod.members.some((f) => f.position.y > -rise - 0.3));
+        if (Math.hypot(x, z) < 26) seen++;
+        blows.push(pod.time);
+      });
+    step();
+    const length = 2 * breath;
+    for (let n = 0; n < 30 * length; n++) {
+      step();
+      highest = Math.max(highest, pod.members[0].position.y);
+      lowest = Math.min(lowest, pod.members[0].position.y);
+    }
+    assert.ok(highest > -rise - 0.2 && lowest < -depth + 0.3);
+    // Two full cycles, one breath each per member.
+    assert.ok(Math.abs(blows.length - 2 * pod.members.length) <= 2);
+    assert.ok(seen > 0, "Close enough to see");
+  }
+});
+
+test("Hidden lobsters stay hidden until the diver leaves", () => {
+  const { stayHidden } = balance.lobsters;
+  for (const id of [LOBSTER, AMERICAN_LOBSTER]) {
+    const near = new Vector3(0, -5, -4.35),
+      far = new Vector3(stayHidden + 9, -5, -4.35);
+    // Under a rock.
+    const f = createSwimmer([0.1, -7.88, -4.35, 0.6], id);
+    f.cover = true;
+    for (let n = 0; n < 200; n++) takeCover(f, 0.05, far, false);
+    assert.ok(f.sheltered);
+    for (let n = 0; n < 20 * 300; n++) {
+      takeCover(f, 0.05, near, false);
+      assert.ok(f.sheltered);
+    }
+    for (let n = 0; n < 20 * 70 && f.sheltered; n++)
+      takeCover(f, 0.05, far, false);
+    assert.ok(!f.sheltered);
+    // In the sand, even if it had just started to come out.
+    const g = createSwimmer([-1.2, -7.88, 0, 0.6], id);
+    g.digDelay = 0;
+    const away = new Vector3(10, -6, 0),
+      above = new Vector3(-1.2, -6, 0);
+    let last = 0;
+    for (let n = 0; n < 600; n++) {
+      burrow(g, 0.05, away);
+      if (g.dig && g.buried && g.dig.depth < last) break;
+      last = g.dig?.depth ?? 0;
+    }
+    assert.ok(g.buried && g.dig.depth < 1);
+    for (let n = 0; n < 20 * 300; n++) {
+      burrow(g, 0.05, above);
+      assert.ok(g.buried);
+    }
+    for (let n = 0; n < 20 * 30 && g.buried; n++) burrow(g, 0.05, away);
+    assert.ok(!g.buried);
+  }
+});
+
+test("A pod stays with a member that the journal tracks, then swims on clear of the diver", () => {
+  for (const id of [DOLPHIN, HUMPBACK]) {
+    const pods = createPods(wholeSchool()).filter((p) => p.id === id);
+    const [pod] = pods;
+    const f = pod.members.at(-1);
+    const player = new Vector3(-200, -4, 90);
+    f.position.set(player.x + 1, -4, player.z - 12);
+    f.heading = Math.PI;
+    f.held = true;
+    const start = f.position.clone();
+    for (let n = 0; n < 180; n++) movePods(pods, player, 0, 0, 1 / 30);
+    assert.ok(f.position.equals(start));
+    assert.ok(pod.point.clone().setY(start.y).distanceTo(start) < 10);
+    f.held = false;
+    for (let n = 0; n < 30 * 40; n++) {
+      movePods(pods, player, 0, 0, 1 / 30);
+      if (id === HUMPBACK) assert.ok(f.position.distanceTo(player) > 8);
+    }
   }
 });

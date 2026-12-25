@@ -2,6 +2,9 @@
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
 export const SAILFISH = 93;
+// The humpback whale can be shot, but no net holds it.
+export const DOLPHIN = 97,
+  HUMPBACK = 98;
 export const PERIWINKLE = 94, DOG_WHELK = 95;
 export const BOOBY = 83,
   FRIGATEBIRD = 85;
@@ -53,7 +56,12 @@ export const balance = {
   // holds the listed rarities up to maxLength cm. Leave either out for no
   // limit. "always" lists species that ignore both. No net holds a shark.
   // Net goals follow the same rules. Gun goals ignore them.
-  minimumNetRange: { [BARRACUDA]: 30, [SAILFISH]: 30 },
+  minimumNetRange: {
+    [BARRACUDA]: 30,
+    [SAILFISH]: 30,
+    [DOLPHIN]: 30,
+    [HUMPBACK]: Infinity,
+  },
   nets: [
     {
       range: 15,
@@ -145,6 +153,47 @@ export const balance = {
   sardines: { schools: 3, perSchool: [10, 100] },
   sailfish: { depth: 3, perSchool: [4, 5], betweenStrikes: [5, 9] },
 
+  // Dolphin pods and humpback whales. They visit after "first" metres of
+  // swimming, stay near the diver for "circle" seconds, leave, and return after
+  // another "every" metres. Every "breath" seconds each
+  // animal climbs until its middle is "rise" metres deep, so its back breaks
+  // the surface, and blows a spray "spout" metres high. "keepAway" is how close they come and "reach" how far they stay
+  // from giant rocks. "dash" multiplies the speed of a frightened pod.
+  dolphins: {
+    perPod: [3, 5],
+    size: 2.5,
+    depth: 3,
+    rise: 0.05,
+    breath: 13,
+    spout: 0.9,
+    speed: 2.8,
+    dash: 2.4,
+    turn: 1.1,
+    gap: 1.9,
+    keepAway: 5,
+    reach: 3,
+    first: [8, 20],
+    every: [50, 110],
+    circle: [20, 40],
+  },
+  whales: {
+    perPod: [1, 1],
+    size: 12,
+    depth: 4,
+    rise: 0.35,
+    breath: 26,
+    spout: 3.2,
+    speed: 1.6,
+    dash: 2.2,
+    turn: 0.28,
+    gap: 6,
+    keepAway: 9,
+    reach: 3.5,
+    first: [40, 80],
+    every: [150, 250],
+    circle: [15, 35],
+  },
+
   // Seagrass plains in metres: length of each side, distance from the start to
   // the edge of the nearest one, and the usual gap between their centres.
   seagrass: { size: 100, nearest: 90, spacing: 400 },
@@ -190,6 +239,10 @@ export const balance = {
     perRock: 2, // Up to two, next to any crabs.
     rest: [30, 60],
     sand: [8, 15], // Time buried in the sand.
+    // A hidden lobster stays hidden while the diver is this close, and comes
+    // out this many seconds or more after the diver leaves.
+    stayHidden: 6,
+    comeOut: 2,
     // When the diver or a predator comes within "notice" metres, a lobster
     // darts away 70% of the time and burrows 2% of the time. Otherwise it
     // runs, which is slower.
@@ -221,6 +274,8 @@ export const balance = {
       [RAY]: 18,
       [BARRACUDA]: 30,
       [SAILFISH]: 80,
+      [DOLPHIN]: 60,
+      [HUMPBACK]: 240,
       [PERIWINKLE]: 8,
       [DOG_WHELK]: 8,
     },

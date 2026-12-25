@@ -27,7 +27,7 @@ export function hitDistance(
     ? f.position.clone().sub(previousPosition)
     : null;
   const advance = motion ? motion.dot(ray) : 0;
-  const radius = opening + Math.min(0.23, 0.12 * f.size);
+  const radius = opening + (f.girth ?? Math.min(0.23, 0.12 * f.size));
   let first = Infinity;
   for (let i = -2; i <= 2; i++) {
     const offset = i * f.size * 0.16;

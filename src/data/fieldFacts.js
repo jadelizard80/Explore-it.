@@ -21,6 +21,16 @@ export const fieldFacts = {
     "Large predatory fish and seabirds when young",
     "Up to 3.4 m including the bill",
   ],
+  "Tursiops truncatus": [
+    "Fish, squid and shrimp",
+    "Large sharks and sometimes orcas",
+    "Usually 2–4 m long",
+  ],
+  "Megaptera novaeangliae": [
+    "Krill and small schooling fish",
+    "Orcas, and large sharks when young",
+    "Usually 12–16 m long",
+  ],
   "Palaemon serratus": [
     "Seaweed and scraps of dead animals",
     "Larger fish and cuttlefish",
