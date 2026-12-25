@@ -1,5 +1,8 @@
+import { perchFrogfish } from "../animals/frogfish.js";
+import { FROGFISH } from "../data/catalog.js";
 import { SHARK_LIMIT, inSharkRange, limitShark } from "../animals/sharkDepth.js";
 import { BARNACLE, MUSSEL, SCALLOP, isBottomInvertebrate } from "../data/bivalves.js";
+import { walkSeabed } from "../animals/crabWalk.js";
 import { colonize, settle } from "../animals/colonies.js";
 import { pursue, stopHunt, isPredator, VIPERFISH } from "../animals/predators.js";
 import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
@@ -28,6 +31,7 @@ import {
   isBird,
   isPondAnimal,
   isCrab,
+  isLobster,
   depths,
   species,
   zones,
@@ -117,7 +121,7 @@ export function population(positions, park = false) {
           [0, -2.8, 4, -4, 2, -2][j],
           -7.88,
           -4.35 - 1.67 * j,
-          0.9 + 0.15 * (j % 3),
+          SHORE_CRAB_SIZE * (0.9 + 0.1 * (j % 3)),
         ],
         CRAB,
       ),
@@ -167,7 +171,7 @@ export function population(positions, park = false) {
         list.push(
           createSwimmer(
             [
-              side * ((i === BLUE_CRAB ? 3.2 : 1.3) + (j % 3)),
+              side * ((i === BLUE_CRAB ? 3.2 : isCrab(i) ? 0.65 : 1.3) + (j % 3)),
               f.home.y,
               -5 - j * 2.1,
               f.size * random(0.8, 1.12),
@@ -296,6 +300,10 @@ export function population(positions, park = false) {
     settle(list, new V(0, -habitatDepth(MUSSEL), 0));
   }
   for (const f of list) {
+    if (f.i === FROGFISH) {
+      perchFrogfish(f);
+      continue;
+    }
     if (
       park ||
       isAshore(f.i) ||
@@ -328,7 +336,8 @@ export function placeAhead(f, player, yaw) {
   f.passPoint = f.returnTrip = null;
   f.crack = null;
   f.refuge = null;
-  f.sheltered = false;
+  f.sheltered = f.walking = f.cover = false;
+  f.reaction = f.escape = null;
   const ahead = random(9, LINE_METRES - 1),
     side = random(-6, 6);
   f.home.x = player.x + Math.sin(yaw) * ahead + Math.cos(yaw) * side;
@@ -336,6 +345,7 @@ export function placeAhead(f, player, yaw) {
   f.position.copy(f.home);
   f.arrival = 0;
   f.decision = 0;
+  if (f.i === FROGFISH) perchFrogfish(f);
 }
 export function swimInSchool(f, leader, time, dt, player, speed, park) {
   const slot = f.slot.clone();
@@ -462,18 +472,13 @@ function swimPatrol(s, player, yaw, dt) {
   return false;
 }
 
-export function crawl(f, dt, player, yaw, time, id) {
-  if (Math.hypot(f.home.x - player.x, f.home.z - player.z) > LINE_METRES + 3) {
+export function crawl(f, dt, player, yaw, tracked = false) {
+  const p = f.position;
+  if (Math.hypot(p.x - player.x, p.z - player.z) > LINE_METRES + 3)
     placeAhead(f, player, yaw);
-  }
   f.arrival = Math.min(1, f.arrival + dt * 1.9);
   f.panic = Math.max(0, f.panic - dt);
-  const angle = time * 0.69 + id * 1.93;
-  const x = f.home.x + 0.6 * Math.sin(angle);
-  f.position.x = damp(f.position.x, x, 4, dt);
-  f.position.z = damp(f.position.z, f.home.z, 4, dt);
-  f.position.y = f.home.y;
-  f.speed = 0.4 * Math.abs(Math.cos(angle));
+  walkSeabed(f, dt, tracked);
 }
 export function scheduleShark(travel = 0) {
   return {
@@ -588,7 +593,7 @@ function foragePrawn(f, dt, player, time, tracked, moray) {
   f.arrival = ledgeFade(Math.hypot(player.x - centerX, player.z - centerZ));
 }
 
-// Spiny lobsters walk along the bottom. Cleaner shrimp hover and tail-flip.
+// Lobsters walk along the bottom like crabs. Cleaner shrimp hover and tail-flip.
 export function forage(
   f,
   dt,
@@ -601,47 +606,28 @@ export function forage(
   moray,
 ) {
   if (f.i === PRAWN) return foragePrawn(f, dt, player, time, tracked, moray);
+  if (isLobster(f.i)) return crawl(f, dt, player, yaw, tracked);
   if (Math.hypot(f.home.x - player.x, f.home.z - player.z) > LINE_METRES + 3)
     placeAhead(f, player, yaw);
   f.arrival = Math.min(1, f.arrival + dt * 2);
-  const shrimp = f.i === SHRIMP;
   const p = f.position,
     x = p.x,
     z = p.z;
-  const a = time * (shrimp ? 1.1 : 0.43) + id * 2.3;
-  if (!shrimp) {
-    // Steer toward the next patch and slow between steps, without sliding sideways.
-    const dx = f.home.x + 0.94 * Math.sin(a) - p.x;
-    const dz = f.home.z + 0.56 * Math.cos(a) - p.z;
-    const turn = Math.atan2(dz, -dx) - f.heading;
-    f.heading += clamp(
-      Math.atan2(Math.sin(turn), Math.cos(turn)),
-      -dt * 1.9,
-      dt * 1.9,
-    );
-    const step =
-      dt *
-      Math.min(0.32, Math.hypot(dx, dz)) *
-      (0.55 + 0.45 * Math.cos(a * 3)) *
-      Math.max(0, Math.cos(turn));
-    p.x -= step * Math.cos(f.heading);
-    p.z += step * Math.sin(f.heading);
-  } else {
-    f.panic = Math.max(0, f.panic - dt);
-    if (!park && !f.panic && player.distanceTo(p) < 1.55) f.panic = 1.5;
-    const burst = Math.max(0, Math.cos(a * 1.26)) ** 28;
-    f.flex = Math.max(burst, Math.max(0, (f.panic - 1.22) / 0.28));
-    const escape = Math.min(1, f.panic * 1.75);
-    p.x = damp(
-      p.x,
-      f.home.x + 0.18 * Math.sin(a) + 0.28 * burst + 0.56 * escape,
-      7,
-      dt,
-    );
-    p.z = damp(p.z, f.home.z + 0.14 * Math.cos(a) - 0.4 * escape, 6, dt);
-    p.y = f.home.y + 0.068 * Math.sin(a * 2) + 0.084 * burst;
-    f.heading = damp(f.heading, 0.27 * Math.sin(a) + escape * 0.43, 3, dt);
-    f.incline = 0.06 * Math.cos(a * 2) - burst * 0.2;
-  }
+  const a = time * 1.1 + id * 2.3;
+  f.panic = Math.max(0, f.panic - dt);
+  if (!park && !f.panic && player.distanceTo(p) < 1.55) f.panic = 1.5;
+  const burst = Math.max(0, Math.cos(a * 1.26)) ** 28;
+  f.flex = Math.max(burst, Math.max(0, (f.panic - 1.22) / 0.28));
+  const escape = Math.min(1, f.panic * 1.75);
+  p.x = damp(
+    p.x,
+    f.home.x + 0.18 * Math.sin(a) + 0.28 * burst + 0.56 * escape,
+    7,
+    dt,
+  );
+  p.z = damp(p.z, f.home.z + 0.14 * Math.cos(a) - 0.4 * escape, 6, dt);
+  p.y = f.home.y + 0.068 * Math.sin(a * 2) + 0.084 * burst;
+  f.heading = damp(f.heading, 0.27 * Math.sin(a) + escape * 0.43, 3, dt);
+  f.incline = 0.06 * Math.cos(a * 2) - burst * 0.2;
   f.speed = Math.hypot(p.x - x, p.z - z) / Math.max(dt, 0.001);
 }

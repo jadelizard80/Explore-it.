@@ -63,3 +63,26 @@ export function coralColumns(patch, sandY) {
   }
   return columns;
 }
+
+// Interpolate the visible crest, without the diver's collision padding.
+export function coralCrest(patch, u, sandY, out) {
+  const heights = tops[patch.atlas];
+  const sample = Math.max(
+    0,
+    Math.min(heights.length - 1, u * heights.length - 0.5),
+  );
+  const i = Math.min(heights.length - 2, Math.floor(sample));
+  const v =
+    1 - (heights[i] + (heights[i + 1] - heights[i]) * (sample - i)) / 100;
+  const x = u - 0.5,
+    z = coralBend(u, v);
+  const c = Math.cos(patch.angle),
+    s = Math.sin(patch.angle);
+  return out.set(
+    patch.x + patch.width * (x * c + z * s),
+    sandY +
+      0.01 +
+      patch.width * (coralShape.center + (v - 0.5) * coralShape.height),
+    patch.z + patch.width * (z * c - x * s),
+  );
+}

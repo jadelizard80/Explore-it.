@@ -4,7 +4,7 @@ A desktop WebGL 2 net fishing game built with Three.js. Run `npm ci` and `npm ru
 
 ## Field journal
 
-There are 94 catchable species including 70 fish, six seabirds, a frog and its tadpole, the blue crab, the Atlantic horseshoe crab, the day octopus, reef crab, Caribbean spiny lobster, American lobster, scarlet skunk cleaner shrimp, common prawn, common starfish, two brittle stars, two clams, blue mussel, queen scallop and acorn barnacle. The six glowing species use IDs 60–65, preserving earlier discoveries. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select an undiscovered species to visit its zone and briefly track an individual. Select a discovery to examine it again.
+There are 97 catchable species including 70 fish, six seabirds, a frog and its tadpole, the blue crab, emerald crab, the Atlantic horseshoe crab, the day octopus, reef crab, Caribbean spiny lobster, American lobster, scarlet skunk cleaner shrimp, common prawn, common starfish, two brittle stars, two clams, blue mussel, queen scallop, acorn barnacle, common periwinkle and dog whelk. The six glowing species use IDs 60–65, preserving earlier discoveries. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select an undiscovered species to visit its zone and briefly track an individual. Select a discovery to examine it again.
 
 | Game zone  | Dive depth | Encounters                                                                                                        |
 | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -23,6 +23,8 @@ Depths, specimen measurements, rarity and swimming styles are gameplay settings.
 
 - Drag to aim. Swim with WASD. Hold Shift + W or the on-screen Fast swim button to reach 10 m/s. Fish appear ahead as you travel. Slow down before you get close or they will flee. E rises, C descends, and the scroll wheel changes depth. You stop above the sand at 7.25 m. Gold sonar circles mark caves and long outlines mark trenches. Swim straight ahead for 10 m to reach the first cave or 34 m to reach the first trench. Trenches run east–west for 32 m. Hold C inside either outline to descend through the shelf. The water is light blue down to 10 m, then daylight gradually fades until about 18 m. Below 13 m you can swim freely through Midnight Trench and down to 100 m. Look for the black dragonfish near 97 m. Hold E under an opening to return.
 - Look northwest from the starting point for the first giant boulder. Small fish hide in the cracks for 3–6 seconds. Wait until they swim out to net them.
+- Psychedelic frogfish crawl along the tops of coral patches, turning around at the edges.
+- Common periwinkles and dog whelks crawl on the reef floor. Both snails have 8 HP and can be caught with the 15 m starter net.
 - Sailfish cruise near 3 m in schools of four or five. They follow sardine schools and take turns darting in to feed. Each sailfish has 80 HP and requires the 30 m net.
 - Swim forward to find more fish. Swimming unlocks additional individuals over the first 70 m, including three sardine schools of 10 to 100 fish. New encounters continue beyond that. Aim the center dot at a single sardine to catch it.
 - You start with 100 HP and recover 1 HP per second of gameplay up to 100, even during attacks. Red sonar dots mark great barracudas, viperfish and sharks. After each bite, barracudas circle you before charging from a new angle. Sharks and viperfish back away before charging again. Sharks deal 40 damage per bite, barracudas 20 and viperfish 11. Sprint more than 11 m away to escape. Press Shift during a shot to drop the net. Fire the net at charging or retreating barracudas and viperfish to catch them and stop the attack. Sharks cannot be caught. At zero HP you respawn at the original Azure Atoll starting point, 6.2 m underwater, with 100 HP. You keep your net, guns, ammo, journal and sanctuary. If you have an active goal, you pay its penalty and receive a different goal of the same type. The sanctuary is safe.
@@ -31,23 +33,27 @@ Depths, specimen measurements, rarity and swimming styles are gameplay settings.
 - Q pings sonar. Aim with the center dot. Click anywhere in the water, press Space or select Fire net to shoot straight ahead. The starting net reaches 15 m. Lead fast swimmers. The net travels at 15 m/s and retrieves the first catch automatically. A miss briefly retracts the net before you can shoot again.
 - Clams lie in clusters about every 20 m across the sand. Mussels and barnacles grow on the ledges and giant boulders and can be netted there. Each ledge has one common starfish and both brittle stars. The starfish climbs onto a mussel and takes 10 minutes to eat it. Mussels grow back after 20 minutes.
 - Common prawns gather in groups of six beneath low rock ledges. When a moray approaches, the group swims to a nearby rock. Watch from a few metres away and cast as one comes out to feed. The starter net can catch them.
-- The spotted moray eel hides under a rock ledge, darts out to hunt reef crabs, blue crabs and lobsters, then returns to the same ledge. Wait for it to emerge before casting.
+- The spotted moray eel hides under a rock ledge, darts out to hunt reef crabs, blue crabs, emerald crabs and lobsters, then returns to the same ledge. Wait for it to emerge before casting.
 - The day octopus sprays a cloud of ink when your net gets close. The ink clears after 4 seconds.
-- Look for blue crabs, reef crabs and spiny lobsters walking on the sand and cleaner shrimp hovering above it. Six of each live on the reef. Use the journal to track an undiscovered species.
+- Look for emerald crabs, blue crabs, reef crabs and spiny lobsters walking on the sand and cleaner shrimp hovering above it. Six of each live on the reef. The crabs and lobsters walk several metres to each new destination and often rest under a rock ledge. When you or a predator comes near a lobster, it darts backwards with one to four flaps of its tail 70% of the time, runs away more slowly 28% of the time and burrows into the sand the other 2%. When nothing is close, lobsters also dig in or go under a rock to rest. Use the journal to track an undiscovered species.
 - Press B to leave the sanctuary.
 - J opens the journal, except while a goal is open. Close the goal first. Select an undiscovered species to travel to its habitat and track it briefly. Look for the oarfish in Midnight Trench and the blobfish at 90 m.
-- Drag a catch to examine it. Both release and save record discoveries in this browser. Saved fish have a separate journal label. All discovered species swim in the sanctuary.
+- Drag a catch to examine it. Both release and save record discoveries in this browser. A released animal stays where you caught it. A saved one leaves the reef. Saved fish have a separate journal label. All discovered species swim in the sanctuary.
 - Click the sun to change the light. Settings also offers automatic cycling. Sound starts muted.
 
 ## Seagrass plains
 
 Now and then the reef gives way to a seagrass plain of 100 by 100 m, without coral or giant boulders. The nearest one begins 90 m west of the start. Others lie roughly 400 m apart. The Seagrass plain button in Settings takes you to the closest one.
 
+## Kelp forests
+
+Kelp forests are rare. Each covers 100 by 100 m, with stalks that reach the surface and trail along it, and winding lanes between them. The nearest one begins 260 m south of the start, and others lie roughly 1000 m apart. A forest shows as a green area on the sonar.
+
 ## Surface and islands
 
 Hold E to rise to the surface. To dive again, hold C, scroll down, or look down and swim forward. Small islands with one or two palm trees stand about 1000 m apart. The first is about 80 m southeast of the start. The arrow under the compass points to the nearest one, and Settings has a button that takes you there. Drive up the beach to go ashore. Nothing in the water can hurt you at the surface or on land.
 
-Each island has a 40% chance of a pond with golden koi, green frogs and tadpoles. The first island always has one. Koi no longer live in the ocean. Rocks stand along the shore, except on the south beach where you land. Blue crabs and reef crabs run under them when you come within 3 m and come out again after a few seconds. Atlantic horseshoe crabs crawl in the shallow water around the beach. The 15 m net holds all of these.
+Each island has a 40% chance of a pond with golden koi, green frogs and tadpoles. The first island always has one. Koi no longer live in the ocean. Rocks stand along the shore, except on the south beach where you land. Blue crabs and reef crabs walk from rock to rock and rest under them for 25 to 50 seconds. They also run under the nearest rock when you come within 3 m, and come out again after 10 to 18 seconds. Atlantic horseshoe crabs crawl in the shallow water around the beach. The 15 m net holds all of these.
 
 Tropical flyingfish swim just below the surface with their wings folded. When mahi-mahi (dolphinfish) chase them, they leap out, open their wings and glide. Red-footed boobies and a great frigatebird fly ahead of the chase and eat flyingfish and other small fish. A chase starts every 25 to 45 seconds while you are near the surface.
 

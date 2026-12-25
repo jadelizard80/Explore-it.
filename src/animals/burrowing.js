@@ -1,7 +1,9 @@
 import * as T from "three";
+import { balance } from "../config/balance.js";
 import {
   CRAB,
   BLUE_CRAB,
+  EMERALD_CRAB,
   isCrab,
   LOBSTER,
   AMERICAN_LOBSTER,
@@ -17,6 +19,17 @@ export function canBurrow(id) {
     id === OCTOPUS ||
     id === RAY ||
     id === STONEFISH
+  );
+}
+
+// Animals do not dig beside an opening in the floor or under a ledge.
+export function canDigAt(id, x, z) {
+  const ray = id === RAY;
+  const rock = localLedge(x, z);
+  return (
+    caveDistance(x, z) >=
+      MOUTH + (ray ? 1.55 : id === STONEFISH ? 0.4 : 0.65) &&
+    Math.hypot(x - rock.x, z - rock.z) >= (ray ? 2 : 1.15) * rock.scale
   );
 }
 
@@ -39,20 +52,25 @@ export function burrow(f, dt, player, chased = false) {
       f.digDelay = stone ? 2 : T.MathUtils.randFloat(6, 14);
     f.digDelay -= dt;
     const distance = player.distanceTo(p);
-    if (distance > 16 || p.y > SAND_Y + 1.65) return false;
-    if (f.digDelay > 0 && !(f.digDelay < 6 && (chased || distance < 2.55)))
+    // Lobsters dig when they are calm, and rarely to escape. See
+    // lobsterEscape.js.
+    const escaping = f.reaction === "burrow";
+    if (isLobster(f.i) && !escaping && (f.reaction || chased)) return false;
+    if ((distance > 16 && !escaping) || p.y > SAND_Y + 1.65) return false;
+    if (!escaping && f.digDelay > 0 && !(f.digDelay < 6 && (chased || distance < 2.55)))
       return false;
-    const rock = localLedge(p.x, p.z);
-    if (
-      caveDistance(p.x, p.z) < MOUTH + (ray ? 1.55 : stone ? 0.4 : 0.65) ||
-      Math.hypot(p.x - rock.x, p.z - rock.z) < (ray ? 2 : 1.15) * rock.scale
-    )
-      return false;
+    // Finish a walk before digging, unless something is close.
+    if (f.walking && !chased && distance >= 2.55) return false;
+    if (!canDigAt(f.i, p.x, p.z)) return false;
     f.dig = {
       start: p.y,
       elapsed: 0,
       duration: ray ? 1.65 : stone ? 1.15 : 0.95,
-      wait: stone ? 8 : T.MathUtils.randFloat(3, 5),
+      wait: stone
+        ? 8
+        : T.MathUtils.randFloat(
+            ...(isLobster(f.i) ? balance.lobsters.sand : [3, 5]),
+          ),
       depth: 0,
     };
   }
@@ -78,7 +96,8 @@ export function burrow(f, dt, player, chased = false) {
 // Forward offset, half eye spacing, eye radius and socket colour in model units.
 const eyeProfiles = {
   [BLUE_CRAB]: [0.205, 0.077, 0.02, 0x51604f],
-  [CRAB]: [0.085, 0.079, 0.018, 0xb74525],
+  [CRAB]: [0.235, 0.094, 0.019, 0xb74525],
+  [EMERALD_CRAB]: [0.235, 0.094, 0.019, 0x395931],
   [LOBSTER]: [0.262, 0.063, 0.017, 0xbb6330],
   [AMERICAN_LOBSTER]: [0.262, 0.063, 0.017, 0x4a3a26],
   [RAY]: [0.155, 0.049, 0.022, 0xb89555],
@@ -182,12 +201,12 @@ export function sandCover(scene, animal, id, sand, common, water) {
     animal.userData.speed.value *= 1 - depth;
     if (animal.userData.shadow) animal.userData.shadow.visible = false;
     const radius =
-      (ray ? 0.54 : id === BLUE_CRAB ? 0.85 : id === CRAB ? 0.47 : 0.65) *
+      (ray ? 0.54 : isCrab(id) ? 0.85 : 0.65) *
       f.size *
       Math.sqrt(sink);
     mound.position.set(f.position.x, SAND_Y + 0.005, f.position.z);
     mound.rotation.y = isCrab(id)
-      ? animal.rotation.y + (id === CRAB ? Math.PI / 2 : 0)
+      ? animal.rotation.y
       : f.heading;
     mound.scale.set(
       radius,

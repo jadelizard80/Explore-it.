@@ -6,7 +6,7 @@ import {
   islandPoint,
   rocksOn,
 } from "../world/islands.js";
-import { HORSESHOE_CRAB } from "../config/balance.js";
+import { balance, HORSESHOE_CRAB } from "../config/balance.js";
 
 export const blueCrab = {
   entry: [
@@ -17,7 +17,7 @@ export const blueCrab = {
     18,
     300,
   ],
-  size: 0.62,
+  size: 0.29,
 };
 export const horseshoeCrab = {
   entry: [
@@ -30,11 +30,12 @@ export const horseshoeCrab = {
   ],
   size: 0.66,
 };
-export const SHORE_CRAB_SIZE = 0.78;
+export const SHORE_CRAB_SIZE = 0.25;
 const random = MathUtils.randFloat;
 const alarm = 3;
 
-// Crabs roam on the sand around one rock and run under it from the diver.
+// Crabs walk along the shore from rock to rock, rest under them, and run under
+// the nearest one from the diver.
 function place(p, x, z, size) {
   return p.set(x, groundAt(x, z) + 0.17 * size, z);
 }
@@ -60,11 +61,30 @@ function roamSpot(f, rock) {
   }
   return place(spot, rock.x, rock.z, f.size);
 }
+// Usually walk on to a neighbouring rock. Following the shore one rock at a
+// time keeps the crab on the sand.
+function nextGoal(f) {
+  const rocks = rocksOn(f.island);
+  if (Math.random() < 0.75) {
+    // Turn back at either side of the south beach, which has no rocks.
+    const at = rocks.indexOf(f.rock),
+      step = Math.random() < 0.5 ? 1 : -1;
+    f.rock = rocks[at + step] ?? rocks[at - step];
+  }
+  f.resting = Math.random() < balance.crabs.rockChance;
+  if (f.resting) place(f.goal, f.rock.x, f.rock.z, f.size);
+  else f.goal.copy(roamSpot(f, f.rock));
+}
+function nearestRock(f) {
+  const { x, z } = f.position;
+  const far = (rock) => Math.hypot(rock.x - x, rock.z - z);
+  return rocksOn(f.island).reduce((a, b) => (far(b) < far(a) ? b : a));
+}
 export function settleCrab(f, island) {
   const rocks = rocksOn(island);
   f.island = island;
   if (wades(f)) {
-    f.hiding = f.sheltered = false;
+    f.hiding = f.sheltered = f.resting = false;
     f.incline = f.speed = f.panic = 0;
     f.timer = random(1, 5);
     wade(f.position, f, random(0, 2 * Math.PI));
@@ -72,7 +92,7 @@ export function settleCrab(f, island) {
     return;
   }
   f.rock = rocks[Math.floor(Math.random() * rocks.length)];
-  f.sheltered = f.hiding = false;
+  f.sheltered = f.hiding = f.resting = false;
   f.incline = f.speed = f.panic = 0;
   f.timer = random(1, 5);
   f.position.copy(roamSpot(f, f.rock));
@@ -85,6 +105,8 @@ export function hideCrab(f) {
     return;
   }
   f.hiding = true;
+  f.resting = false;
+  f.rock = nearestRock(f);
   f.panic = 1;
   place(f.goal, f.rock.x, f.rock.z, f.size);
 }
@@ -130,29 +152,32 @@ export function moveCrab(f, dt, player, island, tracked = false) {
   if (f.island?.key !== island.key) settleCrab(f, island);
   const p = f.position;
   f.panic = Math.max(0, f.panic - dt);
-  if (!tracked) f.timer -= dt;
   if (wades(f)) {
+    if (!tracked) f.timer -= dt;
     crawl(f, dt);
     return;
   }
   const near = p.distanceTo(player) < alarm;
   if (f.sheltered) {
+    f.timer -= dt;
     if (near) f.timer = Math.max(f.timer, 2);
     if (f.timer > 0) return;
-    f.sheltered = f.hiding = false;
+    // Come out beside the rock before setting off again.
+    f.sheltered = f.hiding = f.resting = false;
     f.goal.copy(roamSpot(f, f.rock));
+    f.timer = random(...balance.crabs.pause);
   }
   if (near && !tracked && !f.hiding) hideCrab(f);
   step.copy(f.goal).sub(p).setY(0);
   const left = step.length();
   if (left < 0.06) {
     f.speed = 0;
-    if (f.hiding) {
+    if (f.hiding || (f.resting && !tracked)) {
       f.sheltered = true;
-      f.timer = random(4, 7);
-    } else if (f.timer <= 0) {
-      f.goal.copy(roamSpot(f, f.rock));
-      f.timer = random(2, 6);
+      f.timer = random(...balance.crabs[f.hiding ? "hide" : "rest"]);
+    } else if (!tracked && (f.timer -= dt) <= 0) {
+      nextGoal(f);
+      f.timer = random(...balance.crabs.pause);
     }
     return;
   }

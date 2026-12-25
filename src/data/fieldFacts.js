@@ -1,6 +1,21 @@
 // Diet, potential predators and adult size. Keyed by the journal's scientific
 // names so new entries cannot shift the other animals' facts. See FIELD_GUIDE.md.
 export const fieldFacts = {
+  "Mithraculus sculptus": [
+    "Algae, detritus and small animals",
+    "Octopuses and larger reef fish",
+    "Up to about 10 cm across including the legs",
+  ],
+  "Littorina littorea": [
+    "Algae and seaweed",
+    "Crabs and shorebirds",
+    "Up to 3 cm long",
+  ],
+  "Nucella lapillus": [
+    "Barnacles and mussels",
+    "Crabs and shorebirds",
+    "Usually 3–6 cm long",
+  ],
   "Istiophorus platypterus": [
     "Schooling fish, including sardines, and squid",
     "Large predatory fish and seabirds when young",

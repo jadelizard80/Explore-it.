@@ -2,15 +2,9 @@ import * as T from "three";
 import { MOUTH, SAND_Y, caveDistance, localLedge } from "./caves.js";
 import { onIsland } from "./islands.js";
 import { insideMeadow } from "./meadows.js";
+import { hash, plantRoom, plantTiles } from "./plantTiles.js";
 
-const TILE = 4, // Metres. Tiles are reused as the diver moves.
-  REACH = 5, // Tiles in each direction, past the end of the haze.
-  SIDE = 2 * REACH + 1,
-  ROW = 11, // Tufts along one side of a tile.
-  TUFTS = ROW * ROW;
-const fract = (n) => n - Math.floor(n);
-const hash = (x, z, k) =>
-  fract(Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453);
+const ROW = 11; // Tufts along one side of a tile.
 
 // Height of the grass here, or 0 on bare sand.
 export function grassHeight(x, z) {
@@ -65,7 +59,7 @@ export function createSeagrass(scene, common, water) {
   const geometry = tuft();
   // Position on the floor, height and turn of each tuft.
   const place = new T.InstancedBufferAttribute(
-    new Float32Array(SIDE * SIDE * TUFTS * 4),
+    new Float32Array(plantRoom(ROW)),
     4,
   );
   place.setUsage(T.DynamicDrawUsage);
@@ -123,51 +117,16 @@ export function createSeagrass(scene, common, water) {
   mesh.visible = false;
   scene.add(mesh);
 
-  // Tiles with grass are packed together, so bare sand costs nothing to draw.
-  const cache = new Map();
-  function tile(i, j) {
-    const key = i + "," + j;
-    if (cache.has(key)) return cache.get(key);
-    const data = [];
-    // Skip whole tiles that are clearly outside a plain.
-    if (insideMeadow((i + 0.5) * TILE, (j + 0.5) * TILE) > -TILE)
-      for (let a = 0; a < ROW; a++)
-        for (let b = 0; b < ROW; b++) {
-          const x = (i + (a + hash(i * ROW + a, j * ROW + b, 1)) / ROW) * TILE,
-            z = (j + (b + hash(i * ROW + a, j * ROW + b, 2)) / ROW) * TILE;
-          const h = grassHeight(x, z);
-          if (h)
-            data.push(
-              x,
-              z,
-              h * (0.75 + 0.5 * hash(x, z, 3)),
-              6.28 * hash(x, z, 4),
-            );
-        }
-    if (cache.size > 3 * SIDE * SIDE) cache.delete(cache.keys().next().value);
-    cache.set(key, data);
-    return data;
-  }
-  let shown;
+  const update = plantTiles(geometry, place, {
+    row: ROW,
+    inside: insideMeadow,
+    height: grassHeight,
+    vary: 0.25,
+  });
   return ({ position }, hide) => {
     mesh.visible = !hide && position.y > -8;
     if (!mesh.visible) return;
-    const ci = Math.floor(position.x / TILE),
-      cj = Math.floor(position.z / TILE);
-    if (shown !== ci + "," + cj) {
-      shown = ci + "," + cj;
-      let n = 0;
-      for (let i = ci - REACH; i <= ci + REACH; i++)
-        for (let j = cj - REACH; j <= cj + REACH; j++) {
-          const data = tile(i, j);
-          place.array.set(data, n);
-          n += data.length;
-        }
-      geometry.instanceCount = n / 4;
-      place.clearUpdateRanges();
-      place.addUpdateRange(0, n);
-      place.needsUpdate = true;
-    }
+    update(position);
     mesh.visible = geometry.instanceCount > 0;
   };
 }

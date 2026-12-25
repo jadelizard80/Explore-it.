@@ -2,6 +2,7 @@
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
 export const SAILFISH = 93;
+export const PERIWINKLE = 94, DOG_WHELK = 95;
 export const BOOBY = 83,
   FRIGATEBIRD = 85;
 const MANDARINFISH = 0,
@@ -147,6 +148,8 @@ export const balance = {
   // Seagrass plains in metres: length of each side, distance from the start to
   // the edge of the nearest one, and the usual gap between their centres.
   seagrass: { size: 100, nearest: 90, spacing: 400 },
+  // Kelp forests, measured the same way.
+  kelp: { size: 100, nearest: 260, spacing: 1000 },
 
   // Islands stand about "spacing" metres apart, each with one or two trees.
   // "birds" is how many of each species live there, by rarity.
@@ -163,6 +166,42 @@ export const balance = {
     // crawl in the shallow water around the beach.
     rocks: 10,
     crabs: { blue: 6, reef: 4, horseshoe: 6 },
+  },
+
+  // Blue, reef and emerald crabs. Distances are in metres, times in seconds.
+  crabs: {
+    walk: [3, 8], // Distance to each new destination on the reef.
+    pause: [1, 4], // Rest after a walk.
+    speed: 0.4,
+    rockChance: 0.6, // Share of walks that end under a rock.
+    rockRange: 18, // How far away a reef crab notices a rock ledge.
+    perRock: 5, // Crabs that can share a ledge, up to five.
+    rest: [25, 50], // Time under a rock by choice.
+    hide: [10, 18], // Time under a rock after a scare.
+  },
+  // Spiny and American lobsters, with similar settings to the crabs. They
+  // go under rocks only when nothing is close.
+  lobsters: {
+    walk: [3, 8],
+    pause: [1, 4],
+    speed: 0.35,
+    rockChance: 0.7,
+    rockRange: 18,
+    perRock: 2, // Up to two, next to any crabs.
+    rest: [30, 60],
+    sand: [8, 15], // Time buried in the sand.
+    // When the diver or a predator comes within "notice" metres, a lobster
+    // darts away 70% of the time and burrows 2% of the time. Otherwise it
+    // runs, which is slower.
+    react: {
+      notice: 2.65,
+      dash: 0.7,
+      burrow: 0.02,
+      flaps: [1, 4], // Tail flaps in one dart.
+      flapMetres: 1.2, // Distance covered by each flap.
+      runMetres: 4,
+      runSpeed: 1.1,
+    },
   },
 
   health: {
@@ -182,6 +221,8 @@ export const balance = {
       [RAY]: 18,
       [BARRACUDA]: 30,
       [SAILFISH]: 80,
+      [PERIWINKLE]: 8,
+      [DOG_WHELK]: 8,
     },
     shark: 150,
     sixgill: 120,

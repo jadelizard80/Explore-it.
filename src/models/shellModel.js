@@ -28,7 +28,31 @@ const lining = new T.MeshStandardMaterial({
   color: 0xffcc94,
   side: T.DoubleSide,
 });
-const hingeMat = new T.MeshStandardMaterial({ color: 0xcb6560 });
+// The unequal ribbed ears widen from the beak to the ends of the hinge.
+function scallopEars(mat) {
+  const ears = new T.Group();
+  for (const side of [-1, 1]) {
+    const g = new T.PlaneGeometry(1, 1, 32, 12);
+    const { position, uv } = g.attributes;
+    const colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i);
+      const rib = Math.cos(v * 32 + 2 * u);
+      const width = side > 0 ? 0.24 : 0.207;
+      const x = u * (width - 0.046 * Math.sin(Math.PI * v));
+      const depth = (side > 0 ? 0.128 : 0.094) * v;
+      position.setXYZ(i, side * x, 0.012 + 0.004 * rib * u, -depth + 0.008 * u);
+      const c = new T.Color(side > 0 ? 0xffdfca : 0xc76860);
+      c.multiplyScalar(0.76 + 0.11 * rib + 0.08 * Math.sin(77 * u));
+      colors.push(c.r, c.g, c.b);
+    }
+    g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    g.computeVertexNormals();
+    ears.add(new T.Mesh(g, mat));
+  }
+  return ears;
+}
 const heightOf = (id) => (id === SCALLOP ? 0.11 : id === MUSSEL ? 0.145 : 0.19);
 const hingeOf = (id) => (id === SCALLOP ? 0.39 : id === MUSSEL ? 0.49 : 0.37);
 
@@ -52,9 +76,7 @@ export function makeShell(id) {
       mesh.position.set(0, 0, 0);
       lid.add(mesh);
     }
-    const ears = new T.Mesh(new T.BoxGeometry(0.42, 0.033, 0.11), hingeMat);
-    ears.position.set(0, height * 0.86, hinge - 0.04);
-    group.add(ears);
+    lid.add(scallopEars(mat));
   }
   let detail;
   function setFine(fine) {
@@ -82,16 +104,16 @@ function buildValves(id, fine) {
     mussel = id === MUSSEL,
     manila = id === MANILA;
   const color = new T.Color(
-    mussel ? 0x141f43 : scallop ? 0xc82b37 : manila ? 0x643926 : 0x96837d,
+    mussel ? 0x141f43 : scallop ? 0xb53532 : manila ? 0x643926 : 0x96837d,
   );
   const light = new T.Color(
-    mussel ? 0x48669e : scallop ? 0xffb66b : manila ? 0xffdb95 : 0xffefd5,
+    mussel ? 0x48669e : scallop ? 0xffe6d9 : manila ? 0xffdb95 : 0xffefd5,
   );
   const height = heightOf(id);
   const { sin, cos, PI, sqrt } = Math;
   // The scallop needs enough columns for its 19 ribs.
-  const rows = fine ? 88 : 24,
-    cols = fine ? 128 : scallop ? 96 : 44;
+  const rows = fine ? (scallop ? 180 : 88) : 24,
+    cols = scallop ? (fine ? 266 : 114) : fine ? 128 : 44;
   const valves = [];
   for (const side of [1, -1]) {
     const g = new T.PlaneGeometry(1, 1, cols, rows);
@@ -102,38 +124,66 @@ function buildValves(id, fine) {
       const r = 1 - (1 - u) ** 1.6;
       for (let k = 0; k <= cols; k++) {
         const v = k / cols;
-        const angle = (v - 0.5) * (scallop ? 1.95 : PI);
-        const rib = cos(2 * PI * (scallop ? 19 : 43) * v);
+        const angle = (v - 0.5) * (scallop ? 4.83 : PI);
+        const rib = scallop ? -cos(38 * PI * v) : cos(86 * PI * v);
         const ring = sin((r * 28 + 1.3 * sin(8 * r)) * PI);
-        const width = mussel ? 0.25 : scallop ? 0.54 : 0.49;
-        const length = mussel ? 0.99 : scallop ? 0.88 : 0.78;
-        const edge = scallop ? 1 + 0.014 * rib : 1 + 0.008 * sin(12 * angle);
-        const arc = scallop ? 1 : cos(angle);
-        const x =
-          width *
-          r *
-          edge *
-          sin(angle) *
-          (scallop ? 1.13 : 2 * arc) *
-          (mussel ? 0.52 + 0.51 * arc : 1);
-        const z = -length * r * arc * cos(angle) * edge;
-        const dome = sqrt(Math.max(0, 4 * r * (1 - r))) * (scallop ? 1 : arc);
-        const ridge = scallop
-          ? 0.026 * rib
-          : manila
-            ? 0.003 * rib
-            : 0.002 * ring;
-        const y = side * ((height + ridge) * dome + 0.006 * arc * r);
-        pos.setXYZ(
-          j * (cols + 1) + k,
-          x + (mussel ? 0.09 * z * z : 0.035 * z),
-          y,
-          z,
-        );
+        if (scallop) {
+          // Rays run from the beak to a rounded, gently fluted margin.
+          const radius = 0.42 + 0.006 * rib + 0.002 * sin(127 * angle);
+          const arc = 0.46 + radius * cos(angle);
+          const dome =
+            sqrt(4 * r * (1 - r)) * Math.pow(Math.max(0, sin(PI * v)), 0.46);
+          const ridge = 0.0065 * rib + 0.0008 * cos(114 * PI * v) + 0.001 * ring;
+          pos.setXYZ(
+            j * (cols + 1) + k,
+            r * radius * sin(angle),
+            side * ((height + ridge) * dome + 0.004 * r),
+            -r * arc,
+          );
+        } else {
+          const arc = cos(angle);
+          const edge = 1 + 0.008 * sin(12 * angle);
+          const x =
+            (mussel ? 0.25 : 0.49) *
+            r *
+            edge *
+            sin(angle) *
+            2 *
+            arc *
+            (mussel ? 0.52 + 0.51 * arc : 1);
+          const z = -(mussel ? 0.99 : 0.78) * r * arc * cos(angle) * edge;
+          const dome = sqrt(Math.max(0, 4 * r * (1 - r))) * arc;
+          const ridge = manila ? 0.003 * rib : 0.002 * ring;
+          const y = side * ((height + ridge) * dome + 0.006 * arc * r);
+          pos.setXYZ(
+            j * (cols + 1) + k,
+            x + (mussel ? 0.09 * z * z : 0.035 * z),
+            y,
+            z,
+          );
+        }
         let tint = 0.5 + 0.085 * ring + 0.17 * sin(21 * r + angle);
-        if (scallop)
+        if (scallop) {
+          // Broken rose bands and pale radial streaks like Aequipecten opercularis.
+          const band = sin(
+            35 * r + 0.54 * sin(7 * angle) + 0.27 * sin(21 * angle),
+          );
+          const spots =
+            sin(67 * angle + 5 * sin(17 * r)) *
+            cos(78 * r + 2 * sin(29 * angle));
+          const rays =
+            sin(12 * angle + 1.8 * sin(25 * r)) + 0.4 * cos(39 * angle);
           tint =
-            0.35 + 0.23 * rib + 0.12 * ring + 0.19 * sin(19 * angle) + 0.25 * r;
+            0.11 +
+            0.23 * r * r +
+            0.155 * band +
+            0.09 * spots +
+            0.065 * rays +
+            0.035 * rib +
+            0.045 * ring +
+            0.42 * v ** 3 +
+            (side < 0 ? 0.32 : 0);
+        }
         if (manila)
           tint =
             0.6 +
@@ -147,7 +197,8 @@ function buildValves(id, fine) {
             0.09 * ring +
             0.12 * cos(100 * r);
         const c = color.clone().lerp(light, T.MathUtils.clamp(tint, 0, 1));
-        if (r > 0.974) c.lerp(new T.Color(mussel ? 0x151527 : 0xffe9c4), 0.58);
+        if (!scallop && r > 0.974)
+          c.lerp(new T.Color(mussel ? 0x151527 : 0xffe9c4), 0.58);
         c.multiplyScalar(
           (side === 1 ? 1 : 0.66) * (0.95 + 0.05 * sin(971 * r + angle * 249)),
         );

@@ -44,7 +44,7 @@ try {
   );
   assert.match(
     await p.innerText("#toast"),
-    /^(?:(Moray eel|Octopus) ate (Reef Crab|Blue Crab|Caribbean Spiny Lobster|American Lobster)|Sailfish ate Pacific Sardine)$/,
+    /^(?:(Moray eel|Octopus) ate (Reef Crab|Blue Crab|Emerald Crab|Caribbean Spiny Lobster|American Lobster)|Sailfish ate Pacific Sardine)$/,
   );
   await snap("reef-hunt");
   await p.click("#book");
@@ -322,7 +322,7 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 94);
+  assert.equal(await p.locator("#entries .item").count(), 97);
   for (const [id, name] of [
     [24, "Great Barracuda"],
     [62, "Viperfish"],
@@ -414,6 +414,10 @@ try {
   await p.click("#release");
   await p.click("#book");
   for (const [id, name] of [
+    [96, "Emerald Crab"],
+    [3, "Psychedelic Frogfish"],
+    [94, "Common Periwinkle"],
+    [95, "Dog Whelk"],
     [93, "Sailfish"],
     [92, "Common Prawn"],
     [58, "Caribbean Spiny Lobster"],

@@ -9,7 +9,7 @@ import {
   prawnLedge,
   ledgeSpacing,
 } from "./caves.js";
-import { isCrab, SHRIMP } from "../data/catalog.js";
+import { isCrab, isLobster, SHRIMP, walkerStyle } from "../data/catalog.js";
 
 export { ledgeAt };
 export const pebbleSpacing = 5;
@@ -32,40 +32,64 @@ function nearbyRock(p, range) {
   return rock;
 }
 
+// Crabs and lobsters share a ledge, each in a row of their own. Every other
+// animal needs it to itself. Returns a free place, or -1 when it is taken.
+function freeSlot(f, rock, school) {
+  const taken = new Set();
+  const style = walkerStyle(f.i);
+  for (const other of school) {
+    if (other === f || !other.refuge || other.meal) continue;
+    const { x, z } = other.refuge.rock ?? other.refuge.goal;
+    if (x !== rock.x || z !== rock.z) continue;
+    const others = walkerStyle(other.i);
+    if (!style || !others) return -1;
+    if (style === others) taken.add(other.refuge.slot);
+  }
+  for (let k = 0; k < (style?.perRock ?? 1); k++) if (!taken.has(k)) return k;
+  return -1;
+}
+// Distance along and across the tunnel from its middle.
+function slotOffset(f, slot) {
+  if (isCrab(f.i)) return [[0, 0.28, -0.28, 0.56, -0.56][slot % 5], -0.13];
+  if (isLobster(f.i)) return [slot % 2 ? -0.34 : 0.34, 0.15];
+  return [0, 0];
+}
+
 // A bolt for cover can be intercepted right up to the edge of the ledge.
 export function takeCover(f, dt, player, chased, school = []) {
   const p = f.position;
   f.rest = Math.max(0, (f.rest ?? 0) - dt);
-  if (
-    !f.refuge &&
-    !f.rest &&
-    f.arrival > 0.9 &&
-    (chased || p.distanceTo(player) < 2.65)
-  ) {
+  // A crab or lobster that walked here on its own goes in without being scared.
+  const calm = !!f.cover;
+  f.cover = false;
+  // Lobsters dart or run from danger instead. See lobsterEscape.js.
+  const scared = !isLobster(f.i) && (chased || p.distanceTo(player) < 2.65);
+  if (!f.refuge && !f.rest && f.arrival > 0.9 && (calm || scared)) {
     const rock = nearbyRock(p, chased ? 1.55 : 2.4);
-    if (
-      rock &&
-      caveDistance(p.x, p.z) > MOUTH + 0.35 &&
-      !school.some(
-        (other) =>
-          other.refuge &&
-          !other.meal &&
-          other.refuge.goal.x === rock.x &&
-          other.refuge.goal.z === rock.z,
-      )
-    ) {
+    const slot = rock ? freeSlot(f, rock, school) : -1;
+    if (slot >= 0 && caveDistance(p.x, p.z) > MOUTH + 0.35) {
       // Approach from the nearer open end, below the lip of the cap.
       const axis = new T.Vector3(Math.sin(rock.angle), 0, Math.cos(rock.angle));
       const center = new T.Vector3(rock.x, SAND_Y + 0.15, rock.z);
+      const across = new T.Vector3(axis.z, 0, -axis.x);
+      const [along, aside] = slotOffset(f, slot);
+      const style = walkerStyle(f.i);
       const side = p.dot(axis) >= center.dot(axis) ? 1 : -1;
       f.refuge = {
         entrance: center
           .clone()
           .addScaledVector(axis, side * 0.86 * rock.scale),
         passing: true,
-        goal: center,
+        goal: center
+          .clone()
+          .addScaledVector(axis, along * rock.scale)
+          .addScaledVector(across, aside * rock.scale),
+        rock,
+        slot,
         start: p.clone(),
-        wait: 3 + 2 * Math.random(),
+        wait: style
+          ? T.MathUtils.randFloat(...style[calm ? "rest" : "hide"])
+          : 3 + 2 * Math.random(),
       };
     }
   }
@@ -91,7 +115,8 @@ export function takeCover(f, dt, player, chased, school = []) {
       -dt * 9,
       dt * 9,
     );
-    f.flex = r.leaving ? 0.15 : 0.9;
+    // Lobsters walk in with a straight tail. Shrimp flick theirs.
+    f.flex = isLobster(f.i) ? 0 : r.leaving ? 0.15 : 0.9;
     f.incline = 0;
   }
   if (d > 0) p.lerp(goal, step / d);
@@ -100,6 +125,7 @@ export function takeCover(f, dt, player, chased, school = []) {
     else if (r.leaving) {
       f.refuge = null;
       f.rest = 6;
+      f.walking = false;
     } else f.sheltered = true;
   }
   return true;

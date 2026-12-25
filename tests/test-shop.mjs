@@ -104,9 +104,9 @@ try {
   await start(10, STONEFISH, 0);
   assert.equal(await p.isVisible("#goal"), false);
   await track(STONEFISH);
-  assert.match(await p.innerText("#tag"), /needs a 20 m net/);
+  assert.match(await p.innerText("#tag"), /needs a 20 meter long net to catch/);
   await p.keyboard.press("Space");
-  await toast("Reef Stonefish needs a 20 m net");
+  await toast("Reef Stonefish needs a 20 meter long net to catch");
   assert.equal(await p.isVisible("#examine"), false);
   assert.equal(await money(), "$10");
 

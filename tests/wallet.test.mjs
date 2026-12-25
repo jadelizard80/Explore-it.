@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync } from "node:fs";
-import { balance } from "../src/config/balance.js";
+import { balance, PERIWINKLE, DOG_WHELK } from "../src/config/balance.js";
 import { species } from "../src/data/catalog.js";
 import { goalChoices, goalFish, goalInfo, goalSharks } from "../src/gameplay/goals.js";
 import {
@@ -162,5 +162,14 @@ test("Shark goals have a card, a reward and a penalty", () => {
     assert.ok(existsSync("public/" + goalInfo(id).image + ".webp"));
     assert.equal(goalReward(id, true), goals.Shark.earn * balance.killShare);
     assert.equal(goalPenalty(id), goals.Shark.lose);
+  }
+});
+
+test("Both reef snails have 8 HP and fit the starter net", () => {
+  for (const [i, name] of [[PERIWINKLE, "Common Periwinkle"], [DOG_WHELK, "Dog Whelk"]]) {
+    assert.equal(species[i][0], name);
+    assert.equal(maxHealth({ i }), 8);
+    assert.equal(netNeeded(i), 15);
+    assert.ok(nets.every((net) => netHolds(net, i)));
   }
 });

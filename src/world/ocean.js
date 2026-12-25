@@ -17,6 +17,7 @@ import {
 } from "./caves.js";
 import { createTerrain } from "./terrain.js";
 import { createSeagrass } from "./seagrass.js";
+import { createKelp } from "./kelp.js";
 import { HORIZON, createIslands, skyShader } from "./islandScene.js";
 import * as T from "three";
 export { T };
@@ -63,6 +64,7 @@ float rippleLight(vec3 world){
 }`;
 const terrain = createTerrain(scene, load("outcrops"), common, water);
 const seagrass = createSeagrass(scene, common, water);
+const kelp = createKelp(scene, common, water);
 export const sand = load("sand");
 renderer.localClippingEnabled = true;
 export const boulders = createBoulders(scene, sand, common, water);
@@ -450,6 +452,7 @@ export function ocean(t, depth, day, inspect, ping, angling, above) {
   updateCaves(camera.position, hideReef);
   terrain(camera, hideReef);
   seagrass(camera, hideReef);
+  kelp(camera, hideReef);
   shelters(camera, hideReef);
   boulders.update(camera, hideReef);
   islands(camera, inspect, above);

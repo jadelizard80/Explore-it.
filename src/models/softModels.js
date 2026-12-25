@@ -152,87 +152,6 @@ function tadpoleParts() {
     hinge: 0,
   };
 }
-function crabParts() {
-  const shell = new T.Color(0x53705a),
-    edge = new T.Color(0x3f7f9a),
-    pale = new T.Color(0xe9ecdf);
-  const top = (c, x, y, z) => {
-    c.copy(pale).lerp(shell, smoothstep(y, -0.02, 0.02));
-    if (y > 0) c.lerp(edge, smoothstep(Math.abs(z), 0.2, 0.36));
-  };
-  const parts = [paint(ball(0, 0, 0, 0.19, 0.085, 0.35, 28), top)];
-  const blue = 0x2f78c8,
-    navy = 0x2a5c94,
-    red = 0xd8472e;
-  for (const s of [-1, 1]) {
-    // The long spine on each side of the shell.
-    parts.push(
-      paint(
-        new T.ConeGeometry(0.045, 0.2, 10)
-          .rotateX((s * PI) / 2)
-          .translate(-0.01, 0.005, s * 0.4),
-        0x5d8b98,
-      ),
-      limb(
-        [
-          [-0.17, 0.02, s * 0.06],
-          [-0.2, 0.09, s * 0.075],
-        ],
-        0.012,
-        0x51604f,
-      ),
-      paint(ball(-0.205, 0.1, s * 0.077, 0.02, 0.02, 0.02, 12), 0x0b0b0c),
-      // Arm, claw and its two red-tipped fingers.
-      limb(
-        [
-          [-0.1, -0.02, s * 0.24],
-          [-0.22, 0.0, s * 0.4],
-          [-0.33, 0.01, s * 0.36],
-        ],
-        0.036,
-        blue,
-      ),
-      paint(ball(-0.4, 0.015, s * 0.3, 0.095, 0.05, 0.055), blue),
-    );
-    for (const k of [-1, 1])
-      parts.push(
-        limb(
-          [
-            [-0.45, 0.015, s * 0.3 + k * 0.025],
-            [-0.53, 0.018, s * 0.27 + k * 0.045],
-            [-0.6, 0.015, s * 0.25 + k * 0.012],
-          ],
-          0.015,
-          (c, x) => c.setHex(x < -0.55 ? red : blue),
-        ),
-      );
-    for (let k = 0; k < 4; k++) {
-      const x = -0.07 + 0.07 * k,
-        lean = -0.09 + 0.085 * k;
-      const last = k === 3;
-      parts.push(
-        limb(
-          [
-            [x, -0.03, s * 0.24],
-            [x + lean * 0.6, 0.05, s * 0.42],
-            [x + lean * 1.3, last ? 0.02 : -0.15, s * (last ? 0.5 : 0.55)],
-          ],
-          0.019,
-          navy,
-        ),
-      );
-      // The back legs end in paddles for swimming.
-      if (last)
-        parts.push(
-          paint(
-            ball(x + lean * 1.7, 0.02, s * 0.56, 0.05, 0.014, 0.075, 14),
-            blue,
-          ),
-        );
-    }
-  }
-  return { still: mergeGeometries(parts) };
-}
 function horseshoeParts() {
   const rim = new T.Color(0x4a3a22),
     dome = new T.Color(0x8a7040);
@@ -497,7 +416,6 @@ function blobParts() {
 const kinds = {
   frog: { build: frogParts, roughness: 0.35 },
   tadpole: { build: tadpoleParts, roughness: 0.35 },
-  crab: { build: crabParts, roughness: 0.4 },
   horseshoe: { build: horseshoeParts, roughness: 0.45 },
   flyingfish: { build: flyerParts, roughness: 0.25 },
   blobfish: { build: blobParts, roughness: 0.3, glow: 0.2 },
@@ -552,7 +470,6 @@ function makeSoft(name, id = 0) {
 }
 export const makeFrog = (id) => makeSoft("frog", id);
 export const makeTadpole = (id) => makeSoft("tadpole", id);
-export const makeBlueCrab = (id) => makeSoft("crab", id);
 export const makeHorseshoeCrab = (id) => makeSoft("horseshoe", id);
 export const makeFlyingfish = (id) => makeSoft("flyingfish", id);
 export const makeBlobfish = (id) => makeSoft("blobfish", id);

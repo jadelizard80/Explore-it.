@@ -1,3 +1,4 @@
+import { snails } from "./snails.js";
 import { SHARK_LIMIT } from "./sharkDepth.js";
 import { barnacles, bivalves } from "../data/bivalves.js";
 import { stars } from "./stars.js";
@@ -56,6 +57,8 @@ traits.push(
   [0.12, 3, 1, 0.5], // Horseshoe crab
   [0.22, 3, 0.6, 0.8], // Common prawn
   [2.2, 3.6, 8, 1.4, true], // Sailfish
+  ...snails.map((s) => s.movement),
+  [0.15, 3, 0.45, 0.6], // Emerald crab
 );
 export function createSwimmer([x, y, z, size], i) {
   const [cruise, turn, range, power, fastEscape = false] = traits[i];

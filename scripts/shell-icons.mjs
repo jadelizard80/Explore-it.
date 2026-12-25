@@ -21,7 +21,9 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   const images = await page.evaluate(
     async ([only, sixgill]) => {
-      const { HORSESHOE_CRAB, SAILFISH } = await import("/src/config/balance.js");
+      const { makeCrab } = await import("/src/models/crabModel.js");
+      const { makeSnail } = await import("/src/models/snailModel.js");
+      const { HORSESHOE_CRAB, SAILFISH, PERIWINKLE, DOG_WHELK } = await import("/src/config/balance.js");
       const { makeSailfish } = await import("/src/models/sailfishModel.js");
       const { crustacean } = await import("/src/models/crustaceans.js");
       const {
@@ -35,6 +37,9 @@ try {
         BLOBFISH,
         FLYINGFISH,
         BLUE_CRAB,
+        EMERALD_CRAB,
+        CRAB,
+        isCrab,
       } = await import("/src/data/catalog.js");
       const { HARD_CLAM, MANILA, MUSSEL, SCALLOP, BARNACLE } =
         await import("/src/data/bivalves.js");
@@ -55,7 +60,8 @@ try {
         .filter(wanted)
         .map((i) => {
           const model = crustacean(i, 1);
-          model.rotation.x = 0.47;
+          model.rotation.set(i === PRAWN ? 1.32 : i === AMERICAN_LOBSTER ? 1.1 : i === SHRIMP ? 0.34 : 0.7,0,0.08);
+          model.position.x = i === SHRIMP ? 0.08 : 0.036;
           scene.add(model);
           renderer.render(scene, view);
           const url = renderer.domElement.toDataURL("image/webp", 0.96);
@@ -74,9 +80,9 @@ try {
           const model = i === BARNACLE ? makeBarnacle() : makeShell(i);
           model.userData.setFine?.(true);
           model.rotation.set(
-            i === BARNACLE ? 0.6 : 1.1,
+            i === BARNACLE ? 0.6 : i === SCALLOP ? 1.43 : 1.1,
             0,
-            i === MUSSEL ? -0.6 : 0.12,
+            i === MUSSEL ? -0.6 : i === SCALLOP ? 0 : 0.12,
           );
           scene.add(model);
           const box = new T.Box3().setFromObject(model, true);
@@ -119,23 +125,24 @@ try {
         makeTadpole,
         makeBlobfish,
         makeFlyingfish,
-        makeBlueCrab,
         makeHorseshoeCrab,
       } = await import("/src/models/softModels.js");
       for (const [i, make, turn] of [
         [SAILFISH, makeSailfish, 0.14],
+        [PERIWINKLE, () => makeSnail(PERIWINKLE), -0.4],
+        [DOG_WHELK, () => makeSnail(DOG_WHELK), -0.4],
         [FROG, makeFrog, 0.55],
         [TADPOLE, makeTadpole, 0.4],
         [BLOBFISH, makeBlobfish, 0.75],
         [FLYINGFISH, makeFlyingfish, 0.5],
-        [BLUE_CRAB, makeBlueCrab, 1.15],
+        ...[BLUE_CRAB, EMERALD_CRAB, CRAB].map(id => [id, () => makeCrab(id), 1.22]),
         [HORSESHOE_CRAB, makeHorseshoeCrab, 0.55],
       ]) {
         if (!wanted(i)) continue;
         const model = make(0);
         model.userData.setWings?.(1);
         model.rotation.set(
-          i === BLUE_CRAB || i === HORSESHOE_CRAB ? 0.8 : 0.25,
+          isCrab(i) || i === HORSESHOE_CRAB ? 0.8 : 0.25,
           turn,
           0,
         );
@@ -173,7 +180,7 @@ try {
         const url = cutout.domElement.toDataURL("image/webp", 0.96);
         shells.push(["sixgill", url.split(",")[1]]);
       }
-      return [...crustaceans, ...shells];
+      return [...crustaceans, ...shells].map(([i,data]) => [i === CRAB ? "crab" : i, data]);
     },
     [only, sixgill],
   );

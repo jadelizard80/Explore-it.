@@ -1,3 +1,4 @@
+import { isSnail } from "../animals/snails.js";
 import {
   SAND_Y,
   MOUTH,
@@ -86,7 +87,7 @@ export function isBivalve(id) {
   return id >= HARD_CLAM && id <= SCALLOP;
 }
 export function isBottomInvertebrate(id) {
-  return isStar(id) || isBivalve(id) || id === BARNACLE;
+  return isSnail(id) || isStar(id) || isBivalve(id) || id === BARNACLE;
 }
 
 export function clearSand(x, z) {

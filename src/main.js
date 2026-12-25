@@ -1,3 +1,8 @@
+import { crawlOnCoral } from "./animals/frogfish.js";
+import { reactToDanger } from "./animals/lobsterEscape.js";
+import { FROGFISH } from "./data/catalog.js";
+import { isSnail } from "./animals/snails.js";
+import { makeSnail } from "./models/snailModel.js";
 import { SIXGILL } from "./animals/sharkDepth.js";
 import { balance, HORSESHOE_CRAB } from "./config/balance.js";
 import {
@@ -28,6 +33,7 @@ import { makeStar } from "./models/starModel.js";
 import { hideInCrack, skirtRock } from "./world/boulders.js";
 import { birds, moveBird, settleBird, standAt, startle } from "./animals/birds.js";
 import { createSailfishHunt, moveSailfish } from "./animals/sailfish.js";
+import { makeCrab } from "./models/crabModel.js";
 import { makeSailfish } from "./models/sailfishModel.js";
 import { makeBird } from "./models/birdModel.js";
 import {
@@ -38,10 +44,10 @@ import {
   nearestPond,
 } from "./world/islands.js";
 import { insideMeadow, nearestMeadow } from "./world/meadows.js";
+import { insideForest, nearestForest } from "./world/kelpForests.js";
 import { movePond, settleInPond, startlePond, waitInPond } from "./animals/pondLife.js";
 import {
   makeBlobfish,
-  makeBlueCrab,
   makeHorseshoeCrab,
   makeFlyingfish,
   makeFrog,
@@ -59,7 +65,6 @@ import {
   MORAY,
   OCTOPUS,
   STONEFISH,
-  PUFFER,
   RAY,
   restOnSand,
   contactDamage,
@@ -103,7 +108,6 @@ import {
 } from "./gameplay/encounters.js";
 import {
   activeShark,
-  crab,
   dangerDots,
   killShark,
   reefLife,
@@ -162,12 +166,12 @@ import {
   TADPOLE,
   BLOBFISH,
   FLYINGFISH,
-  BLUE_CRAB,
   habitatDepth,
   isAshore,
   isBird,
   isPondAnimal,
   isCrab,
+  isLobster,
 } from "./data/catalog.js";
 const icons = () =>
   createIcons({
@@ -319,7 +323,7 @@ const positions = [
   [-1.35, -5.18, -5.3, 0.81],
   [0, -31, -6, 5.2],
   [1.65, -4.58, -6.8, 0.44],
-  [0.34, -7.88, -4.35, 1],
+  [0.34, -7.88, -4.35, 0.25],
   ...additionalSpawns(),
 ];
 let school = population(positions);
@@ -330,13 +334,11 @@ const softModels = {
   [TADPOLE]: makeTadpole,
   [BLOBFISH]: makeBlobfish,
   [FLYINGFISH]: makeFlyingfish,
-  [BLUE_CRAB]: makeBlueCrab,
   [HORSESHOE_CRAB]: makeHorseshoeCrab,
 };
 const animals = school.map((f, i) => {
-  if (softModels[f.i]) {
-    const model = softModels[f.i](i);
-    if (f.i === BLUE_CRAB && !f.shore) model.userData.mat.transparent = true;
+  if (softModels[f.i] || isCrab(f.i)) {
+    const model = isCrab(f.i) ? makeCrab(f.i, i) : softModels[f.i](i);
     scene.add(model);
     return model;
   }
@@ -346,11 +348,13 @@ const animals = school.map((f, i) => {
     return model;
   }
   if (isBottomInvertebrate(f.i)) {
-    const model = isStar(f.i)
-      ? makeStar(f.i)
-      : f.i === BARNACLE
-        ? makeBarnacle()
-        : makeShell(f.i);
+    const model = isSnail(f.i)
+      ? makeSnail(f.i)
+      : isStar(f.i)
+        ? makeStar(f.i)
+        : f.i === BARNACLE
+          ? makeBarnacle()
+          : makeShell(f.i);
     scene.add(model);
     return model;
   }
@@ -359,7 +363,7 @@ const animals = school.map((f, i) => {
     scene.add(ray);
     return ray;
   }
-  if (!shellfish(f.i)) return f.i === CRAB ? crab(i) : fish(f.i);
+  if (!shellfish(f.i)) return fish(f.i);
   const a = crustacean(f.i, i);
   scene.add(a);
   return a;
@@ -578,7 +582,9 @@ function locationName() {
       ? "Midnight Trench"
       : insideMeadow(player.x, player.z) > 0
         ? "Seagrass Plain"
-        : "Azure Atoll";
+        : insideForest(player.x, player.z) > 0
+          ? "Kelp Forest"
+          : "Azure Atoll";
 }
 function reset(depth = -spawn.y) {
   toastTime = 0;
@@ -900,7 +906,7 @@ function panel(journal) {
       // Bring the free swimmers along, so the plain is not empty.
       const move = new V(player.x, 0, player.z);
       for (const f of school)
-        if (!isAshore(f.i) && !isBottomInvertebrate(f.i))
+        if (f.i !== FROGFISH && !isAshore(f.i) && !isBottomInvertebrate(f.i))
           for (const p of [f.home, f.position, f.goal]) p.add(move);
     };
     $("cycle").onchange = (e) => {
@@ -958,12 +964,18 @@ function examine(review = false) {
   <footer>${review ? '<button id="release">Back to journal</button>' : '<button id="release">Release</button><button class="primary" id="save">Save to sanctuary</button>'}</footer>`;
   function leave(saved) {
     if (!review) {
-      school[target].hp = undefined;
-      if (isPredator(kind)) delayPredator(school[target], travelDistance);
-      if (isBird(kind) && !school[target].seabird)
-        startle(school[target], player);
-      if (hazards[kind])
-        school[target].unlock = travelDistance + (kind === PUFFER ? 90 : 30);
+      const f = school[target];
+      f.hp = undefined;
+      if (saved) moveToSanctuary(f);
+      else {
+        // It stays where it was caught. Dangerous animals leave the diver
+        // alone for a moment.
+        if (isPredator(kind)) {
+          stopHunt(f);
+          f.cooldown = 12;
+        }
+        f.touching = true;
+      }
       record[kind] = { factor, saved: saved || !!record[kind]?.saved };
       localStorage.aquaLog = JSON.stringify(record);
     }
@@ -1123,7 +1135,7 @@ function shootBullet(gun) {
   } else killFish(hit, index, name);
 }
 function scare(f) {
-  if (f.chase || f.seabird) return;
+  if (f.chase || f.seabird || f.i === FROGFISH) return;
   if (f.shore) {
     hideCrab(f);
     return;
@@ -1159,6 +1171,20 @@ function finishKill(id, name) {
   setGoal(null);
   showMoney();
   toast("Goal complete! · Shot " + name + " · +" + dollars(reward), 3);
+}
+// Use the eaten-fish recovery again, without its animation. The slot returns
+// later as another animal, somewhere else.
+function moveToSanctuary(f) {
+  if (f.dig) leaveSand(f);
+  f.prey = null;
+  tracked = -1;
+  f.meal = {
+    mouth: f.position.clone(),
+    // Shellfish and stars keep their place on a rock, so leave it empty until
+    // the diver reaches another one.
+    elapsed: f.colony ? -Infinity : swallowTime,
+    saved: true,
+  };
 }
 function respawn(f) {
   if (f.meal) return;
@@ -1303,6 +1329,24 @@ function radar() {
     ctx.arc(x, y, r, 0, 2 * PI);
     fill ? ctx.fill() : ctx.stroke();
   }
+  // A kelp forest is a green area under the rings and dots.
+  if (insideForest(player.x, player.z) > -LINE_METRES && player.y > SAND_Y) {
+    const forest = nearestForest(player.x, player.z),
+      side = balance.kelp.size * RADAR_SCALE;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, 146, 0, 2 * PI);
+    ctx.clip();
+    ctx.rotate(-yaw);
+    ctx.fillStyle = "#2fc94f80";
+    ctx.fillRect(
+      (forest.x - player.x) * RADAR_SCALE - side / 2,
+      (forest.z - player.z) * RADAR_SCALE - side / 2,
+      side,
+      side,
+    );
+    ctx.restore();
+  }
   ctx.strokeStyle = "#b2fff953";
   ctx.lineWidth = 1.6;
   for (let r of [48, 96, 143]) circle(0, 0, r);
@@ -1429,8 +1473,9 @@ function wildlife(inspect, dt) {
       if (digest(f, dt)) {
         respawn(f);
       } else {
-        const { elapsed, mouth, by, shot } = f.meal;
+        const { elapsed, mouth, by, shot, saved } = f.meal;
         a.visible =
+          !saved &&
           elapsed < swallowTime &&
           (isPondAnimal(f.i) || f.shore ? above : above === mouth.y > 0);
         if (a.visible) {
@@ -1485,11 +1530,13 @@ function wildlife(inspect, dt) {
       if (a.visible) showBird(a, f, dt, island, inspect, caught, tracked === i);
       return;
     }
+    const oldX = f.position.x, oldZ = f.position.z;
     if (f.shore && !inspect) {
       const caught = i === target && stage === "capture";
       a.visible = caught || (above && (!park || !!record[f.i]));
       if (!a.visible || caught) return;
       moveCrab(f, dt, player, island, tracked === i);
+      if (isCrab(f.i)) stepCrab(a, f, oldX, oldZ, dt);
       a.visible = !f.sheltered;
       a.scale.setScalar(f.size);
       pose(a, f);
@@ -1548,6 +1595,21 @@ function wildlife(inspect, dt) {
       return;
     }
     a.scale.setScalar(park && f.i === 7 ? 2.3 : f.size * (f.fade ?? 1));
+    if (f.i === FROGFISH && !inspect) {
+      if (!caught) {
+        // Recycle only after the old coral has disappeared into the fog.
+        if (Math.hypot(f.position.x - player.x, f.position.z - player.z) > 21)
+          placeAhead(f, player, yaw);
+        if (!f.perch || player.y <= -8) {
+          a.visible = false;
+          return;
+        }
+        crawlOnCoral(f, dt);
+      }
+      pose(a, f);
+      a.userData.speed.value = f.speed * 5;
+      return;
+    }
     if (isBottomInvertebrate(f.i)) {
       if (!inspect && !caught) {
         if (f.pose) f.speed = 0;
@@ -1560,6 +1622,10 @@ function wildlife(inspect, dt) {
       a.userData.setFine?.(inspect);
       if (f.pose) {
         // Mussels and barnacles hold on to their rock.
+      } else if (isSnail(f.i)) {
+        // Face the tangent of the figure-eight path followed by creep().
+        const phase = f.trail ?? 0;
+        a.rotation.y = -Math.atan2(0.9 * cos(2 * phase), cos(phase));
       } else if (isBivalve(f.i)) {
         a.rotation.y = i * 2.4;
         a.userData.lid.rotation.x = inspect || caught ? 0 : f.clap || 0;
@@ -1578,7 +1644,7 @@ function wildlife(inspect, dt) {
           ),
         );
         a.rotation.set(
-          f.i === BARNACLE ? 0.6 : 1.23,
+          isSnail(f.i) ? 0.25 : f.i === BARNACLE ? 0.6 : 1.23,
           spin + 0.1 * sin(t * 0.65),
           0,
         );
@@ -1586,19 +1652,30 @@ function wildlife(inspect, dt) {
       return;
     }
     const chased = school[MORAY].prey === f || school[OCTOPUS].prey === f;
+    const escaping =
+      !inspect &&
+      !caught &&
+      isLobster(f.i) &&
+      reactToDanger(f, dt, [
+        player,
+        ...[MORAY, OCTOPUS]
+          .filter((id) => animals[id].visible && !school[id].sheltered)
+          .map((id) => school[id].position),
+      ]);
     const seekingCover =
       !inspect &&
+      !escaping &&
       !caught &&
       !f.dig &&
       f.i !== PRAWN &&
       (isCrab(f.i) || shellfish(f.i)) &&
       takeCover(f, dt, player, chased, school);
     const digging =
-      !inspect && !caught && !seekingCover && burrow(f, dt, player, chased);
+      !inspect && !caught && !escaping && !seekingCover && burrow(f, dt, player, chased);
     if (isCrab(f.i)) {
       if (a.userData.shadow) a.userData.shadow.visible = !inspect && !caught;
       if (!inspect && !caught && !seekingCover && !digging)
-        crawl(f, dt, player, yaw, t, i);
+        crawl(f, dt, player, yaw, tracked === i);
     }
     if (!inspect) {
       const inCrack = !caught && !digging && hideInCrack(f, player, school, dt);
@@ -1617,7 +1694,7 @@ function wildlife(inspect, dt) {
         else if (hazards[f.i]) {
           moveFish(f, dt, player, yaw, swimSpeed, true, swimView);
         } else if (shellfish(f.i)) {
-          if (!seekingCover)
+          if (!seekingCover && !escaping)
             forage(
               f,
               dt,
@@ -1677,6 +1754,7 @@ function wildlife(inspect, dt) {
         }
       }
       if (!caught && !seekingCover) skirtRock(f);
+      if (isCrab(f.i) && !caught) stepCrab(a, f, oldX, oldZ, dt);
       pose(a, f);
       if (
         !caught &&
@@ -1694,17 +1772,15 @@ function wildlife(inspect, dt) {
       }
       shadow.visible = !inspect && !caught && player.y > -8;
       if (!shrimp && !inspect && !caught)
-        a.position.y = -8.045 + 0.166 * f.size;
+        a.position.y =
+          -8.045 + 0.166 * f.size + (f.escape ? f.position.y - f.home.y : 0);
       shadow.position.y = (-8.04 - a.position.y) / f.size;
       shadow.material.uniforms.strength.value =
         (shrimp ? 0.13 : 0.62) * f.arrival;
-      stride.value = inspect
-        ? 0.32
-        : shrimp
-          ? 0.44
-          : clamp(f.speed * 4, 0.05, 1);
+      const pace = f.speed / f.size;
+      stride.value = inspect ? 0.45 : caught ? 0 : shrimp ? 0.5 : clamp(pace * 5, 0, 1);
       flex.value = inspect ? 0 : f.flex || 0;
-      if (!inspect) speed.value = shrimp ? 6 + f.speed * 6 : 1 + f.speed * 25;
+      if (!inspect) speed.value = shrimp ? 6 + f.speed * 6 : Math.min(24, pace * 32);
     }
     if (isCrab(f.i) || shellfish(f.i)) {
       a.userData.mat.opacity = inspect ? 1 : f.arrival;
@@ -1733,7 +1809,7 @@ function wildlife(inspect, dt) {
                 a.children[0].geometry.parameters.height,
         ),
       );
-      if (f.i === CRAB) a.scale.multiplyScalar(1.43);
+
       if (a.userData.soft) a.scale.multiplyScalar(0.86);
       if (shellfish(f.i)) {
         a.scale.multiplyScalar(0.76);
@@ -1750,7 +1826,9 @@ function wildlife(inspect, dt) {
       }
       if (a.userData.soft) a.rotation.set(0.24, spin + 0.55, 0);
       if (f.i === HORSESHOE_CRAB) a.rotation.x = 0.65;
-      if (f.i === BLUE_CRAB) {
+      if (isCrab(f.i)) {
+        a.userData.walk(0.62, 1, t);
+        a.userData.speed.value = 5;
         // Its legs reach far to both sides, so face the viewer and shrink.
         a.scale.multiplyScalar(0.68);
         a.rotation.set(0.6, spin + 1.15, 0, "XYZ");
@@ -1795,18 +1873,26 @@ function showBird(a, f, dt, island, inspect, caught, held) {
   speed.value = flying ? beat * (f.panic || caught ? 1.6 : 1) : 0;
   setFlight(flying, beat < 3 && !f.panic ? 0.35 : 1);
 }
+// Walk sideways in either direction without spinning at each reversal.
+function stepCrab(a, f, oldX, oldZ, dt) {
+  const dx = f.position.x - oldX, dz = f.position.z - oldZ;
+  const distance = Math.hypot(dx, dz);
+  const pace = dt && distance < 0.5 ? distance / (dt * f.size) : 0;
+  if (pace > 0.01) {
+    const turn = Math.atan2(dx, dz) - (f.walkHeading ?? Math.PI / 2);
+    const delta = Math.atan2(sin(2 * turn), cos(2 * turn)) * 0.5;
+    f.walkHeading = (f.walkHeading ?? Math.PI / 2) + clamp(delta, -6 * dt, 6 * dt);
+  }
+  f.heading = f.walkHeading ?? Math.PI / 2;
+  const direction = dx * sin(f.heading) + dz * cos(f.heading) < 0 ? -1 : 1;
+  a.userData.speed.value = Math.min(23, 19 * pace);
+  a.userData.walk(Math.min(1, pace * 2), direction, t);
+}
 function pose(a, f) {
   a.position.copy(f.position);
-  if (f.i === CRAB || (f.i === BLUE_CRAB && !f.shore)) {
-    // The 3D blue crab faces -X. The reef crab sprite faces +Z.
-    if (f.i === BLUE_CRAB) a.position.y -= 0.17 * (1 - f.size);
-    a.rotation.set(
-      0,
-      Math.atan2(player.x - f.position.x, player.z - f.position.z) +
-        (f.i === BLUE_CRAB ? Math.PI / 2 : 0),
-      0,
-    );
-    a.userData.speed.value = 2 + f.speed * 18;
+  if (isCrab(f.i)) {
+    if (!f.shore) a.position.y = SAND_Y + 0.17 * f.size;
+    a.rotation.set(0, f.heading, 0);
     return;
   }
   a.rotation.set(0, f.heading, -f.incline, "YXZ");
@@ -1887,7 +1973,7 @@ function shoot(dt) {
 }
 function netAdvice(id) {
   const range = netNeeded(id);
-  return range ? "needs a " + range + " m net" : "cannot be netted";
+  return range ? "needs a " + range + " meter long net to catch" : "cannot be netted";
 }
 function retrieveNet() {
   if (stage === "reload") {

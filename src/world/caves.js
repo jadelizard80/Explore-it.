@@ -2,6 +2,7 @@ import { patchAt, spacing, coralColumns } from "./coral.js";
 import * as T from "three";
 import { avoidIsland, onIsland, surfaceHeight } from "./islands.js";
 import { insideMeadow } from "./meadows.js";
+import { insideForest } from "./kelpForests.js";
 
 export const MAX_DEPTH = 100,
   SAND_Y = -8.05,
@@ -202,23 +203,32 @@ export function hasCoral(patch) {
   return (
     caveDistance(patch.x, patch.z) > MOUTH + patch.width * 0.5 &&
     !onIsland(patch.x, patch.z, patch.width * 0.5) &&
-    insideMeadow(patch.x, patch.z) < -patch.width * 0.5
+    insideMeadow(patch.x, patch.z) < -patch.width * 0.5 &&
+    insideForest(patch.x, patch.z) < -patch.width * 0.5
   );
 }
 
 const coralCache = new Map();
-function avoidCoral(p, startY) {
-  if (p.y < SAND_Y || p.y > SAND_Y + 2.2) return;
+function localCoral(px, pz) {
   // All branches of a patch lie within its six-metre grid cell.
-  const x = Math.floor(p.x / spacing),
-    z = Math.floor(p.z / spacing);
+  const x = Math.floor(px / spacing),
+    z = Math.floor(pz / spacing);
   const key = x + "," + z;
   if (!coralCache.has(key)) {
     if (coralCache.size >= 32) coralCache.clear();
     const patch = patchAt(x, z);
     coralCache.set(key, hasCoral(patch) ? coralColumns(patch, SAND_Y) : []);
   }
-  const columns = coralCache.get(key);
+  return coralCache.get(key);
+}
+export function nearCoral(x, z, margin) {
+  return localCoral(x, z).some(
+    (col) => Math.hypot(x - col.x, z - col.z) < col.radius + margin,
+  );
+}
+function avoidCoral(p, startY) {
+  if (p.y < SAND_Y || p.y > SAND_Y + 2.2) return;
+  const columns = localCoral(p.x, p.z);
   for (const col of columns) {
     if (p.y >= col.top) continue;
     const dx = p.x - col.x,

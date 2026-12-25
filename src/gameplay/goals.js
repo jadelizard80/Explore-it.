@@ -1,7 +1,6 @@
 import { HORSESHOE_CRAB, balance } from "../config/balance.js";
 import {
-  CRAB,
-  BLUE_CRAB,
+  isCrab,
   FROG,
   TADPOLE,
   habitatDepth,
@@ -21,11 +20,10 @@ export const goalFish = species
   .map((_, id) => id)
   .filter(
     (id) =>
-      id !== CRAB &&
+      !isCrab(id) &&
       !shellfish(id) &&
       id !== OCTOPUS &&
       !isBottomInvertebrate(id) &&
-      id !== BLUE_CRAB &&
       id !== HORSESHOE_CRAB &&
       id !== FROG &&
       id !== TADPOLE &&

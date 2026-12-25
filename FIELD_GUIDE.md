@@ -4,6 +4,9 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 
 ## Further reading by journal entry
 
+- [Emerald Crab](https://www.tfhmagazine.com/articles/saltwater/mithraculus-mithrax-sculptus)
+- [Common Periwinkle](https://www.wildlifetrusts.org/wildlife-explorer/marine/sea-snails-and-sea-slugs/edible-periwinkle)
+- [Dog Whelk](https://www.wildlifetrusts.org/wildlife-explorer/marine/sea-snails-and-sea-slugs/dog-whelk)
 - [Sailfish](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sailfish/)
 - [Common Prawn](https://www.marlin.ac.uk/species/detail/2033) · [Diet](https://www.macduff-aquarium.org.uk/explore/fish-finder/common-prawn) · [Identification](https://habitas.org/mbdp/species.php?item=S22100)
 - [Mandarinfish](https://www.aquariumofpacific.org/onlinelearningcenter/species/mandarin_goby)
@@ -83,4 +86,4 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 - [Hard Clam](https://www.fisheries.noaa.gov/species/hard-clam-northern-quahog/seafood)
 - [Manila Clam](https://www.marlin.ac.uk/species/detail/2203)
 - [Blue Mussel](https://www.marlin.ac.uk/species/detail/1421)
-- [Queen Scallop](https://www.marlin.ac.uk/species/detail/1997)
+- [Queen Scallop](https://www.marlin.ac.uk/species/detail/1997) · [Shell reference](https://www.inaturalist.org/photos/486317515)

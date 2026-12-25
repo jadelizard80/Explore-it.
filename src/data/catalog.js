@@ -1,3 +1,4 @@
+import { snails } from "../animals/snails.js";
 import { barnacles, bivalves } from "./bivalves.js";
 import { birds } from "../animals/birds.js";
 import { pondSpecies } from "../animals/pondLife.js";
@@ -6,6 +7,7 @@ import { flyingFish } from "./flyingFish.js";
 import { blueCrab, horseshoeCrab } from "../animals/shoreCrabs.js";
 import { balance, GOLDEN_KOI, HORSESHOE_CRAB, SAILFISH } from "../config/balance.js";
 import { stars } from "../animals/stars.js";
+export const FROGFISH = 3;
 export const species = [
   [
     "Mandarinfish",
@@ -35,7 +37,7 @@ export const species = [
     "Psychedelic Frogfish",
     "Histiophryne psychedelica",
     "Rare",
-    "Rocky crevices among coral rubble in the waters of eastern Indonesia.",
+    "Look for this fish crawling along coral crests on the reef. It uses its paired fins like feet.",
     8.6,
     24,
   ],
@@ -132,8 +134,8 @@ export function additionalSpawns() {
       ];
     })
     .concat([
-      [-2.52, -7.88, -4.35, 1.02],
-      [-0.76, -6.98, -3.25, 0.44],
+      [-2.52, -7.88, -4.35, 0.64],
+      [-0.76, -6.98, -3.25, 0.15],
       ...abyss.map(({ depth, size }, i) => [
         i % 2 ? -1.2 : 1.2,
         -depth,
@@ -144,15 +146,17 @@ export function additionalSpawns() {
       ...stars.map((f) => f.spawn),
       ...bivalves.map((f) => f.spawn),
       ...barnacles.map((f) => f.spawn),
-      [0.5, -7.88, -5.3, 1.05],
+      [0.5, -7.88, -5.3, 0.57],
       ...birds.map(({ size }) => [0, 0, 0, size]),
       ...pondSpecies.map(({ size }) => [0, 0, 0, size]),
       [-1.2, -blobfish.depth, -16, blobfish.size],
       [3, -flyingFish.depth, -11, flyingFish.size],
       [2.1, -7.88, -3.8, blueCrab.size],
       [0, 0, 0, horseshoeCrab.size],
-      [0, -7.95, 0, 0.36],
+      [0, -7.95, 0, 0.19],
       [5, -balance.sailfish.depth, -12, 2.7],
+      ...snails.map((s) => s.spawn),
+      [-4, -7.88, -2, 0.17],
     ]);
 }
 
@@ -180,6 +184,14 @@ species.push(
 zones.push("Reef", "Reef");
 export function shellfish(i) {
   return isLobster(i) || i === SHRIMP || i === PRAWN;
+}
+// Settings of the animals that walk between rock ledges, or undefined.
+export function walkerStyle(i) {
+  return isCrab(i)
+    ? balance.crabs
+    : isLobster(i)
+      ? balance.lobsters
+      : undefined;
 }
 export function isLobster(i) {
   return i === LOBSTER || i === AMERICAN_LOBSTER;
@@ -249,12 +261,26 @@ species.push([
   41000,
 ]);
 zones.push("Open water");
+for (const { entry } of snails) {
+  species.push(entry);
+  zones.push("Reef");
+}
+export const EMERALD_CRAB = species.length;
+species.push([
+  "Emerald Crab",
+  "Mithraculus sculptus",
+  "Reef resident",
+  "Look for a green shell, pale claw tips and bristly legs near reef rocks. Emerald crabs pick at algae and scraps of food.",
+  4,
+  14,
+]);
+zones.push("Reef");
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
 export function isPondAnimal(id) {
   return id === GOLDEN_KOI || id === FROG || id === TADPOLE;
 }
 export function isCrab(id) {
-  return id === CRAB || id === BLUE_CRAB;
+  return id === CRAB || id === BLUE_CRAB || id === EMERALD_CRAB;
 }
 // Island-only species. Reef and blue crabs use a per-animal shore flag.
 export function isAshore(id) {
