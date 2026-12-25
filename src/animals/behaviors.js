@@ -63,6 +63,11 @@ traits.push(
   [balance.dolphins.speed, balance.dolphins.turn, 8, 1.4], // Dolphin
   [balance.whales.speed, balance.whales.turn, 10, 1.2], // Humpback whale
   [0, 0, 0, 0], // Purple sea urchin
+  [0.16, 3, 0.4, 0.8], // Pistol shrimp
+  [0.36, 4, 0.55, 1], // Shrimp goby
+  [0.38, 5, 1, 1.3], // Peacock mantis shrimp
+  [0.18, 3, 0.45, 0.85], // Tiger pistol shrimp
+  [0.34, 4, 0.5, 1], // Yellow watchman goby
 );
 export function createSwimmer([x, y, z, size], i) {
   const [cruise, turn, range, power, fastEscape = false] = traits[i];

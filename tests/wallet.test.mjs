@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync } from "node:fs";
-import { balance, PERIWINKLE, DOG_WHELK, URCHIN } from "../src/config/balance.js";
+import { balance, PERIWINKLE, DOG_WHELK, URCHIN, MANTIS, PISTOL, TIGER_PISTOL, WATCHMAN, YELLOW_WATCHMAN } from "../src/config/balance.js";
 import { isCatchable, species } from "../src/data/catalog.js";
 import { goalChoices, goalFish, goalInfo, goalSharks } from "../src/gameplay/goals.js";
 import {
@@ -198,3 +198,24 @@ test("Purple sea urchins have 10 HP and fit the 15 m starter net", () => {
   assert.ok(createWallet({}).canNet(URCHIN));
 });
 
+test("Both pistol shrimps and both gobies have individual HP and fit the 15 m net", () => {
+  const wallet = createWallet({});
+  for (const [i, hp] of [[PISTOL, 10], [TIGER_PISTOL, 10], [WATCHMAN, 15], [YELLOW_WATCHMAN, 15]]) {
+    assert.equal(species[i][2], "Rare");
+    assert.equal(maxHealth({ i }), hp);
+    assert.equal(netNeeded(i), 15);
+    assert.ok(wallet.canNet(i));
+    const animal = { i };
+    assert.equal(hurt(animal, hp - 1), false);
+    assert.equal(hurt(animal, 1), true);
+  }
+});
+
+test("Peacock mantis shrimp have 18 HP and fit the 15 m starter net", () => {
+  const shrimp = { i: MANTIS };
+  assert.equal(maxHealth(shrimp), 18);
+  assert.equal(netNeeded(MANTIS), 15);
+  assert.ok(createWallet({}).canNet(MANTIS));
+  assert.equal(hurt(shrimp, 17), false);
+  assert.equal(hurt(shrimp, 1), true);
+});

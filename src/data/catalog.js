@@ -167,6 +167,11 @@ export function additionalSpawns() {
       [6, -balance.dolphins.depth, -14, balance.dolphins.size],
       [-8, -balance.whales.depth, -20, balance.whales.size],
       [1.5, -7.85, -3.2, 0.33],
+      [1.3, -7.98, -4.04, 0.39],
+      [1.18, -7.96, -4.36, 0.59],
+      [-2.8, -7.93, -0.66, 0.58],
+      [24, -7.98, 7.2, 0.45],
+      [23.7, -7.96, 6.84, 0.62],
     ]);
 }
 
@@ -313,6 +318,28 @@ species.push([
   105,
 ]);
 zones.push("Reef");
+species.push(
+  ["Randall’s Pistol Shrimp", "Alpheus randalli", "Rare",
+    "Watch for red and white bands at the mouth of a sandy burrow. The shrimp clears rubble and keeps an antenna against its lookout.", 4, 2],
+  ["Wheeler’s Shrimp Goby", "Amblyeleotris wheeleri", "Rare",
+    "This watchman guards a shared burrow on the reef. Its tail flick warns the pistol shrimp to retreat. Back away to see the goby emerge first.", 10, 12],
+);
+zones.push("Reef", "Reef");
+species.push([
+  "Peacock Mantis Shrimp",
+  "Odontodactylus scyllarus",
+  "Rare",
+  "Look under small rock arches on the sand. The shrimp waits for a passing crab, kills it with one punch and retreats into its crevice. Very rarely it strikes another animal.",
+  16, 75,
+]);
+zones.push("Reef");
+species.push(
+  ["Tiger Pistol Shrimp", "Alpheus bellulus", "Rare",
+    "Follow the trail of sand to a striped shrimp with one oversized claw. It keeps an antenna against its yellow watchman goby while it digs.", 5, 3],
+  ["Yellow Watchman Goby", "Cryptocentrus cinctus", "Rare",
+    "Look for blue spots on a bright yellow face above the sand. A flick of its tail sends the tiger pistol shrimp back into their shared burrow.", 9, 10],
+);
+zones.push("Reef", "Reef");
 // Species that some net can hold. Only these count towards the journal.
 export const isCatchable = (id) => balance.minimumNetRange[id] !== Infinity;
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");

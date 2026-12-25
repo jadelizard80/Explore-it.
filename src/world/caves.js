@@ -347,7 +347,7 @@ float openingDistance(vec2 point) {
   return d;
 }`;
 
-export function createCaves(scene, common, water, sand, openings) {
+export function createCaves(scene, common, water, sand, openings, denCenters) {
   const material = new T.ShaderMaterial({
     uniforms: { ...common, sand: { value: sand } },
     side: T.DoubleSide,
@@ -390,7 +390,7 @@ export function createCaves(scene, common, water, sand, openings) {
   const shelf = new T.PlaneGeometry(100, 100);
   const depthOnly = new T.ShaderMaterial({
     colorWrite: false,
-    uniforms: { openings },
+    uniforms: { openings, denCenters: { value: denCenters } },
     vertexShader: `varying vec2 hit;
     void main(){
       vec4 world=modelMatrix*vec4(position,1.);
@@ -400,8 +400,13 @@ export function createCaves(scene, common, water, sand, openings) {
     fragmentShader:
       openingShader +
       `
+    uniform vec2 denCenters[9];
     varying vec2 hit;
     void main(){
+      for(int i=0;i<9;i++){
+        vec2 delta = hit - denCenters[i];
+        if(dot(delta,delta)<.0256) discard;
+      }
       if(openingDistance(hit)<${MOUTH.toFixed(2)}) discard;
       gl_FragColor=vec4(0.);
     }`,

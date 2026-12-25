@@ -1,4 +1,4 @@
-import { balance } from "../config/balance.js";
+import { MANTIS, balance } from "../config/balance.js";
 import { abyss } from "../data/abyss.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
 import {
@@ -57,6 +57,7 @@ const stings = {
 };
 // What the F key does.
 export function abilityOf({ i }) {
+  if (i === MANTIS) return { kind: "punch", name: "Punch", damage: balance.mantis.damage };
   if (i === undefined)
     return { kind: "bite", name: "Bite", damage: BITE.shark };
   if (bites[i])

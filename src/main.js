@@ -12,6 +12,11 @@ import { FROGFISH } from "./data/catalog.js";
 import { isSnail } from "./animals/snails.js";
 import { makeSnail } from "./models/snailModel.js";
 import { SIXGILL } from "./animals/sharkDepth.js";
+import { moveMantis, smallFish } from "./animals/mantis.js";
+import { makePistol, makeWatchman, makeDen, makeMantis, makeCrevice } from "./models/burrowModels.js";
+import { isPartner, updatePairs } from "./animals/burrowPairs.js";
+import { snapAtPrey, snapBack, snapTime } from "./animals/pistolSnap.js";
+import { MANTIS, PISTOL, WATCHMAN, TIGER_PISTOL, YELLOW_WATCHMAN, isPistolShrimp } from "./config/balance.js";
 import { makeUrchin } from "./models/urchinModel.js";
 import { nearbyUrchins, cling } from "./animals/urchins.js";
 import { balance, HORSESHOE_CRAB, URCHIN } from "./config/balance.js";
@@ -191,6 +196,7 @@ import {
   ocean,
   sand,
   common,
+  denCenters,
   water,
 } from "./world/ocean.js";
 import { currents } from "./world/currents.js";
@@ -385,7 +391,22 @@ let checkStillness = trackStillness(player);
 let school = population(positions);
 let sailfishHunt = createSailfishHunt(school);
 let pods = createPods(school);
+const dens = school.pairs.map(() => {
+  const den = makeDen();
+  scene.add(den);
+  return den;
+});
+const crevices = school.mantis.map(() => {
+  const rock = makeCrevice();
+  scene.add(rock);
+  return rock;
+});
 const softModels = {
+  [MANTIS]: makeMantis,
+  [PISTOL]: () => makePistol(),
+  [WATCHMAN]: () => makeWatchman(),
+  [TIGER_PISTOL]: () => makePistol(true),
+  [YELLOW_WATCHMAN]: () => makeWatchman(true),
   [SAILFISH]: makeSailfish,
   [DOLPHIN]: makeDolphin,
   [HUMPBACK]: makeHumpback,
@@ -515,6 +536,7 @@ function toast(text, duration = 2) {
 function deathCause(id) {
   const name = attackerName(id).toLowerCase();
   const animal = (/^[aeiou]/.test(name) ? "an " : "a ") + name;
+  if (isPistolShrimp(id)) return "a snap from " + animal;
   if (id === BLUE_CRAB) return "a pinch from " + animal;
   return hazards[id] ? "touching " + animal : "a bite from " + animal;
 }
@@ -920,7 +942,19 @@ function panel(journal) {
     });
 
     function teleportTo(i) {
-      if (i === URCHIN) {
+      if (i === MANTIS) {
+        travel(6.65);
+        const rock = school[i].home;
+        player.x = rock.x - 1.5;
+        player.z = rock.z + 2.8;
+        moveDiver(player, 0, 0, 0);
+      } else if (isPartner(i)) {
+        travel(6.3);
+        const center = school.pairs[school[i].denSlot].center;
+        player.x = center.x + 0.72;
+        player.z = center.z + 2.45;
+        moveDiver(player, 0, 0, 0);
+      } else if (i === URCHIN) {
         const forest = nearestForest(player.x, player.z);
         travel(5);
         const site = nearbyUrchins(forest)[0];
@@ -953,6 +987,8 @@ function panel(journal) {
         i >= FIRST_NEW &&
         !shellfish(i) &&
         !isCrab(i) &&
+        i !== MANTIS &&
+        !isPartner(i) &&
         !isBottomInvertebrate(i) &&
         !isAshore(i)
       ) {
@@ -1021,7 +1057,7 @@ function panel(journal) {
       // Bring the free swimmers along, so the habitat is not empty.
       const move = new V(player.x, 0, player.z);
       for (const f of school)
-        if (f.i !== FROGFISH && !isAshore(f.i) && !isBottomInvertebrate(f.i))
+        if (f.i !== FROGFISH && f.i !== MANTIS && !isPartner(f.i) && !isAshore(f.i) && !isBottomInvertebrate(f.i))
           for (const p of [f.home, f.position, f.goal]) p.add(move);
     }
     $("cycle").onchange = (e) => {
@@ -1275,6 +1311,11 @@ function shootBullet(gun) {
 function scare(f) {
   f.display = null;
   if (f.chase || f.seabird || f.i === FROGFISH) return;
+  if (f.i === MANTIS) {
+    f.panic = 1;
+    return;
+  }
+  if (isPartner(f.i)) return;
   if (f.shore) {
     hideCrab(f);
     return;
@@ -1327,7 +1368,7 @@ function moveToSanctuary(f) {
     mouth: f.position.clone(),
     // Shellfish and stars keep their place on a rock, so leave it empty until
     // the diver reaches another one.
-    elapsed: f.colony || f.i === URCHIN ? -Infinity : swallowTime,
+    elapsed: f.colony || isPartner(f.i) || f.i === URCHIN ? -Infinity : swallowTime,
     saved: true,
   };
 }
@@ -1341,6 +1382,11 @@ function respawn(f) {
   else if (isBird(f.i)) settleBird(f, birdStyle(f), f.island, flock);
   else if (isPondAnimal(f.i)) settleInPond(f, f.island, f.i === FROG);
   else if (f.i === STONEFISH) restOnSand(f, player, yaw, true);
+  else if (f.i === MANTIS) {
+    f.position.copy(f.home);
+    f.hide = 1;
+    f.prey = null;
+  } else if (isPartner(f.i)) return;
   else if (isBottomInvertebrate(f.i)) {
     f.position.copy(f.home);
     f.hop = null;
@@ -1453,6 +1499,8 @@ function leaveForm(died = false) {
       else if (
         ![STONEFISH, MORAY, OCTOPUS, RAY, FROGFISH].includes(f.i) &&
         !isCrab(f.i) &&
+        f.i !== MANTIS &&
+        !isPartner(f.i) &&
         !shellfish(f.i)
       ) {
         // It swims on from where the player left it.
@@ -1491,7 +1539,15 @@ function useAbility() {
   if (!form || form.wait > 0 || stage !== "idle" || modal.open) return;
   const { kind, name, damage } = form.ability;
   const { wait, hideTime, dart } = balance.forms;
-  if (kind === "bite") bite(damage);
+  if (kind === "punch") {
+    if (park) return toast("Everyone is a friend in the sanctuary");
+    const ahead = camera.getWorldDirection(new V());
+    const prey = targetsWithin(1.5).find(({ f, d }) =>
+      smallFish(f) && f.position.clone().sub(player).dot(ahead) > .75*d);
+    if (!prey) return toast("Aim at a small fish within 1.5 m");
+    strike(prey, damage, false);
+    toast("Punched " + animalName(prey) + " · " + damage + " damage");
+  } else if (kind === "bite") bite(damage);
   else if (kind === "sting") sting(name, damage);
   else if (kind === "sonar") scan();
   else if (kind === "dart") form.dart = dart.seconds;
@@ -1867,6 +1923,46 @@ function wildlife(inspect, dt, still) {
   const nearShore =
     player.y > SAND_Y &&
     Math.hypot(player.x - island.x, player.z - island.z) < UNDERWATER_ISLAND_RANGE;
+  if (!inspect && !above && player.y > SAND_Y) {
+    const threats = [school[MORAY], school[OCTOPUS], school[BARRACUDA], school[VIPERFISH], activeShark()]
+      .filter(f => f && !f.meal && !f.sheltered && !f.unlock && !f.absent)
+      .map(f => f.position);
+    updatePairs(school.pairs, player, dt, threats, park, record);
+    for (const pair of park ? [] : school.pairs) {
+      if (!pair.center || pair.center.distanceTo(player) > 14) continue;
+      const hit = snapAtPrey(pair, school, dt);
+      if (!hit) continue;
+      detach(hit, school.indexOf(hit));
+      if (pair.center.distanceTo(player) > 10) continue;
+      tone(1500, 0.06);
+      if (toastTime <= 0)
+        toast("Pistol shrimp snapped its claw and killed " + species[hit.i][0]);
+    }
+  }
+  dens.forEach((den,k)=>{
+    const pair=school.pairs[k];
+    den.visible=!!pair.center && !inspect && !above && player.y>SAND_Y &&
+      pair.center.distanceTo(player)<14 && (!park || !!record[pair.shrimp.i] || !!record[pair.goby.i]);
+    if(!den.visible) denCenters[k].set(1e6,1e6);
+    else {
+      denCenters[k].set(pair.center.x,pair.center.z);
+      den.position.copy(pair.center);
+      den.userData.animate(pair, !park || !!record[pair.shrimp.i]);
+    }
+  });
+  for (const [k, f] of school.mantis.entries()) {
+    const rock = crevices[k];
+    rock.visible = !inspect && !above && player.y > SAND_Y && (!park || !!record[MANTIS]);
+    if (!rock.visible) continue;
+    const hit = moveMantis(f, school, player, dt, park);
+    rock.visible = !f.absent && f.home.distanceTo(player) < 15;
+    rock.position.set(f.home.x, SAND_Y, f.home.z);
+    if (hit?.meal) detach(hit, school.indexOf(hit));
+    if (hit && player.distanceTo(f.position) < 10) {
+      tone(170, 0.09);
+      if (toastTime <= 0) toast("Mantis shrimp punched " + species[hit.i][0]);
+    }
+  }
   const sites = park || inspect ? [] : nearbyUrchins(player);
   animals.forEach((a, i) => {
     const f = school[i];
@@ -2035,6 +2131,30 @@ function wildlife(inspect, dt, still) {
       return;
     }
     a.scale.setScalar(park && f.i === 7 ? 2.3 : f.size * (f.fade ?? 1));
+    if (f.i === MANTIS && !inspect) {
+      if (caught) return;
+      a.visible = !f.sheltered && crevices[f.rockSlot].visible;
+      pose(a, f);
+      a.userData.animate(t, f);
+      return;
+    }
+    if (isPartner(f.i) && !inspect) {
+      if (caught) {
+        if (f.snap) a.userData.animate(t, f);
+        return;
+      }
+      if (f.sheltered || !dens[f.denSlot].visible) {
+        a.visible = false;
+        return;
+      }
+      pose(a, f);
+      // Daylight fades inside the tunnel.
+      a.userData.mat.color.setScalar(0.1 + 0.9 * f.shade);
+      a.userData.inShade = true;
+      const guard = school.pairs[f.denSlot].lookout;
+      a.userData.animate(t, f, guard && !guard.sheltered ? guard : null);
+      return;
+    }
     if (f.i === FROGFISH && !inspect) {
       if (!caught) {
         // Recycle only after the old coral has disappeared into the fog.
@@ -2299,6 +2419,15 @@ function wildlife(inspect, dt, still) {
       }
       if (a.userData.soft) a.rotation.set(0.24, spin + 0.55, 0);
       if (f.i === HORSESHOE_CRAB) a.rotation.x = 0.65;
+      if (f.i === MANTIS) {
+        a.rotation.set(.43, spin + .45, 0);
+        a.userData.animate(t, {});
+      }
+      if (isPartner(f.i)) {
+        a.rotation.set(isPistolShrimp(f.i) ? 0.77 : 0.18, spin + 0.28, 0);
+        if(isPistolShrimp(f.i)) a.scale.multiplyScalar(0.8);
+        a.userData.animate(t, { ...f, tuck: 0, snap: 0 });
+      }
       if (isCrab(f.i)) {
         a.userData.walk(0.62, 1, t);
         a.userData.speed.value = 5;
@@ -2429,7 +2558,7 @@ function shoot(dt) {
         hunter === fish ? fish.beforeCharge : undefined,
         castRange,
         // Neighbours sit close together, so aim decides which one is caught.
-        fish.colony && fish.size < 0.5 ? 0.1 : undefined,
+        isPartner(fish.i) ? 0.14 : fish.colony && fish.size < 0.5 ? 0.1 : undefined,
       );
       if (hit < first) {
         first = hit;
@@ -2452,6 +2581,14 @@ function shoot(dt) {
       contact.copy(player).addScaledVector(ray, first);
       state("capture");
       tone(520, 0.32);
+      const snap = !park && snapBack(school[target].i);
+      if (snap) {
+        school[target].snap = snapTime;
+        school[target].snapAt = null;
+        tone(1500, 0.06);
+        takeDamage(school[target].i, snap.damage);
+        startSting(snap.sting);
+      }
     } else if (distance >= limit) {
       state("reload");
       toast(
@@ -2730,7 +2867,7 @@ function loop(now) {
   if (stingStatus) {
     warning.hidden = false;
     const { perSecond, duration } = stingStatus;
-    warning.textContent = attackerName(stingStatus.id) + " sting · −" + perSecond + " HP/s · " + (duration - stingStatus.ticks) + " s left";
+    warning.textContent = attackerName(stingStatus.id) + (isPistolShrimp(stingStatus.id) ? " snap" : " sting") + " · −" + perSecond + " HP/s · " + (duration - stingStatus.ticks) + " s left";
   }
   danger = !warning.hidden;
   $("boost").hidden = inspect || (stage !== "idle" && !danger);

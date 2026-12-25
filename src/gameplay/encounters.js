@@ -1,3 +1,6 @@
+import { addPairs, isPartner } from "../animals/burrowPairs.js";
+import { addMantis } from "../animals/mantis.js";
+import { MANTIS, WATCHMAN } from "../config/balance.js";
 import { perchFrogfish } from "../animals/frogfish.js";
 import { FROGFISH } from "../data/catalog.js";
 import { SHARK_LIMIT, inSharkRange, limitShark } from "../animals/sharkDepth.js";
@@ -135,7 +138,7 @@ export function population(positions, park = false) {
   }
   for (let i = FIRST_NEW; i < positions.length; i++) {
     const f = list[i];
-    if (isBottomInvertebrate(i) || isPondAnimal(i) || i === HORSESHOE_CRAB)
+    if (i === MANTIS || isPartner(i) || isBottomInvertebrate(i) || isPondAnimal(i) || i === HORSESHOE_CRAB)
       continue;
     if (isBird(i)) {
       const flock = balance.islands.birds[species[i][2]];
@@ -330,6 +333,8 @@ export function population(positions, park = false) {
       isAshore(f.i) ||
       isCrab(f.i) ||
       shellfish(f.i) ||
+      f.i === MANTIS ||
+      isPartner(f.i) ||
       isBottomInvertebrate(f.i) ||
       f.i === STONEFISH ||
       f.i === OCTOPUS ||
@@ -359,6 +364,8 @@ export function population(positions, park = false) {
       if (slot) list.push(f);
     }
   }
+  if (positions.length > WATCHMAN) addPairs(list, positions, createSwimmer);
+  if (positions.length > MANTIS) addMantis(list, positions, createSwimmer);
   return list;
 }
 export function placeAhead(f, player, yaw) {

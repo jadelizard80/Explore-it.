@@ -4,6 +4,11 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 
 ## Further reading by journal entry
 
+- [Yellow Watchman Goby and its shrimp partner](https://sustainableaquatics.com/sustainable-islands-fish/gobies/yellow-watchman-goby/)
+- [Tiger Pistol Shrimp](https://www.aboutfishonline.com/articles/tiger-pistol-shrimp.html)
+- [Wheeler’s Shrimp Goby](https://fishesofaustralia.net.au/home/species/71)
+- [Peacock mantis shrimp at AQWA](https://www.aqwa.com.au/creature-features/aqwa-facts-peacock-mantis-shrimp/)
+- [Randall’s Pistol Shrimp and goby partnerships](https://www.practicalfishkeeping.co.uk/features/articles/special-relationships-keeping-pistol-shrimps-and-gobies)
 - [Purple Sea Urchin](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/purple-sea-urchin)
 - [Emerald Crab](https://www.tfhmagazine.com/articles/saltwater/mithraculus-mithrax-sculptus)
 - [Common Periwinkle](https://www.wildlifetrusts.org/wildlife-explorer/marine/sea-snails-and-sea-slugs/edible-periwinkle)

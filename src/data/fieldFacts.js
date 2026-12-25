@@ -1,6 +1,11 @@
 // Diet, potential predators and adult size. Keyed by the journal's scientific
 // names so new entries cannot shift the other animals' facts. See FIELD_GUIDE.md.
 export const fieldFacts = {
+  "Odontodactylus scyllarus": ["Crabs, snails and small fish", "Large reef fish", "About 15–18 cm long"],
+  "Alpheus bellulus": ["Small invertebrates and scraps", "Larger reef fish", "About 5 cm long"],
+  "Cryptocentrus cinctus": ["Tiny crustaceans and plankton", "Larger reef fish", "About 9 cm long"],
+  "Alpheus randalli": ["Food scraps and tiny invertebrates", "Larger reef fish", "About 4 cm long"],
+  "Amblyeleotris wheeleri": ["Small crustaceans and plankton", "Larger reef fish", "Up to about 10 cm long"],
   "Strongylocentrotus purpuratus": [
     "Kelp and other algae",
     "Sea otters",

@@ -22,6 +22,8 @@ try {
   const images = await page.evaluate(
     async ([only, sixgill]) => {
       const { makeCrab } = await import("/src/models/crabModel.js");
+      const { MANTIS, PISTOL, WATCHMAN, TIGER_PISTOL, YELLOW_WATCHMAN, isPistolShrimp } = await import("/src/config/balance.js");
+      const { makeMantis, makePistol, makeWatchman } = await import("/src/models/burrowModels.js");
       const { makeSnail } = await import("/src/models/snailModel.js");
       const { DOLPHIN, HUMPBACK, HORSESHOE_CRAB, SAILFISH, PERIWINKLE, DOG_WHELK } = await import("/src/config/balance.js");
       const { makeSailfish } = await import("/src/models/sailfishModel.js");
@@ -129,6 +131,11 @@ try {
         makeHorseshoeCrab,
       } = await import("/src/models/softModels.js");
       for (const [i, make, turn] of [
+        [MANTIS, makeMantis, 0.36],
+        [PISTOL, makePistol, 0.16],
+        [WATCHMAN, makeWatchman, 0.22],
+        [TIGER_PISTOL, () => makePistol(true), 0.16],
+        [YELLOW_WATCHMAN, () => makeWatchman(true), 0.22],
         [SAILFISH, makeSailfish, 0.14],
         [DOLPHIN, makeDolphin, 0.35],
         [HUMPBACK, makeHumpback, 0.45],
@@ -144,8 +151,9 @@ try {
         if (!wanted(i)) continue;
         const model = make(0);
         model.userData.setWings?.(1);
+        if(isPistolShrimp(i)) model.userData.animate(0, {});
         model.rotation.set(
-          isCrab(i) || i === HORSESHOE_CRAB ? 0.8 : 0.25,
+          isCrab(i) || i === HORSESHOE_CRAB || isPistolShrimp(i) ? 0.8 : 0.25,
           turn,
           0,
         );

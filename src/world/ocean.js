@@ -101,7 +101,8 @@ const skies = [
     reflectionYaw: reefBearing - Math.atan2(sun.z, sun.x),
   };
 });
-const updateCaves = createCaves(scene, common, water, sand, openings);
+export const denCenters = Array.from({length: 9}, () => new T.Vector2(1e6, 1e6));
+const updateCaves = createCaves(scene, common, water, sand, openings, denCenters);
 const sky = new T.ShaderMaterial({
   uniforms: {
     ...common,

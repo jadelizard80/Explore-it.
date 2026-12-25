@@ -206,7 +206,7 @@ import {
 import { existsSync } from "node:fs";
 import shapesData from "../src/data/fishShapes.json" with { type: "json" };
 test("All additions have a unique catch record, image and real movement profile", () => {
-  assert.equal(species.length, 100);
+  assert.equal(species.length, 105);
   assert.equal(species[HORSESHOE_CRAB][1], "Limulus polyphemus");
   assert.equal(species[CRAB][0], "Reef Crab");
   assert.equal(new Set(species.map((s) => s[1])).size, species.length);
@@ -937,12 +937,14 @@ test("Starfish creep 3 cm per minute while both brittle stars row faster on the 
 
 import { goalFish, pickGoal } from "../src/gameplay/goals.js";
 test("Goals pick a different catchable fish and exclude invertebrates", () => {
-  assert.equal(goalFish.filter((id) => !isBird(id)).length, 72);
-  assert.equal(goalFish.length, 72 + birds.length);
+  assert.equal(goalFish.filter((id) => !isBird(id)).length, 74);
+  assert.equal(goalFish.length, 74 + birds.length);
   for (const id of [
     CRAB,
     LOBSTER,
     SHRIMP,
+    PISTOL,
+    TIGER_PISTOL,
     OCTOPUS,
     FIRST_STAR,
     FIRST_STAR + 1,
@@ -2418,7 +2420,259 @@ test("Twenty minutes without moving lets both lobster species leave rock and san
   }
 });
 
+import { PISTOL, WATCHMAN, TIGER_PISTOL, YELLOW_WATCHMAN } from "../src/config/balance.js";
+import { denAt, gobyCount, movePair, updatePairs } from "../src/animals/burrowPairs.js";
+
+test("The watchman warns the digging shrimp, dives second and checks outside first", () => {
+  const school = wholeSchool(), pair = school.pairs[0];
+  assert.equal(pair.shrimp, school[PISTOL]);
+  assert.equal(pair.goby, school[WATCHMAN]);
+  const advance = (frames, distance) => {
+    for (let n=0;n<frames;n++) movePair(pair, 1/60, distance);
+  };
+  const start = pair.shrimp.position.clone();
+  advance(45, 4);
+  assert.ok(pair.shrimp.digging && start.distanceTo(pair.shrimp.position) > 0.01);
+  advance(1, 2.3);
+  assert.ok(pair.goby.warning && !pair.shrimp.digging);
+  advance(40, 2.3);
+  assert.ok(pair.shrimp.sheltered && !pair.goby.sheltered);
+  advance(60, 1);
+  assert.ok(pair.goby.sheltered && pair.shrimp.sheltered);
+  advance(180, 5);
+  assert.ok(!pair.goby.sheltered && pair.shrimp.sheltered);
+  advance(120, 5);
+  assert.ok(pair.shrimp.digging && !pair.shrimp.sheltered);
+  pair.goby.meal = {};
+  advance(1, 2.3);
+  assert.equal(pair.lookout, pair.gobies[1]);
+  assert.ok(pair.lookout.warning);
+  for (const guard of pair.gobies) guard.meal = {};
+  advance(300, 5);
+  advance(60, 2.3);
+  assert.ok(pair.shrimp.digging && !pair.lookout);
+});
+test("Shared burrows stay on open sand and respond to nearby predators", () => {
+  const {pairs}=wholeSchool();
+  const player=new Vector3(0,-6,0);
+  const center=denAt(0,0);
+  for(let i=0;i<40;i++) updatePairs(pairs,player,0.05,[center],false,{});
+  assert.ok(pairs[0].goby.sheltered && pairs[0].shrimp.sheltered);
+  for(const x of [100,-150,0]){
+    player.x=x;
+    updatePairs(pairs,player,0.05,[],false,{});
+    for(const {center} of pairs) if(center) assert.ok(openSand(center.x,center.z,1.4));
+  }
+  assert.deepEqual(pairs[0].center,center);
+});
+
+import { MANTIS } from "../src/config/balance.js";
+import { ambush, smallFish } from "../src/animals/mantis.js";
+
+function mantisEncounter(randomHunt) {
+  const shrimp = wholeSchool()[MANTIS];
+  assert.equal(shrimp.absent, false);
+  shrimp.wait = 0;
+  shrimp.randomHunt = randomHunt;
+  const { x, y, z } = shrimp.home;
+  const fish = createSwimmer([x, y + 0.25, z + 1.9, 0.5], 0);
+  fish.available = true;
+  fish.hp = 15;
+  return { shrimp, fish };
+}
+
+test("On rare hunts mantis shrimp hit passing fish once on contact and retreat under the rock", () => {
+  const { shrimp, fish } = mantisEncounter(true);
+  const tick = () => ambush(shrimp, [fish], 1 / 60, 5);
+  for (let frame = 0; frame < 50; frame++) {
+    fish.position.x += 0.003;
+    if (tick()) break;
+    assert.equal(fish.hp, 15);
+  }
+  assert.ok(shrimp.punch > 0 && fish.panic > 0);
+  assert.ok(shrimp.position.distanceTo(fish.position) <= shrimp.size * 0.72 + 0.05);
+  assert.equal(fish.hp, 5);
+  for (let i = 0; i < 90; i++) tick();
+  assert.ok(shrimp.sheltered && shrimp.position.equals(shrimp.home));
+  for (let i = 0; i < 240; i++) tick();
+  assert.equal(shrimp.sheltered, false);
+  assert.equal(fish.hp, 5);
+});
+
+test("Mantis shrimp spare protected animals and miss fish that escape", () => {
+  const { shrimp, fish } = mantisEncounter(true);
+  for (const i of [2, CRAB, MANTIS])
+    assert.equal(smallFish({ i }), false);
+  ambush(shrimp, [fish], 0.05, 5, false, true);
+  assert.equal(shrimp.prey, null);
+  for (const key of ["held", "sheltered"]) {
+    fish[key] = true;
+    ambush(shrimp, [fish], 0.4, 5);
+    assert.equal(shrimp.prey, null);
+    fish[key] = false;
+  }
+  shrimp.wait = 0;
+  ambush(shrimp, [fish], 0.05, 5);
+  assert.equal(shrimp.prey, fish);
+  fish.position.x += 4;
+  ambush(shrimp, [fish], 0.05, 5);
+  assert.equal(shrimp.prey, null);
+  assert.equal(fish.hp, 15);
+  for (let i = 0; i < 60; i++) ambush(shrimp, [fish], 0.05, 1);
+  assert.ok(shrimp.sheltered);
+});
+
+import { abilityOf } from "../src/gameplay/forms.js";
+
+test("The mantis morph and rare wild strikes share the same fish damage", () => {
+  const { shrimp, fish } = mantisEncounter(true);
+  const ability = abilityOf(shrimp);
+  assert.equal(ability.kind, "punch");
+  fish.hp = ability.damage;
+  for (let i = 0; i < 60; i++) ambush(shrimp, [fish], 1 / 60, 5);
+  assert.equal(fish.hp, 0);
+  assert.ok(fish.meal);
+});
+
+test("Tiger pistol shrimp share their own burrows with yellow watchman gobies", () => {
+  const school = wholeSchool();
+  const pair = school.pairs[school[TIGER_PISTOL].denSlot];
+  assert.equal(pair.shrimp, school[TIGER_PISTOL]);
+  assert.equal(pair.goby, school[YELLOW_WATCHMAN]);
+  assert.ok(pair.center.distanceTo(school.pairs[0].center) > 2);
+  assert.ok(goalFish.includes(YELLOW_WATCHMAN));
+  assert.ok(!smallFish(pair.goby) && !smallFish(pair.shrimp));
+  movePair(pair, 0.02, 2.3);
+  assert.ok(pair.goby.warning > 0);
+  for (let n = 0; n < 30; n++) movePair(pair, 0.02, 2.3);
+  assert.ok(pair.shrimp.sheltered && !pair.goby.sheltered);
+  for (const x of [150, -90, 0]) {
+    updatePairs(school.pairs, new Vector3(x, -6, 0), 0.02, [], false, {});
+    for (const { goby, shrimp, center } of school.pairs) {
+      assert.equal(goby.i, shrimp.i === TIGER_PISTOL ? YELLOW_WATCHMAN : WATCHMAN);
+      if (center) {
+        assert.ok(goby.home.equals(center));
+        assert.ok(shrimp.home.equals(center));
+      }
+    }
+  }
+});
+
+test("Burrow populations stay stable and a fourth lookout is extremely rare", () => {
+  const counts = [0, 0, 0, 0, 0];
+  for (let x = -100; x < 100; x++)
+    for (let z = -100; z < 100; z++) counts[gobyCount(x, z)]++;
+  assert.equal(counts[0], 0);
+  assert.ok(counts.slice(1, 4).every(n => n > 12000 && n < 14500));
+  assert.ok(counts[4] > 15 && counts[4] < 65);
+  const { pairs } = wholeSchool();
+  const origin = new Vector3(1.5, -5, 4.5);
+  const visit = p => updatePairs(pairs, p, 0.05, [], false, {});
+  const initial = pairs[0].gobies.length;
+  const den = denAt(-6, -32);
+  visit(den.clone().add(new Vector3(0, 4, 0)));
+  const group = pairs.find(p => p.center?.equals(den));
+  assert.equal(group.gobies.length, 4);
+  const residents = [...group.gobies, group.shrimp];
+  const diver = den.clone().add(new Vector3(0, 4, 0));
+  for (const animal of residents) {
+    assert.ok(!animal.absent && !animal.sheltered);
+    const ray = animal.position.clone().sub(diver).normalize();
+    const hits = residents.filter(f => Number.isFinite(hitDistance(diver, ray, 0, 15, f, undefined, 15, 0.14)));
+    assert.deepEqual(hits, [animal]);
+  }
+  visit(origin);
+  assert.equal(pairs[0].gobies.length, initial);
+  for (const pair of pairs) {
+    assert.equal(pair.slots.filter(f => !f.absent).length, pair.center ? pair.gobies.length : 0);
+  }
+});
+
+test("Pistol shrimp burrows are sparse while both journal destinations remain available", () => {
+  assert.ok(denAt(0, 0) && denAt(1, 0));
+  let occupied = 0;
+  for (let x = -20; x < 20; x++) {
+    for (let z = -20; z < 20; z++) {
+      if (denAt(x, z)) occupied++;
+    }
+  }
+  assert.ok(occupied > 200 && occupied < 480, String(occupied));
+});
+
+test("Both pistol shrimps deposit sand, reload inside and abort a trip on alarm", () => {
+  const school = wholeSchool();
+  for (const id of [PISTOL, TIGER_PISTOL]) {
+    const pair = school.pairs[school[id].denSlot];
+    const shrimp = pair.shrimp;
+    function advance(seconds, distance = 4) {
+      for (let n = 0; n < Math.round(seconds * 60); n++)
+        movePair(pair, 1 / 60, distance);
+    }
+    assert.ok(shrimp.carrying);
+    advance(2.2);
+    const first = pair.pile;
+    assert.ok(first > 0 && !shrimp.carrying);
+    advance(2);
+    assert.ok(shrimp.sheltered);
+    advance(2);
+    assert.ok(shrimp.carrying && !shrimp.sheltered);
+    advance(0.2, 2);
+    assert.ok(shrimp.sheltered && !shrimp.carrying);
+    advance(6, 2);
+    assert.equal(pair.pile, first);
+    advance(5);
+    assert.ok(shrimp.carrying);
+    advance(2);
+    assert.ok(pair.pile > first);
+    advance(60);
+    assert.equal(pair.pile, 1);
+  }
+});
+
 import { EMERALD_CRAB } from "../src/data/catalog.js";
+
+test("Mantis shrimp wait through empty scans and kill exposed crabs on contact", () => {
+  for (const id of [CRAB, BLUE_CRAB, EMERALD_CRAB]) {
+    const { shrimp, fish } = mantisEncounter();
+    const { x, y, z } = shrimp.home;
+    const crab = createSwimmer([x, y, z + 2, 0.35], id);
+    crab.available = true;
+    crab.buried = true;
+    crab.hp = 25;
+    let rolls = 0;
+    const tick = () => ambush(shrimp, [fish, crab], 1/60, 5, false, false,
+      () => ++rolls === 1 ? 0.01 : 0);
+    for (let i = 0; i < 300; i++) tick();
+    assert.equal(rolls, 1);
+    assert.equal(shrimp.prey, null);
+    assert.equal(fish.hp, 15);
+    assert.equal(crab.hp, 25);
+    crab.buried = false;
+    for (let i = 0; i < 90 && !crab.meal; i++) tick();
+    assert.ok(crab.meal && shrimp.punch > 0);
+    assert.equal(crab.hp, 0);
+    assert.equal(rolls, 1);
+    assert.equal(shrimp.randomHunt, undefined);
+  }
+});
+
+test("The 1% hunt can pick a non-fish at random instead of the nearest crab", () => {
+  const { shrimp, fish } = mantisEncounter();
+  const { x, y, z } = shrimp.home;
+  const crab = createSwimmer([x, y, z + 1, 0.35], CRAB);
+  const lobster = createSwimmer([x, y, z + 2, 0.55], LOBSTER);
+  crab.available = lobster.available = true;
+  lobster.hp = 20;
+  const rolls = [0.00999, 0.8, 0.2];
+  const tick = () => ambush(shrimp, [fish, crab, lobster], 1/60, 5, false, false,
+    () => rolls.shift());
+  tick();
+  assert.equal(shrimp.prey, lobster);
+  for (let i = 0; i < 60; i++) tick();
+  assert.equal(lobster.hp, 10);
+  assert.equal(fish.hp, 15);
+  assert.ok(!crab.meal);
+});
 
 
 test("Every predator bites again before the diver starts to heal", () => {

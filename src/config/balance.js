@@ -1,5 +1,7 @@
 // Journal IDs. This file imports nothing, so any other file can use it.
-export const URCHIN = 99;
+export const URCHIN = 99, PISTOL = 100, WATCHMAN = 101, MANTIS = 102;
+export const TIGER_PISTOL = 103, YELLOW_WATCHMAN = 104;
+export const isPistolShrimp = id => id === PISTOL || id === TIGER_PISTOL;
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
 export const SAILFISH = 93;
@@ -199,6 +201,19 @@ export const balance = {
   // the edge of the nearest one, and the usual gap between their centres.
   seagrass: { size: 100, nearest: 90, spacing: 400 },
   // Kelp forests, measured the same way.
+  mantis: { range: 2.5, damage: 10, otherChance: 0.01 },
+  // Pistol shrimp rest halfway out after "loads" trips with sand. A snap kills
+  // an animal of up to "prey" cm within "range" metres. A caught shrimp snaps
+  // at the diver with a chance of "chance".
+  pistol: {
+    loads: [3, 7],
+    rest: [8, 14],
+    range: 1.6,
+    prey: 8,
+    betweenSnaps: [15, 35],
+    visitors: 10, // Tiny fish this close come to look at the burrow.
+    snap: { chance: 0.3, damage: 20, perSecond: 2, duration: 6 },
+  },
   urchins: { min: 30, max: 100 },
   kelp: { size: 400, nearest: 330, spacing: 2000 },
 
@@ -298,6 +313,11 @@ export const balance = {
       [DOLPHIN]: 60,
       [HUMPBACK]: 240,
       [URCHIN]: 10,
+      [MANTIS]: 18,
+      [PISTOL]: 10,
+      [TIGER_PISTOL]: 10,
+      [WATCHMAN]: 15,
+      [YELLOW_WATCHMAN]: 15,
       [PERIWINKLE]: 8,
       [DOG_WHELK]: 8,
     },
