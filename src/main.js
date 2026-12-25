@@ -1,3 +1,4 @@
+import { shopPage } from "./ui/shop.js";
 import { makeBloomJelly, makeBloomLife, makeJelly, moveStreams } from "./models/jellies.js";
 import { drift, isJelly, journey, jellies } from "./animals/jellies.js";
 import { pinchDamage } from "./animals/crabReaction.js";
@@ -777,101 +778,43 @@ function releaseControls() {
   boosting = false;
   if (trigger) state("idle");
 }
-function netDetail({ maxLength, rarities, always = [] }) {
-  // The sardine and the crab have rarity labels of their own.
-  const kinds = rarities?.filter((r) => r !== "Schooling" && !/ /.test(r));
-  if (!kinds && !maxLength)
-    return "Catches everything except sharks and whales";
-  return (
-    "Catches " +
-    (kinds ? kinds.join(" and ") + " species" : "all species") +
-    (maxLength ? " up to " + maxLength + " cm" : "") +
-    (always.length
-      ? ", plus " +
-        new Intl.ListFormat("en-GB").format(always.map((id) => species[id][0]))
-      : "")
-  );
-}
+let product = "net-1"; // The one on the shop's counter.
 function shop() {
   if (tangled()) return;
   if (stage !== "idle") return;
   releaseControls();
-  modal.classList.remove("journal");
-  modal.classList.add("shop");
-  function item(name, detail, key, label, usable) {
-    return `<div class="item"><div>${name}<small>${detail}</small></div>${[key]
-      .flat()
-      .map(
-        (k, i) =>
-          `<button class="pill" data-buy="${k}" ${[usable].flat()[i] ? "" : "disabled"}>${[label].flat()[i]}</button>`,
-      )
-      .join("")}</div>`;
-  }
+  modal.className = "shop";
+  if (!modal.open) product = wallet.net < balance.nets.length - 1 ? "net-" + (wallet.net + 1) : "gun-pistol";
   function draw() {
-    const { money, net, owned, gun, ammo } = wallet;
-    modal.innerHTML =
-      '<div class="row"><h2>Shop</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>' +
-      `<p class="balance">You have ${dollars(money)}</p><h3>Nets</h3>` +
-      balance.nets
-        .map((n, i) =>
-          item(
-            n.range + " m net",
-            netDetail(n) +
-              (i > net ? " · Replaces your " + wallet.range() + " m net" : ""),
-            "net:" + i,
-            i === net ? "In use" : i < net ? "Upgraded" : dollars(n.price),
-            i > net && money >= n.price,
-          ),
-        )
-        .join("") +
-      "<h3>Underwater guns</h3>" +
-      Object.entries(balance.guns)
-        .map(([id, g]) => {
-          const has = owned.includes(id);
-          const pack = g.ammoPack === 1 ? "1 bullet" : g.ammoPack + " bullets";
-          const detail = `${g.damage} damage per bullet · ${g.refill} s refill${g.round > 1 ? " every " + g.round + " bullets" : ""} · ${pack} for ${dollars(g.ammoPrice)}${has ? " · You have " + ammo[id] : ""}`;
-          return has
-            ? item(
-                g.name,
-                detail,
-                ["ammo:" + id, "equip:" + id],
-                [
-                  "+" + pack + " · " + dollars(g.ammoPrice),
-                  gun === id ? "In slot" : "Use",
-                ],
-                [money >= g.ammoPrice, gun !== id],
-              )
-            : item(
-                g.name,
-                detail,
-                "gun:" + id,
-                dollars(g.price),
-                money >= g.price,
-              );
-        })
-        .join("") +
-      `<p>Earn money with goals. Catch a net goal for the full reward, or shoot a gun goal for ${balance.killShare * 100}% of it. Better nets bring rarer net goals. Gun goals can be any fish${balance.islands.birdGoals ? ", any bird" : ""} or either shark.</p>`;
+    // Keep the place on the shelves while the page changes.
+    const scrollTop = modal.querySelector(".shop-floor")?.scrollTop ?? 0;
+    modal.innerHTML = shopPage(wallet, product);
+    modal.querySelector(".shop-floor").scrollTop = scrollTop;
     $("close").onclick = () => modal.close();
-    for (const el of modal.querySelectorAll("[data-buy]"))
+    for (const el of modal.querySelectorAll("[data-product]"))
       el.onclick = () => {
-        const [kind, id] = el.dataset.buy.split(":");
-        const done = {
-          net: () => wallet.buyNet(Number(id)),
-          gun: () => wallet.buyGun(id),
-          ammo: () => wallet.buyAmmo(id),
-          equip: () => wallet.equip(id),
-        }[kind]();
-        if (!done) return;
-        tone(660, 0.3);
-        showMoney();
-        showGoal();
-        // Refresh the action button and slots behind the dialog.
-        state("idle");
-        const { scrollTop } = modal;
+        product = el.dataset.product;
         draw();
-        modal.scrollTop = scrollTop;
-        modal.querySelector(`[data-buy="${el.dataset.buy}"]`)?.focus();
+        modal.querySelector(`[data-product="${product}"]`).focus();
       };
+    const button = modal.querySelector("[data-buy]");
+    button.onclick = () => {
+      const [kind, id] = button.dataset.buy.split(":");
+      const done = {
+        net: () => wallet.buyNet(Number(id)),
+        gun: () => wallet.buyGun(id),
+        ammo: () => wallet.buyAmmo(id),
+        equip: () => wallet.equip(id),
+      }[kind]();
+      if (!done) return;
+      tone(660, 0.3);
+      showMoney();
+      showGoal();
+      // Refresh the action button and slots behind the dialog.
+      state("idle");
+      draw();
+      modal.querySelector("[data-buy]").focus();
+    };
     icons();
   }
   draw();
@@ -882,7 +825,7 @@ function story() {
   if (tangled()) return;
   if (stage === "examine") return;
   releaseControls();
-  modal.classList.remove("journal", "shop");
+  modal.className = "";
   modal.innerHTML = `<div class="row"><h2>Your story</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>
     <p>You are alone in a small submarine, deep in the waters of the Azure Atoll, and you are trying to survive. Your submarine can also go on land. Rise to the surface and look for small islands, where palm trees grow, seabirds roost and golden koi swim in ponds.</p>
     <p>Sharks, barracudas and venomous fish are all around you. If your health runs out, you respawn at your starting point with full health. You keep your gear, ammunition and journal. If you have an active goal, you pay its penalty and get a new goal.</p>
@@ -903,8 +846,7 @@ function panel(journal) {
     return;
   }
   releaseControls();
-  modal.classList.remove("shop");
-  modal.classList.toggle("journal", journal);
+  modal.className = journal ? "journal" : "";
   modal.innerHTML =
     '<div class="row"><h2>' +
     (journal ? "Field journal" : "Dive settings") +

@@ -32,7 +32,7 @@ function build(muzzleZ, parts) {
   camera.add(group);
   return group;
 }
-const models = {
+export const models = {
   pistol: build(-0.44, [
     ["box", dark, 0, 0.01, -0.2, 0.08, 0.09, 0.36],
     ["box", accent, 0, 0.06, -0.2, 0.05, 0.016, 0.3],

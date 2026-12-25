@@ -55,6 +55,11 @@ try {
     await p.click("#teleport");
     await p.waitForSelector("#tag");
   }
+  // Pick a product on a shelf, then buy it at the counter.
+  async function buy(picture, key) {
+    await p.click(`[data-product="${picture}"]`);
+    await p.click(`[data-buy="${key}"]`);
+  }
   // Goals are random, so load the dice for one press of the button.
   async function pickGoal(id, method) {
     const aquaShop = await p.evaluate(() => localStorage.aquaShop);
@@ -166,10 +171,20 @@ try {
   cash = 1000;
   await start(cash, STONEFISH);
   await p.keyboard.press("p");
+  await p.waitForFunction(() => {
+    const pictures = [...document.querySelectorAll(".product img")];
+    return pictures.length === 9 && pictures.every((i) => i.naturalWidth);
+  });
   await snap("shop");
-  await p.click('[data-buy="net:2"]');
-  await p.click('[data-buy="gun:rifle"]');
+  // Bullets stay locked until you own the gun, and money buys only once.
+  await p.click('[data-product="ammo-rifle"]');
+  assert.equal(await p.isDisabled('[data-buy="ammo:rifle"]'), true);
+  await buy("net-2", "net:2");
+  assert.equal(await p.isDisabled('[data-buy="net:2"]'), true);
+  await buy("gun-rifle", "gun:rifle");
+  assert.match(await p.innerText('[data-product="gun-rifle"]'), /In use/);
   const bought = 6;
+  await p.click('[data-product="ammo-rifle"]');
   for (let i = 0; i < bought; i++) await p.click('[data-buy="ammo:rifle"]');
   await p.click("#close");
   cash -= nets[2].price + guns.rifle.price + bought * guns.rifle.ammoPrice;
@@ -218,8 +233,8 @@ try {
 
   // The machine gun starts and stops, then refills after a whole round.
   await p.keyboard.press("p");
-  await p.click('[data-buy="gun:machineGun"]');
-  await p.click('[data-buy="ammo:machineGun"]');
+  await buy("gun-machineGun", "gun:machineGun");
+  await buy("ammo-machineGun", "ammo:machineGun");
   await p.click("#close");
   const bullets = () =>
     p.evaluate(() => JSON.parse(localStorage.aquaShop).ammo.machineGun);

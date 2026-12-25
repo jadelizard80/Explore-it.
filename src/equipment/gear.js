@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { V, camera, scene } from "../world/ocean.js";
 
 const gun = new T.Group();
+export { gun as launcher };
 camera.add(gun);
 const finish = (color, metalness = 0.5, roughness = 0.34) =>
   new T.MeshStandardMaterial({ color, metalness, roughness });

@@ -1,0 +1,372 @@
+/* The shop: a striped awning, three wooden shelves and a counter that shows
+   the product you picked. */
+dialog.shop {
+  --wood: #6d4527;
+  --wood-light: #9a6638;
+  --wood-dark: #3a2314;
+  --gold: #ffd25e;
+  width: min(980px, 96vw);
+  max-height: 94dvh;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20px;
+  color: #fff6e6;
+  background: linear-gradient(#4b2f1b, #2e1c10);
+  box-shadow:
+    0 0 0 4px #24150b,
+    0 24px 70px #000c;
+  backdrop-filter: none;
+}
+.shop[open] {
+  display: flex;
+  flex-direction: column;
+}
+.shop-sign {
+  position: static;
+  height: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px 30px;
+  background: repeating-linear-gradient(90deg, #d8483f 0 48px, #fff1dc 48px 96px);
+  /* A scalloped edge, one curve for each stripe. */
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 16px) no-repeat,
+    radial-gradient(ellipse 24px 16px at 24px 0, #000 98%, transparent) bottom left / 48px 16px repeat-x;
+  flex-shrink: 0;
+}
+.shop-sign h2 {
+  font: 800 25px/1.1 ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+  padding: 9px 20px;
+  background: linear-gradient(var(--wood-light), var(--wood));
+  border: 3px solid var(--wood-dark);
+  border-radius: 12px;
+  text-shadow: 0 2px 0 #0007;
+}
+.coins {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 8px 16px 8px 10px;
+  border-radius: 30px;
+  background: #24150be6;
+  color: var(--gold);
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.coins:before {
+  content: "";
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffeaa0, #f0ac28);
+  box-shadow: inset 0 0 0 2px #b8791266;
+}
+.shop-sign .round {
+  flex-shrink: 0;
+  background: #24150be6;
+  border: 0;
+  color: white;
+}
+.shop-floor {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 20px;
+  padding: 8px 20px 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.shelf h3 {
+  margin: 0 0 2px;
+  color: #ffdca4;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+}
+.plank {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 0 10px 11px;
+  margin-bottom: 14px;
+  background:
+    linear-gradient(var(--wood-light), var(--wood) 55%, var(--wood-dark)) bottom / 100% 26px no-repeat,
+    linear-gradient(#1c100966, #1c1009b3);
+  border-radius: 8px;
+  box-shadow: 0 7px 10px -4px #0009;
+}
+.product {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  padding: 6px 4px 0;
+  border-radius: 10px 10px 0 0;
+}
+.product:hover {
+  color: inherit;
+}
+.product img {
+  width: 100%;
+  height: 92px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 5px #0008);
+  transition: transform 0.2s;
+}
+.product:hover img {
+  transform: scale(1.06);
+}
+.product .name {
+  font-size: 13px;
+  font-weight: 650;
+  margin: 2px 0 5px;
+}
+/* The price tag hangs on the front edge of the plank. */
+.product .tag {
+  position: relative;
+  z-index: 1;
+  padding: 4px 13px;
+  border-radius: 6px;
+  background: var(--gold);
+  color: #3f2703;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 2px 4px #0007;
+}
+.product.owned .tag {
+  background: #dfe9ea;
+  color: #1d3a40;
+}
+.product.using .tag {
+  background: #5fe3b0;
+  color: #04382a;
+}
+.product.locked img {
+  filter: grayscale(1) brightness(0.6);
+}
+.product.locked .tag {
+  background: #9a8c7c;
+}
+.product[aria-pressed="true"] {
+  background: linear-gradient(#ffdf9155, #ffdf9100);
+  box-shadow: inset 0 0 0 2px #ffd98a;
+}
+.product .count {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 24px;
+  padding: 3px 7px;
+  border-radius: 20px;
+  background: #0b5262;
+  font-size: 12px;
+}
+.counter {
+  align-self: start;
+  position: sticky;
+  top: 0;
+  margin-top: 17px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff3dd;
+  color: #3b2614;
+}
+.stand {
+  background: radial-gradient(circle at 50% 45%, #3fa3b3, #0c4557 75%);
+}
+.stand img {
+  display: block;
+  width: 100%;
+  height: 178px;
+  object-fit: contain;
+  padding: 8px;
+  filter: drop-shadow(0 10px 8px #0007);
+}
+.about {
+  padding: 14px 16px 16px;
+}
+.about h3 {
+  margin: 0 0 5px;
+  font: 800 20px ui-rounded, system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: inherit;
+}
+.about p {
+  margin: 0 0 12px;
+  color: #654a33;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.about dl {
+  margin: 0 0 14px;
+  display: grid;
+  gap: 8px;
+}
+.about dl div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 13px;
+  gap: 4px;
+}
+.about dd {
+  margin: 0;
+  font-weight: 750;
+}
+.bar {
+  grid-column: 1 / -1;
+  height: 7px;
+  border-radius: 6px;
+  background: #dcc7a4;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #17899b;
+}
+.buy {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  background: linear-gradient(#3fc98d, #1d9c67);
+  box-shadow: 0 3px 0 #0f6b45;
+  color: white;
+  font-size: 16px;
+  font-weight: 800;
+  text-shadow: 0 1px 1px #0005;
+}
+.buy:hover {
+  color: white;
+}
+.buy:disabled {
+  background: #b9aa94;
+  box-shadow: none;
+  color: #3b2614;
+  opacity: 1;
+  text-shadow: none;
+  cursor: default;
+  transform: none;
+}
+.about .note {
+  margin: 8px 0 0;
+  text-align: center;
+  color: #a5341f;
+  font-weight: 650;
+}
+.shop .hint {
+  margin: 0;
+  padding: 10px 20px 14px;
+  font-size: 13px;
+  color: #ecd3ae;
+  flex-shrink: 0;
+}
+/* On a narrow screen the counter stays in view below the shelves. */
+@media (max-width: 760px) {
+  .shop-sign {
+    padding: 10px 12px 24px;
+    gap: 8px;
+  }
+  .shop-sign h2 {
+    font-size: 18px;
+    padding: 8px 12px;
+  }
+  .coins {
+    font-size: 17px;
+  }
+  .shop-floor {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 6px 12px 12px;
+  }
+  .plank {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+  .product img {
+    height: 68px;
+  }
+  .product .name {
+    font-size: 12px;
+  }
+  .counter {
+    top: auto;
+    bottom: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: 34% 1fr;
+    box-shadow: 0 -6px 24px #0009;
+    z-index: 2;
+    width: 100%;
+  }
+  .stand {
+    display: grid;
+    align-items: center;
+  }
+  .stand img {
+    height: 110px;
+  }
+  .about {
+    padding: 10px 12px;
+  }
+  .about h3 {
+    font-size: 16px;
+  }
+  .about p {
+    font-size: 12px;
+    margin-bottom: 7px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  .about dl {
+    gap: 3px;
+    margin-bottom: 8px;
+  }
+  .about dl div {
+    font-size: 12px;
+    gap: 2px;
+  }
+  .bar {
+    height: 4px;
+  }
+  .shop .hint {
+    display: none;
+  }
+}
+/* A phone held sideways has little height. */
+@media (max-height: 500px) and (min-width: 561px) {
+  .shop-sign {
+    padding: 8px 14px 22px;
+  }
+  .shop-sign h2 {
+    font-size: 18px;
+    padding: 6px 14px;
+  }
+  .shop-floor {
+    grid-template-columns: 1fr 270px;
+    gap: 14px;
+    padding: 2px 14px 12px;
+  }
+  .product img {
+    height: 74px;
+  }
+  .counter {
+    position: sticky;
+    display: block;
+    top: 0;
+    bottom: auto;
+    margin-top: 17px;
+    box-shadow: none;
+  }
+  .stand,
+  .shop .hint {
+    display: none;
+  }
+}

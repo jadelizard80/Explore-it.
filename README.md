@@ -84,7 +84,7 @@ You pilot a small submarine that can also go on land, and you are trying to surv
 
 - Select Net goal for a random fish, crustacean or mollusk to catch, or Gun goal for one to shoot. Only one goal is active, and only its own method completes it. A net goal pays $1 (Common), $3 (Rare), $4 (Precious) or $5 (Legendary). A gun goal pays half, including $2.50 for a shark. Dying with an active goal, switching goals or selecting Close goal costs $1, $3, $4 or $6. Your balance never goes below zero.
 - The 15 m net holds Common and Rare species up to 30 cm. The 20 m net holds every Common and Rare species except the great barracuda and bottlenose dolphin, which require the 30 m net. Both smaller nets hold all three tangs, all three angelfish, the mandarinfish, golden koi and cleaner shrimp. The 30 m net holds everything except sharks and whales. Net goals only ask for what your net can hold, including crabs, lobsters, shrimp, barnacles, clams, mussels, scallops, snails and the octopus. Gun goals need a gun and can be any fish, any bird, a dolphin, a whale or either shark.
-- Press P for the shop. 20 m and 30 m nets replace the net in your first slot. The second slot holds one gun. Guns you own can be swapped in the shop, and bullets are sold separately.
+- Press P for the shop. Pick a net, gun or bullet on its shelves to see a larger picture and its numbers, then buy it at the counter. 20 m and 30 m nets replace the net in your first slot. The second slot holds one gun. Guns you own can be swapped in the shop, and bullets are sold separately.
 - Press 1 for the net and 2 for the gun. A click fires one pistol or rifle bullet. For the machine gun, a click starts firing and another click stops.
 - Animals have health and recover 1 HP every 2 seconds. Sharks and whales can be shot but not caught. A shot animal returns later and is not added to the journal.
 - Every price, reward, range, damage and health number is in `src/config/balance.js`.
@@ -104,7 +104,8 @@ The root `index.html` loads `src/main.js` and `src/style.css`.
 | `src/config/` | Balance settings and journal IDs |
 | `src/platform/` | Saves, mute and events for the site that hosts the game |
 | `src/data/` | Species catalog, field guide and fish shapes |
-| `public/` | Runtime textures and journal images |
+| `src/ui/` | Pages that open over the game |
+| `public/` | Runtime textures, journal images and shop pictures |
 | `tests/` | Unit tests and browser playthroughs |
 | `scripts/` | Asset preparation utilities |
 
@@ -118,7 +119,7 @@ Run commands from the project root.
 - `npm run test:unit` runs the unit tests without a browser.
 - `npm test` runs the unit tests and Playwright playthroughs using a local server and Google Chrome. It writes images to `screenshots/`.
 
-`scripts/assets.mjs` and `scripts/pack-fish.mjs` are optional packing utilities for the original PNGs, which are not required to play or build. The fish packer writes profiles to `src/data/fishShapes.json`.
+`scripts/shell-icons.mjs` and `scripts/shop-icons.mjs` redraw journal and shop pictures from the 3D models. `scripts/assets.mjs` and `scripts/pack-fish.mjs` are optional packing utilities for the original PNGs, which are not required to play or build. The fish packer writes profiles to `src/data/fishShapes.json`.
 
 ## Deployment
 

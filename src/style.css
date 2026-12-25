@@ -890,33 +890,6 @@ nav .goal-button svg {
 #slots .empty {
   border-style: dashed;
 }
-dialog.shop .item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 62px;
-}
-.shop .item > div {
-  flex: 1;
-}
-.shop .item small {
-  display: block;
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #abc7cf;
-}
-.shop .item .pill {
-  height: 40px;
-  padding: 0 14px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.shop .balance {
-  margin: 14px 0 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #ffe08a;
-}
 @media (max-width: 1400px) {
   #shop {
     width: 44px;
@@ -947,9 +920,6 @@ dialog.shop .item {
   }
   #slots {
     bottom: 188px;
-  }
-  .shop .item {
-    flex-wrap: wrap;
   }
 }
 
