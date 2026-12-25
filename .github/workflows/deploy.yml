@@ -1,0 +1,57 @@
+# Tests and builds the game for both sites. Pushes to main go live on GitHub
+# Pages. The CrazyGames build is kept as an artifact, to upload by hand at
+# https://developer.crazygames.com.
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npm run build:crazygames
+      # Uses the Chrome that comes with the runner.
+      - run: npm run test:sites
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      # The downloaded zip has index.html at its root, ready for CrazyGames.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aqua-crazygames
+          path: dist-crazygames
+          if-no-files-found: error
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # Let a running deployment finish, then deploy the newest one.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

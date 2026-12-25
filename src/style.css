@@ -158,8 +158,11 @@ nav button,
   white-space: nowrap;
   opacity: 0.9;
 }
+#ability:disabled {
+  opacity: 0.5;
+}
 #isle b {
-  font-size: 10px;
+  font-size: 11px;
   color: #ffda77;
 }
 #compass:after {

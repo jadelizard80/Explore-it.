@@ -284,4 +284,23 @@ export const balance = {
     healAmount: 1,
     healEvery: 2,
   },
+
+  // Right-click an animal within "range" metres to become it. You get its
+  // health, and speeds between "least" and "most" m/s that follow the way it
+  // moves. F uses its ability, again after "wait" seconds.
+  forms: {
+    range: 20,
+    least: [2, 5],
+    most: [7, 15],
+    sharkSpeed: { swim: 4, sprint: 13 },
+    wait: 4,
+    reach: 3.6, // Bites, from your eyes. Your body is ahead of them.
+    stingRadius: 3.4,
+    morayBite: 15,
+    sailfishStrike: 15,
+    meal: 10, // HP from eating an animal.
+    hideTime: 6, // Seconds without predators after ink, hiding or a flash.
+    dart: { seconds: 1.2, boost: 1.7 }, // Multiplies the sprint speed.
+    recover: 3, // Seconds without predators after losing a form.
+  },
 };

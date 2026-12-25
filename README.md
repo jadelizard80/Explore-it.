@@ -33,12 +33,13 @@ Depths, specimen measurements, rarity and swimming styles are gameplay settings.
 - You start with 100 HP and recover 1 HP per second of gameplay up to 100, even during attacks. Red sonar dots mark great barracudas, viperfish and sharks. After each bite, barracudas circle you before charging from a new angle. Sharks and viperfish back away before charging again. Sharks deal 40 damage per bite, barracudas 20 and viperfish 11. Sprint more than 11 m away to escape. Press Shift during a shot to drop the net. Fire the net at charging or retreating barracudas and viperfish to catch them and stop the attack. Sharks cannot be caught. At zero HP you respawn at the original Azure Atoll starting point, 6.2 m underwater, with 100 HP. You keep your net, guns, ammo, journal and sanctuary. If you have an active goal, you pay its penalty and receive a different goal of the same type. The sanctuary is safe.
 - Yellowfin tuna, wahoo and other fast open-water fish can burst sideways at 9 m/s. Approach slowly and lead the shot.
 - Barracudas and viperfish normally appear after 60–110 m of forward swimming. One in five dives can have an early viperfish in the deep. After an escape or catch, the same species needs another 175–255 m to reappear. Standard sharks stay at 50 m or shallower. Below 50 m the [bluntnose sixgill shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bluntnose-sixgill-shark/) patrols instead. Both are uncatchable. Shark patrols start after 145–195 m and recur after another 245–335 m.
-- Q pings sonar. Aim with the center dot. Click anywhere in the water, press Space or select Fire net to shoot straight ahead. The starting net reaches 15 m. Lead fast swimmers. The net travels at 15 m/s and retrieves the first catch automatically. A miss briefly retracts the net before you can shoot again.
+- Q pings sonar, unless you are an animal. Aim with the center dot. Click anywhere in the water, press Space or select Fire net to shoot straight ahead. The starting net reaches 15 m. Lead fast swimmers. The net travels at 15 m/s and retrieves the first catch automatically. A miss briefly retracts the net before you can shoot again.
 - Clams lie in clusters about every 20 m across the sand. Mussels and barnacles grow on the ledges and giant boulders and can be netted there. Each ledge has one common starfish and both brittle stars. The starfish climbs onto a mussel and takes 10 minutes to eat it. Mussels grow back after 20 minutes.
 - Common prawns gather in groups of six beneath low rock ledges. When a moray approaches, the group swims to a nearby rock. Watch from a few metres away and cast as one comes out to feed. The starter net can catch them.
 - The spotted moray eel hides under a rock ledge, darts out to hunt reef crabs, blue crabs, emerald crabs and lobsters, then returns to the same ledge. Wait for it to emerge before casting.
 - The day octopus sprays a cloud of ink when your net gets close. The ink clears after 4 seconds.
 - Look for emerald crabs, blue crabs, reef crabs and spiny lobsters walking on the sand and cleaner shrimp hovering above it. Six of each live on the reef. The crabs and lobsters walk several metres to each new destination and often rest under a rock ledge. When you or a predator comes near a lobster, it darts backwards with one to four flaps of its tail 70% of the time, runs away more slowly 28% of the time and burrows into the sand the other 2%. When nothing is close, lobsters also dig in or go under a rock to rest. A hidden lobster stays hidden while you are within 6 m and comes out after you leave. Use the journal to track an undiscovered species.
+- Right-click a fish or another sea animal within 20 m to become it. You get its health, swimming speed and an ability on F: a bite, a sting, ink, hiding, a flash, sonar or a dart. Your net and gun still work. Press Q to switch back. The animal then returns to the reef, and you have the health you had before. If it dies, you also turn back. Birds, pond animals, shells, snails and stars cannot be used, and fish cannot leave the water.
 - Press B to leave the sanctuary.
 - J opens the journal, except while a goal is open. Close the goal first. Select an undiscovered species to travel to its habitat and track it briefly. Look for the oarfish in Midnight Trench and the blobfish at 90 m.
 - Drag a catch to examine it. Both release and save record discoveries in this browser. A released animal stays where you caught it. A saved one leaves the reef. Saved fish have a separate journal label. All discovered species swim in the sanctuary.
@@ -86,6 +87,7 @@ The root `index.html` loads `src/main.js` and `src/style.css`.
 | `src/equipment/` | Fishing gear and guns |
 | `src/economy/` | Wallet and purchases |
 | `src/config/` | Balance settings and journal IDs |
+| `src/platform/` | Saves, mute and events for the site that hosts the game |
 | `src/data/` | Species catalog, field guide and fish shapes |
 | `public/` | Runtime textures and journal images |
 | `tests/` | Unit tests and browser playthroughs |
@@ -95,11 +97,22 @@ The root `index.html` loads `src/main.js` and `src/style.css`.
 
 Run commands from the project root.
 
-- `npm run build` writes the production site to `dist/`. Serve it over HTTP at the root of a site.
+- `npm run build` writes the website to `dist/`. Serve it over HTTP from any folder of a site.
+- `npm run build:crazygames` writes the CrazyGames version to `dist-crazygames/`. `npm run dev:crazygames` runs it locally with the SDK in test mode.
+- `npm run test:sites` opens both builds in Google Chrome from a subfolder. Build them first.
 - `npm run test:unit` runs the unit tests without a browser.
 - `npm test` runs the unit tests and Playwright playthroughs using a local server and Google Chrome. It writes images to `screenshots/`.
 
 `scripts/assets.mjs` and `scripts/pack-fish.mjs` are optional packing utilities for the original PNGs, which are not required to play or build. The fish packer writes profiles to `src/data/fishShapes.json`.
+
+## Deployment
+
+Both sites use the same code. Only the CrazyGames build loads the CrazyGames SDK, which stores saves in the player's account, reports when play starts and stops, and mutes the game when the site asks.
+
+`.github/workflows/deploy.yml` tests and builds both versions on every pull request and push to `main`.
+
+- **GitHub Pages:** pushes to `main` go live at <https://jadelizard80.github.io/Explore-it./>. This needs one setting, once: in the repository, open Settings → Pages and set Source to GitHub Actions.
+- **CrazyGames:** open the finished run under Actions, download `aqua-crazygames` and upload that zip in the [developer portal](https://developer.crazygames.com). Choose HTML5 and turn on Progress Save through the SDK's Data module. If it is off, saves stay in the browser.
 
 ## Scope
 

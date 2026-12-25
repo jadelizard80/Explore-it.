@@ -29,7 +29,7 @@ document.body.append(renderer.domElement);
 scene.add(camera);
 const tex = new T.TextureLoader();
 function load(name, onLoad) {
-  let t = tex.load("/" + name + ".webp", onLoad);
+  let t = tex.load(name + ".webp", onLoad);
   t.wrapS = t.wrapT = T.MirroredRepeatWrapping;
   return t;
 }

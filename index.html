@@ -90,7 +90,9 @@
               <path d="M12 22 2.5 12C-4 4 6-2 12 5c6-7 16 0 9.5 7Z" /></svg
             >HP</span
           >
-          <span><strong id="hp">100</strong> / 100</span>
+          <span
+            ><strong id="hp">100</strong> / <span id="max-hp">100</span></span
+          >
           <span class="health-track"><span id="health-fill"></span></span>
         </section>
         <div>
@@ -106,7 +108,9 @@
       </section>
       <div id="controls">
         <button id="action" class="primary"></button
-        ><button id="scan"><kbd>Q</kbd> Sonar</button
+        ><button id="scan"><kbd>Q</kbd> <span>Sonar</span></button
+        ><button id="ability" title="Use your ability (F)" hidden>
+          <kbd>F</kbd> <span></span></button
         ><button id="leave-park" hidden><kbd>B</kbd> Leave sanctuary</button>
       </div>
       <div id="slots">

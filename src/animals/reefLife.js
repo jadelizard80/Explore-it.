@@ -49,6 +49,16 @@ export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
     retreat: !!s.retreat,
   };
 }
+// Bodies for a player who turns into a shark, apart from the patrolling one.
+const bodies = {};
+export function sharkBody(sixgill) {
+  return (bodies[sixgill ? "deep" : "shallow"] ??= makeBody(sixgill));
+}
+function makeBody(sixgill) {
+  const body = sixgill ? sixgillModel() : fish(9);
+  scene.add(body);
+  return body;
+}
 export function dangerDots(ctx, player, yaw) {
   if (!shark.visible) return;
   const p = shark.position

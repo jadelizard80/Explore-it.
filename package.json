@@ -3,10 +3,13 @@
   "version": "1.0.0",
   "description": "AQUA — first-person reef exploration and angling",
   "scripts": {
-    "test": "node tests/test.mjs && node tests/test-shop.mjs && node tests/test-island.mjs",
+    "test": "node tests/test.mjs && node tests/test-shop.mjs && node tests/test-island.mjs && node tests/test-form.mjs",
     "test:unit": "node --test tests/*.test.mjs",
     "dev": "vite",
-    "build": "vite build"
+    "test:sites": "node tests/test-sites.mjs",
+    "build": "vite build",
+    "build:crazygames": "vite build --mode crazygames",
+    "dev:crazygames": "vite --mode crazygames"
   },
   "keywords": [],
   "author": "",
