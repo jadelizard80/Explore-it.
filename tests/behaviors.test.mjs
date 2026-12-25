@@ -2420,6 +2420,46 @@ test("Twenty minutes without moving lets both lobster species leave rock and san
   }
 });
 
+import { YELLOWFIN } from "../src/data/catalog.js";
+test("Yellowfin catch moving flying fish and sardines, then pause between meals", () => {
+  for (const id of [FLYINGFISH, SARDINE]) {
+    const tuna = createSwimmer([0, -3, 0, 2], YELLOWFIN);
+    const prey = createSwimmer([5, -2, 0, 0.4], id);
+    if (id === SARDINE) prey.leader = SARDINE;
+    prey.available = true;
+    assert.equal(hunt(tuna, [prey], 1), false);
+    tuna.hunger = 0;
+    for (let i = 0; i < 240 && !prey.meal; i++) {
+      prey.position.z += 1 / 60;
+      hunt(tuna, [prey], 1 / 60);
+    }
+    assert.equal(prey.meal?.by, "Yellowfin Tuna");
+    assert.ok(prey.meal.mouth.distanceTo(prey.position) < 0.34);
+    assert.ok(tuna.hunger >= 30 && tuna.hunger <= 55);
+    prey.meal = null;
+    assert.equal(hunt(tuna, [prey], 29), false);
+  }
+});
+
+test("Yellowfin spare leaders, protected fish and airborne flying fish", () => {
+  const tuna = createSwimmer([0, -3, 0, 2], YELLOWFIN);
+  const school = [SARDINE, MAHI, FLYINGFISH, FLYINGFISH].map((id) =>
+    createSwimmer([4, -1, 0, 0.4], id),
+  );
+  for (const f of school) f.available = true;
+  school[2].held = true;
+  school[3].position.y = 0.4;
+  tuna.hunger = 0;
+  assert.equal(hunt(tuna, school, 0.02), false);
+  school[3].position.y = -1;
+  for (let frame = 0; frame < 65 && !tuna.prey; frame++)
+    hunt(tuna, school, 1 / 60);
+  assert.equal(tuna.prey, school[3]);
+  school[3].position.y = 0.1;
+  assert.equal(hunt(tuna, school, 0.02), false);
+  assert.ok(!tuna.prey && !school[3].meal);
+});
+
 import { PISTOL, WATCHMAN, TIGER_PISTOL, YELLOW_WATCHMAN } from "../src/config/balance.js";
 import { denAt, gobyCount, movePair, updatePairs } from "../src/animals/burrowPairs.js";
 

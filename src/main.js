@@ -221,6 +221,7 @@ import {
   PRAWN,
   SAILFISH,
   MAHI,
+  YELLOWFIN,
   DOLPHIN,
   HUMPBACK,
   isCatchable,
@@ -2399,6 +2400,13 @@ function wildlife(inspect, dt, still) {
               f.position.y =
                 f.i === OCTOPUS ? -7.74 : Math.max(-7.8, f.position.y);
           }
+        } else if (f.i === YELLOWFIN) {
+          if (!park) scatter(f, flee);
+          const canHunt =
+            !park && !f.held && !f.panic && !f.wary && f.arrival >= 0.9;
+          if (!canHunt) f.prey = null;
+          if (!canHunt || !hunt(f, school, dt))
+            moveFish(f, dt, player, yaw, swimSpeed, park, swimView);
         } else if (f.i === STONEFISH) restOnSand(f, player, yaw);
         else if (hazards[f.i]) {
           moveFish(f, dt, player, yaw, swimSpeed, true, swimView);

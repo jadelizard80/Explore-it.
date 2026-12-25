@@ -156,6 +156,12 @@ export const balance = {
   // Three sardine schools, each with a random number of fish in this range. One
   // is small, one medium and one large. Sizes change when the game is reloaded.
   sardines: { schools: 3, perSchool: [10, 100] },
+  yellowfin: {
+    firstHunt: [12, 24],
+    betweenMeals: [30, 55],
+    range: 10,
+    burst: 7.5,
+  },
   sailfish: { depth: 3, perSchool: [4, 5], betweenStrikes: [5, 9] },
 
   // Dolphin pods and humpback whales. They visit after "first" metres of

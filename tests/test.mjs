@@ -37,14 +37,14 @@ try {
       });
   await wait(2300);
   await snap("dive");
+  // Seabirds may catch a flying fish first, so wait for a hunt under water.
   await p.waitForFunction(
-    () => document.querySelector("#toast").textContent.includes(" ate "),
+    () =>
+      /^(?:(Moray eel|Octopus) ate (Reef Crab|Blue Crab|Emerald Crab|Caribbean Spiny Lobster|American Lobster)|Sailfish ate Pacific Sardine)$/.test(
+        document.querySelector("#toast").textContent,
+      ),
     null,
     { timeout: 35000 },
-  );
-  assert.match(
-    await p.innerText("#toast"),
-    /^(?:(Moray eel|Octopus) ate (Reef Crab|Blue Crab|Emerald Crab|Caribbean Spiny Lobster|American Lobster)|Sailfish ate Pacific Sardine)$/,
   );
   await snap("reef-hunt");
   await p.click("#book");

@@ -354,6 +354,7 @@ for (const { entry } of suckers) {
 }
 // Species that some net can hold. Only these count towards the journal.
 export const isCatchable = (id) => balance.minimumNetRange[id] !== Infinity;
+export const YELLOWFIN = species.findIndex(([name]) => name === "Yellowfin Tuna");
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
 export function isPondAnimal(id) {
   return id === GOLDEN_KOI || id === FROG || id === TADPOLE;

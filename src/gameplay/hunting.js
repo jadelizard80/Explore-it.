@@ -1,7 +1,15 @@
 import { inSharkRange, limitShark, SIXGILL } from "../animals/sharkDepth.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
 import { MathUtils, Vector3 } from "three";
-import { isCrab, isLobster, shellfish } from "../data/catalog.js";
+import { balance } from "../config/balance.js";
+import {
+  FLYINGFISH,
+  SARDINE,
+  YELLOWFIN,
+  isCrab,
+  isLobster,
+  shellfish,
+} from "../data/catalog.js";
 import { hazards, MORAY, OCTOPUS } from "./hazards.js";
 import { isJelly } from "../animals/jellies.js";
 import { isPredator } from "../animals/predators.js";
@@ -14,6 +22,13 @@ function suitable(h, f, shark) {
   if (shark && !inSharkRange(h, f.position.y)) return false;
   if (!f.available || f.sheltered || f.buried || f.meal || f.arrival < 0.9)
     return false;
+  if (h.i === YELLOWFIN)
+    return (
+      !f.held &&
+      !f.unlock &&
+      f.position.y < 0 &&
+      (f.i === FLYINGFISH || (f.i === SARDINE && f.leader !== undefined))
+    );
   if (h.i === MORAY || h.i === OCTOPUS) return isCrab(f.i) || isLobster(f.i);
   return edible(f);
 }
@@ -31,7 +46,7 @@ export function edible(f) {
     !hazards[f.i] &&
     !isJelly(f.i) &&
     !isPredator(f.i) &&
-    (f.i !== 8 || f.leader !== undefined)
+    (f.i !== SARDINE || f.leader !== undefined)
   );
 }
 
@@ -149,7 +164,10 @@ export function moveMoray(eel, school, player, dt, canHunt) {
 // target. An unsuccessful chase times out rather than teleporting the prey.
 export function hunt(h, school, dt, shark = false) {
   const octopus = h.i === OCTOPUS;
-  const range = shark ? 10 : 7;
+  const tuna = h.i === YELLOWFIN;
+  const range = tuna ? balance.yellowfin.range : shark ? 10 : 7;
+  if (tuna && h.hunger === undefined)
+    h.hunger = random(...balance.yellowfin.firstHunt);
   if (h.hunger === undefined)
     h.hunger = shark ? random(1.5, 4) : octopus ? random(10, 14) : random(4, 8);
   h.hunger -= dt;
@@ -160,7 +178,7 @@ export function hunt(h, school, dt, shark = false) {
       h.hunger = 1;
       return false;
     }
-    h.pursuit = shark ? 4 : 6;
+    h.pursuit = shark || tuna ? 4 : 6;
   }
   const prey = h.prey;
   const delta = prey.position.clone().sub(h.position);
@@ -171,7 +189,7 @@ export function hunt(h, school, dt, shark = false) {
     delta.length() > range + 2
   ) {
     h.prey = null;
-    h.hunger = random(2, 4);
+    h.hunger = tuna ? random(5, 10) : random(2, 4);
     return false;
   }
   const yaw = Math.atan2(delta.z, -delta.x);
@@ -187,7 +205,13 @@ export function hunt(h, school, dt, shark = false) {
     Math.sin(h.heading) * Math.cos(h.incline),
   );
   const reach = shark ? h.size * 0.43 : h.size * (octopus ? 0.22 : 0.44);
-  const speed = shark ? 6.6 : octopus ? 1.42 : 3.5;
+  const speed = tuna
+    ? balance.yellowfin.burst
+    : shark
+      ? 6.6
+      : octopus
+        ? 1.42
+        : 3.5;
   h.speed = damp(h.speed, speed * alignment, 6, dt);
   h.position.addScaledVector(
     forward,
@@ -198,6 +222,7 @@ export function hunt(h, school, dt, shark = false) {
     limitShark(h);
   } else
     h.position.y = Math.max(SAND_Y + (octopus ? 0.26 : 0.19), h.position.y);
+  if (tuna) h.position.y = Math.min(h.position.y, -0.35);
   const mouth = h.position.clone().addScaledVector(forward, reach);
   if (
     alignment > 0.85 &&
@@ -206,16 +231,22 @@ export function hunt(h, school, dt, shark = false) {
     prey.meal = {
       mouth,
       elapsed: 0,
-      by: shark
-        ? h.sixgill
-          ? SIXGILL
-          : "Shark"
-        : octopus
-          ? "Octopus"
-          : "Moray eel",
+      by: tuna
+        ? "Yellowfin Tuna"
+        : shark
+          ? h.sixgill
+            ? SIXGILL
+            : "Shark"
+          : octopus
+            ? "Octopus"
+            : "Moray eel",
     };
     h.prey = null;
-    h.hunger = shark ? random(14, 22) : random(22, 36);
+    h.hunger = tuna
+      ? random(...balance.yellowfin.betweenMeals)
+      : shark
+        ? random(14, 22)
+        : random(22, 36);
     h.speed = 0.12;
     h.decision = 0;
   }
