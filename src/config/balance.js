@@ -322,11 +322,13 @@ export const balance = {
     },
   },
 
-  // Sharks and the great barracuda stay in the water around you. After each
-  // bite, and every "again" seconds once you are more than 11 m away, they lose
-  // interest with a chance of "loseInterest". Beyond "lost" metres they always
-  // do. They then leave you alone for "calm" seconds.
-  hunters: { loseInterest: 0.3, again: 4, lost: 28, calm: [40, 70] },
+  // Each new shark wants to kill you with a chance of "sharkChance", and then
+  // it never gives up. All other sharks leave you alone.
+  // The great barracuda can lose interest. After each bite, and every "again"
+  // seconds once you are more than 11 m away, it does so with a chance of
+  // "loseInterest". Beyond "lost" metres it always does. It then leaves you
+  // alone for "calm" seconds.
+  hunters: { sharkChance: 0.2, loseInterest: 0.3, again: 4, lost: 28, calm: [40, 70] },
 
   // At night, fish from the slope and trench swim up to between "reef" metres
   // deep. Fish from the abyss rise to "share" of their usual depth. Each one

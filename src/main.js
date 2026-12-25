@@ -2863,7 +2863,7 @@ function loop(now) {
     if (hunter) stopHunt(hunter);
     hunter = null;
   }
-  // Sharks lose you once you are on land.
+  // A shark cannot follow you onto land. A hostile one waits in the water.
   if (isAbove() && !isAfloat() && activeShark()?.alert)
     loseInterest(activeShark(), player);
   const threat = reefLife(
@@ -2922,11 +2922,10 @@ function loop(now) {
   moveInk(dt, inspect || isAbove());
   moveSpouts(dt, inspect || player.y < SAND_Y);
   if (attacker && attacker === hunter) takeDamage(attacker.i);
-  for (const f of [school[BARRACUDA], activeShark()]) {
-    if (!f?.gaveUp) continue;
-    f.gaveUp = false;
-    if (hp && !inspect)
-      toast((f.i === BARRACUDA ? species[f.i][0] : threat.name ?? "Shark") + " lost interest in you", 2);
+  const barracuda = school[BARRACUDA];
+  if (barracuda.gaveUp) {
+    barracuda.gaveUp = false;
+    if (hp && !inspect) toast(species[BARRACUDA][0] + " lost interest in you", 2);
   }
   if (threat.hit && activeShark())
     takeDamage(threat.name === SIXGILL ? SIXGILL : "shark", BITE.shark);

@@ -473,7 +473,10 @@ function swimPatrol(s, player, dt) {
   s.phase += dt * 0.34;
   const inRange = inSharkRange(s, player.y) && sameWater(p, player);
   if (!inRange && s.alert) loseInterest(s, player);
-  const attack = inRange && pursue(s, player, dt, true);
+  const hunts = s.hostile && inRange;
+  const attack = hunts && pursue(s, player, dt, true);
+  // Otherwise pursue() counts this down.
+  if (!hunts) s.cooldown = Math.max(0, s.cooldown - dt);
   if (attack) {
     s.prey = null;
     s.pitch = s.incline;
@@ -523,11 +526,13 @@ export function scheduleShark(travel = 0) {
     active: null,
   };
 }
-// A shark stays until the diver has left it far behind.
-export function rareShark(schedule, travel, player, yaw) {
+// A shark stays until the diver has left it far behind. Most sharks leave the
+// diver alone. The others never give up.
+export function rareShark(schedule, travel, player, yaw, roll = Math.random) {
   let s = schedule.active;
   if (!s && travel >= schedule.next) {
     s = patrols()[0];
+    s.hostile = roll() < balance.hunters.sharkChance;
     s.sixgill = player.y < -SHARK_LIMIT;
     s.size = s.sixgill ? 4.6 : player.y < -18 ? 4.2 : 3.4;
     s.home.set(
@@ -544,7 +549,7 @@ export function rareShark(schedule, travel, player, yaw) {
     schedule.active = s;
   }
   if (!s) return null;
-  if (!s.alert && outOfSight(s, player)) {
+  if (outOfSight(s, player)) {
     Object.assign(schedule, scheduleShark(travel));
     return null;
   }

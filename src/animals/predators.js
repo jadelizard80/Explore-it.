@@ -40,8 +40,8 @@ export function turnFromKelp(f, player, random = Math.random) {
   return true;
 }
 
-// Predators that stay in the water turn away at the edge instead, and lose
-// interest in a diver inside.
+// Predators that stay in the water turn away at the edge instead, and break
+// off the chase of a diver inside.
 export function stayOutOfKelp(f, player, random = Math.random) {
   const p = f.position;
   const depth = insideForest(p.x, p.z);
@@ -95,11 +95,14 @@ export function stopHunt(f) {
 // How far it swims off after losing interest.
 const LEAVE = 14;
 // Sharks and the great barracuda do not vanish when a chase ends. They swim
-// away from the diver and stay calm for a while.
+// away from the diver, and the barracuda stays calm for a while. A hostile
+// shark only breaks off, and attacks again as soon as it can reach the diver.
 export function loseInterest(f, player) {
-  if (f.alert) f.gaveUp = true; // Shown to the player once.
+  if (!f.hostile) {
+    if (f.alert) f.gaveUp = true; // Shown to the player once.
+    f.calm = MathUtils.randFloat(...balance.hunters.calm);
+  }
   stopHunt(f);
-  f.calm = MathUtils.randFloat(...balance.hunters.calm);
   f.doubt = 0;
   const p = f.position;
   const dx = p.x - player.x,
@@ -140,15 +143,16 @@ function circleDiver(f, player) {
 }
 
 // A bite starts a distinct retreat so contact cannot hurt every frame.
+// "shark" is for hostile sharks only. The others never hunt the diver.
 export function pursue(f, player, dt, shark = false, roll = Math.random) {
   const p = f.position;
   const distance = p.distanceTo(player);
   f.cooldown = Math.max(0, (f.cooldown || 0) - dt);
-  const stays = shark || f.i === BARRACUDA;
+  const stays = !shark && f.i === BARRACUDA;
   const { loseInterest: chance, again, lost } = balance.hunters;
   f.calm = Math.max(0, (f.calm || 0) - dt);
   f.doubt = Math.max(0, (f.doubt || 0) - dt);
-  if (f.alert && distance > 11) {
+  if (f.alert && distance > 11 && !shark) {
     if (!stays) stopHunt(f);
     else if (distance > lost) loseInterest(f, player);
     else if (!f.doubt) {
@@ -157,7 +161,10 @@ export function pursue(f, player, dt, shark = false, roll = Math.random) {
     }
   }
   if (!f.alert) {
-    if (f.cooldown || f.calm || distance > (shark ? 8.5 : 7)) return null;
+    // A shark that has noticed the diver once finds them again anywhere.
+    const notices = shark ? (f.hunting ? Infinity : 8.5) : 7;
+    if (f.cooldown || f.calm || distance > notices) return null;
+    f.hunting = shark;
     f.alert = 0;
     f.panic = 0;
   }

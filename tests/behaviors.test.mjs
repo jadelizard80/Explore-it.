@@ -80,9 +80,9 @@ test("Swimming forward unlocks distinct individuals and full sardine schools", (
   );
   assert.ok(gaps.reduce((sum, g) => sum + g, 0) / gaps.length > 0.25);
 });
-test("A shark warns before catching a stationary diver, and loses a diver sprinting away", () => {
+test("A shark warns before catching a stationary diver, and follows a diver sprinting away", () => {
   for (const escape of [false, true]) {
-    const shark = patrols()[0];
+    const shark = { ...patrols()[0], hostile: true };
     const player = new Vector3(0, -6, -7);
     let warned = false,
       hit = false;
@@ -97,7 +97,7 @@ test("A shark warns before catching a stationary diver, and loses a diver sprint
     }
     assert.ok(warned);
     assert.equal(hit, !escape);
-    if (escape) assert.equal(shark.alert, 0);
+    if (escape) assert.ok(shark.alert && shark.position.distanceTo(player) > 20);
   }
 });
 import { scheduleShark, rareShark, crawl } from "../src/gameplay/encounters.js";
@@ -307,8 +307,10 @@ test("Predators hit once per charge and retreat before attacking again", () => {
     }
     assert.equal(hp, 0);
     player.z = 40;
-    assert.equal(pursue(f, player, 0.05), null);
-    assert.equal(f.alert, 0);
+    // Only a shark keeps coming.
+    const shark = id === "shark";
+    assert.equal(!!pursue(f, player, 0.05, shark), shark);
+    assert.equal(!!f.alert, shark);
   }
 });
 test("Fast open-water fish burst away earlier than reef fish", () => {
@@ -1009,7 +1011,7 @@ test("Sardines, threats and large fish stay outside rock cracks even when startl
 test("Sharks patrol their own side of 50 m and break off cross-boundary chases", () => {
   for (const depth of [49, 50, 50.01, 70, 100]) {
     const player = new Vector3(0, -depth, 0);
-    const s = rareShark(scheduleShark(), 200, player, 0);
+    const s = rareShark(scheduleShark(), 200, player, 0, () => 0);
     assert.equal(s.sixgill, depth > 50);
     const checkDepth = () =>
       assert.ok(
@@ -2814,61 +2816,103 @@ test("One blue crab pinch in 100 takes 2 HP and the rest take nothing", () => {
   assert.equal(hits.filter((damage) => damage === 0).length, 990);
 });
 
-import { outOfSight, stayOutOfKelp } from "../src/animals/predators.js";
+import { loseInterest, outOfSight, stayOutOfKelp } from "../src/animals/predators.js";
 const newHunter = (shark) =>
-  shark ? { ...patrols()[0], size: 3.4 } : createSwimmer([0, -5, -5, 1.5], BARRACUDA);
-test("Sharks and barracudas lose interest after 30% of bites, and stay in the water", () => {
-  for (const shark of [true, false]) {
-    let left = 0;
-    for (let n = 0; n < 100; n++) {
-      const f = newHunter(shark);
-      f.position.set(0, -5, -5);
-      const player = new Vector3(0, -5, 0);
-      let bites = 0, rolls = 0;
-      const roll = () => { rolls++; return n / 100; };
-      for (let i = 0; i < 1500 && bites < 2 && !f.calm; i++)
-        if (pursue(f, player, 0.02, shark, roll) === "hit") bites++;
-      assert.equal(rolls, 1);
-      if (bites === 2) continue;
-      left++;
-      assert.ok(f.gaveUp && !f.alert);
-      // It ignores a diver right beside it for a while, then may attack again.
-      const { calm } = balance.hunters;
-      assert.ok(f.calm >= calm[0] && f.calm <= calm[1]);
-      f.position.set(0, -5, -5);
-      let quiet = 0;
-      while (pursue(f, player, 0.1, shark, roll) === null) quiet += 0.1;
-      assert.ok(quiet >= calm[0] - 0.2 && quiet <= calm[1] + 0.2, String(quiet));
-    }
-    assert.equal(left, 30);
-  }
-});
-test("A diver who outswims a shark or barracuda is followed until it loses interest", () => {
-  for (const shark of [true, false]) {
-    const f = newHunter(shark);
+  shark ? { ...patrols()[0], size: 3.4, hostile: true } : createSwimmer([0, -5, -5, 1.5], BARRACUDA);
+test("Barracudas lose interest after 30% of bites, and stay in the water", () => {
+  let left = 0;
+  for (let n = 0; n < 100; n++) {
+    const f = newHunter(false);
     f.position.set(0, -5, -5);
     const player = new Vector3(0, -5, 0);
-    pursue(f, player, 0.02, shark, () => 1);
-    let rolls = 0;
-    for (let time = 0; time < 9; time += 0.02) {
-      // Keep the diver just out of reach.
-      player.z = f.position.z + 15;
-      assert.equal(pursue(f, player, 0.02, shark, () => (rolls++, 0.3)), "chase");
-    }
-    assert.equal(rolls, 3, "One roll on leaving and one every 4 seconds");
-    for (let time = 0; time < 5 && f.alert; time += 0.02) {
-      player.z = f.position.z + 15;
-      pursue(f, player, 0.02, shark, () => 0.29);
-    }
-    assert.ok(!f.alert && f.calm);
-    // It swims away from the diver.
-    assert.ok(f.home.distanceTo(player) > f.position.distanceTo(player) + 10);
+    let bites = 0, rolls = 0;
+    const roll = () => { rolls++; return n / 100; };
+    for (let i = 0; i < 1500 && bites < 2 && !f.calm; i++)
+      if (pursue(f, player, 0.02, false, roll) === "hit") bites++;
+    assert.equal(rolls, 1);
+    if (bites === 2) continue;
+    left++;
+    assert.ok(f.gaveUp && !f.alert);
+    // It ignores a diver right beside it for a while, then may attack again.
+    const { calm } = balance.hunters;
+    assert.ok(f.calm >= calm[0] && f.calm <= calm[1]);
+    f.position.set(0, -5, -5);
+    let quiet = 0;
+    while (pursue(f, player, 0.1, false, roll) === null) quiet += 0.1;
+    assert.ok(quiet >= calm[0] - 0.2 && quiet <= calm[1] + 0.2, String(quiet));
   }
+  assert.equal(left, 30);
+});
+test("A diver who outswims a barracuda is followed until it loses interest", () => {
+  const f = newHunter(false);
+  f.position.set(0, -5, -5);
+  const player = new Vector3(0, -5, 0);
+  pursue(f, player, 0.02, false, () => 1);
+  let rolls = 0;
+  for (let time = 0; time < 9; time += 0.02) {
+    // Keep the diver just out of reach.
+    player.z = f.position.z + 15;
+    assert.equal(pursue(f, player, 0.02, false, () => (rolls++, 0.3)), "chase");
+  }
+  assert.equal(rolls, 3, "One roll on leaving and one every 4 seconds");
+  for (let time = 0; time < 5 && f.alert; time += 0.02) {
+    player.z = f.position.z + 15;
+    pursue(f, player, 0.02, false, () => 0.29);
+  }
+  assert.ok(!f.alert && f.calm);
+  // It swims away from the diver.
+  assert.ok(f.home.distanceTo(player) > f.position.distanceTo(player) + 10);
   // Viperfish still give up at once.
   const viper = createSwimmer([0, -5, -5, 0.6], VIPERFISH);
   pursue(viper, new Vector3(0, -5, 0), 0.02);
   assert.equal(pursue(viper, new Vector3(0, -5, 8), 0.02), null);
   assert.ok(!viper.calm && viper.cooldown);
+});
+test("One shark in five wants to kill the diver, and the others never do", () => {
+  let hostile = 0;
+  for (let n = 0; n < 100; n++) {
+    const player = new Vector3(0, -5, 0);
+    const s = rareShark(scheduleShark(), 200, player, 0, () => n / 100);
+    player.copy(s.position).x += 4;
+    if (s.hostile) hostile++;
+    let hits = 0;
+    for (let i = 0; i < 600; i++) {
+      if (patrol(s, player, 0.02)) hits++;
+      if (!s.hostile) assert.ok(!s.alert && !s.gaveUp);
+    }
+    assert.equal(hits > 0, s.hostile);
+    // Sharks also go back to hunting fish after losing a hidden diver.
+    if (s.hostile) continue;
+    s.cooldown = 3;
+    for (let i = 0; i < 160; i++) patrol(s, player, 0.02);
+    assert.equal(s.cooldown, 0);
+  }
+  assert.equal(hostile, 20);
+});
+test("A shark that wants to kill the diver never gives up", () => {
+  const s = newHunter(true);
+  s.position.set(0, -5, -5);
+  const player = new Vector3(0, -5, 0);
+  let bites = 0;
+  for (let time = 0; time < 200; time += 0.02) if (patrol(s, player, 0.02)) bites++;
+  assert.ok(bites > 30, String(bites));
+  // It follows a diver who is far ahead.
+  player.z = s.position.z + 50;
+  for (let time = 0; time < 10; time += 0.02) patrol(s, player, 0.02);
+  assert.ok(s.alert && s.position.distanceTo(player) < 25, String(s.position.distanceTo(player)));
+  // Under the rock it cannot follow, but it comes back for the diver.
+  player.y = -20;
+  for (let time = 0; time < 8; time += 0.02) assert.ok(!patrol(s, player, 0.02));
+  assert.ok(!s.alert && !s.gaveUp && !s.calm);
+  player.y = -5;
+  patrol(s, player, 0.02);
+  assert.ok(s.alert);
+  // Leaving the water works the same way.
+  loseInterest(s, player);
+  assert.ok(!s.alert && !s.gaveUp);
+  bites = 0;
+  for (let time = 0; time < 30; time += 0.02) if (patrol(s, player, 0.02)) bites++;
+  assert.ok(bites > 2);
 });
 test("Hunters only leave the reef where nobody can see them", () => {
   const f = newHunter(false), player = new Vector3(0, -5, 0);
@@ -2903,7 +2947,7 @@ test("Sharks and barracudas turn away at the kelp instead of vanishing", () => {
       }
       assert.ok(f.position.distanceTo(before) < 0.1, "No jump at the edge");
       assert.ok(insideForest(f.position.x, f.position.z) <= 1e-6);
-      assert.ok(!f.alert && f.calm && f.home.z < 320);
+      assert.ok(!f.alert && !!f.calm !== shark && f.home.z < 320);
       f.position.z = 330.05;
       assert.ok(stayOutOfKelp(f, player, roll));
       assert.equal(rolls, 1);
