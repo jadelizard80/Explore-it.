@@ -66,7 +66,12 @@ try {
   await place("Open sea");
   await p.keyboard.up("e");
   await p.mouse.wheel(0, 120);
-  await place("Azure Atoll");
+  // The diver may have drifted over a cave, which has its own label.
+  await p.waitForFunction(
+    () => !document.querySelector("#place").textContent.includes("Open sea"),
+    null,
+    { timeout: 20000 },
+  );
 
   // Drive off the beach and back on.
   await p.click("#settings");

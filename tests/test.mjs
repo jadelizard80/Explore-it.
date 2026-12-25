@@ -53,13 +53,16 @@ try {
   await p.waitForSelector("#tag");
   await snap("stonefish-sand");
   await p.keyboard.down("w");
-  await p.waitForFunction(
-    () => document.querySelector("#hp").textContent === "42",
+  // Read the message in the same frame. Venom replaces it a second later.
+  const sting = await p.waitForFunction(
+    () =>
+      document.querySelector("#hp").textContent === "42" &&
+      document.querySelector("#toast").textContent,
     null,
     { timeout: 10000 },
   );
   await p.keyboard.up("w");
-  assert.match(await p.innerText("#toast"), /Stonefish.*60 HP/);
+  assert.match(await sting.jsonValue(), /Stonefish.*60 HP/);
   await wait(600);
   assert.equal(await p.innerText("#hp"), "42");
   assert.match(
