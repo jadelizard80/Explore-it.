@@ -33,10 +33,12 @@ export function canDigAt(id, x, z) {
   );
 }
 
-// A lobster that is already hidden waits for the diver to leave.
+// Hidden crabs and lobsters wait for the diver to leave.
 export function waitsForDiver(f, player) {
+  if (isCrab(f.i)) return f.position.distanceTo(player) < balance.crabs.notice;
   return (
     isLobster(f.i) &&
+    !f.diverStill &&
     f.position.distanceTo(player) < balance.lobsters.stayHidden
   );
 }
@@ -63,7 +65,9 @@ export function burrow(f, dt, player, chased = false) {
     // Lobsters dig when they are calm, and rarely to escape. See
     // lobsterEscape.js.
     const escaping = f.reaction === "burrow";
-    if (isLobster(f.i) && !escaping && (f.reaction || chased)) return false;
+    if (isCrab(f.i) && f.noticedDiver && !escaping && !chased) return false;
+    if (isLobster(f.i) && !escaping && (f.diverStill || f.reaction || chased))
+      return false;
     if ((distance > 16 && !escaping) || p.y > SAND_Y + 1.65) return false;
     if (!escaping && f.digDelay > 0 && !(f.digDelay < 6 && (chased || distance < 2.55)))
       return false;

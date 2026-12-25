@@ -358,7 +358,8 @@ export function placeAhead(f, player, yaw) {
   f.crack = null;
   f.refuge = null;
   f.sheltered = f.walking = f.cover = false;
-  f.reaction = f.escape = null;
+  f.reaction = f.escape = f.display = null;
+  f.noticedDiver = false;
   const ahead = random(9, LINE_METRES - 1),
     side = random(-6, 6);
   f.home.x = player.x + Math.sin(yaw) * ahead + Math.cos(yaw) * side;

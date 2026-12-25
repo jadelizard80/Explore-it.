@@ -2,6 +2,7 @@ import { balance } from "../config/balance.js";
 
 // Small steep islands. Nothing here touches the renderer, so navigation,
 // animals and the visible terrain all share the same shape.
+export const UNDERWATER_ISLAND_RANGE = 45;
 export const AFLOAT = 0.6, // Eye height while floating.
   EYE = 1.1; // Eye height above dry land.
 // Distances from the centre before the coastline's wobble is applied.

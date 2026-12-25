@@ -219,6 +219,7 @@ export const balance = {
 
   // Blue, reef and emerald crabs. Distances are in metres, times in seconds.
   crabs: {
+    notice: 2.65,
     walk: [3, 8], // Distance to each new destination on the reef.
     pause: [1, 4], // Rest after a walk.
     speed: 0.4,
@@ -227,6 +228,21 @@ export const balance = {
     perRock: 5, // Crabs that can share a ledge, up to five.
     rest: [25, 50], // Time under a rock by choice.
     hide: [10, 18], // Time under a rock after a scare.
+    // A blue crab that notices you raises its claws with this chance. It holds
+    // them up for "seconds" or until you "leave", backs away within "retreat",
+    // and pinches within "reach", at most once in "every" seconds.
+    display: {
+      chance: 0.4,
+      seconds: [8, 14],
+      leave: 3.4,
+      retreat: 1.6,
+      speed: 0.3,
+      reach: 0.8,
+      every: 1.8,
+      // Most pinches do not hurt.
+      hurtChance: 0.01,
+      damage: 2,
+    },
   },
   // Spiny and American lobsters, with similar settings to the crabs. They
   // go under rocks only when nothing is close.
@@ -242,6 +258,7 @@ export const balance = {
     // A hidden lobster stays hidden while the diver is this close, and comes
     // out this many seconds or more after the diver leaves.
     stayHidden: 6,
+    stillSeconds: 20 * 60,
     comeOut: 2,
     // When the diver or a predator comes within "notice" metres, a lobster
     // darts away 70% of the time and burrows 2% of the time. Otherwise it

@@ -2,6 +2,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { lilyPads } from "../animals/pondLife.js";
 import {
+  UNDERWATER_ISLAND_RANGE,
   BANK,
   BASE,
   POND,
@@ -431,7 +432,7 @@ export function createIslands(scene, sand, common, water, sky) {
     const away = Math.hypot(x - island.x, z - island.z);
     sea.visible = !hide && y > -12;
     sea.position.set(x, 0, z);
-    group.visible = !hide && y > -12 && away < (above ? HORIZON : 45);
+    group.visible = sea.visible && away < (above ? HORIZON : UNDERWATER_ISLAND_RANGE);
     if (shown === island.key || !sea.visible) return;
     isle.value.set(island.x, island.z, island.seed);
     if (!group.visible) return;

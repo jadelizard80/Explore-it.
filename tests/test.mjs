@@ -457,13 +457,20 @@ try {
     [77, "Queen Scallop"],
     [78, "Acorn Barnacle"],
   ]) {
-    // Another animal can swim into the net's path, so aim again if it does.
+    // Another animal can swim into the net's path, and a lobster can dash
+    // away from it, so aim again if that happens.
     for (let attempt = 0; attempt < 6; attempt++) {
       await p.click('[data-id="' + id + '"]');
       await p.click("#teleport");
       await p.waitForSelector("#tag");
       await p.keyboard.press("Space");
-      await p.waitForSelector("#examine", { timeout: 10000 });
+      const caught = await p
+        .waitForSelector("#examine", { timeout: 6000 })
+        .catch(() => null);
+      if (!caught) {
+        await p.click("#book");
+        continue;
+      }
       if ((await p.innerText("#examine h1")) === name) break;
       await p.click("#release");
       await p.click("#book");

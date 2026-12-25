@@ -1,6 +1,13 @@
+import { pinchDamage } from "./animals/crabReaction.js";
+import { BLUE_CRAB } from "./data/catalog.js";
 import { stingEffect, stingLeft, tickSting } from "./gameplay/hazards.js";
 import { crawlOnCoral } from "./animals/frogfish.js";
-import { reactToDanger } from "./animals/lobsterEscape.js";
+import {
+  reactCrab,
+  reactToDanger,
+  relaxLobster,
+  trackStillness,
+} from "./animals/lobsterEscape.js";
 import { FROGFISH } from "./data/catalog.js";
 import { isSnail } from "./animals/snails.js";
 import { makeSnail } from "./models/snailModel.js";
@@ -54,6 +61,7 @@ import { makeDolphin, makeHumpback } from "./models/cetaceanModels.js";
 import { makeBird } from "./models/birdModel.js";
 import {
   SHORE,
+  UNDERWATER_ISLAND_RANGE,
   groundAt,
   islandLimit,
   nearestIsland,
@@ -367,6 +375,7 @@ const positions = [
   [0.34, -7.88, -4.35, 0.25],
   ...additionalSpawns(),
 ];
+let checkStillness = trackStillness(player);
 let school = population(positions);
 let sailfishHunt = createSailfishHunt(school);
 let pods = createPods(school);
@@ -495,6 +504,7 @@ function toast(text, duration = 2) {
 function deathCause(id) {
   const name = attackerName(id).toLowerCase();
   const animal = (/^[aeiou]/.test(name) ? "an " : "a ") + name;
+  if (id === BLUE_CRAB) return "a pinch from " + animal;
   return hazards[id] ? "touching " + animal : "a bite from " + animal;
 }
 function showDeath(id, failedGoal, lost) {
@@ -676,6 +686,7 @@ function reset(depth = -spawn.y) {
   $("warning").hidden = true;
   tracked = -1;
   player.copy(spawn).setY(-depth);
+  checkStillness = trackStillness(player);
   yaw = pitch = ping = 0;
   state("idle");
   flash();
@@ -1236,6 +1247,7 @@ function shootBullet(gun) {
   } else killFish(hit, index, name);
 }
 function scare(f) {
+  f.display = null;
   if (f.chase || f.seabird || f.i === FROGFISH) return;
   if (f.shore) {
     hideCrab(f);
@@ -1258,6 +1270,7 @@ function killFish(f, i, name) {
 }
 // End whatever an animal is doing before it leaves the reef.
 function detach(f, i) {
+  f.display = null;
   if (f.dig) leaveSand(f);
   if (hunter === f) {
     stopHunt(f);
@@ -1812,7 +1825,7 @@ function swim(dt) {
 }
 const swimView = new T.Frustum();
 const viewProjection = new T.Matrix4();
-function wildlife(inspect, dt) {
+function wildlife(inspect, dt, still) {
   swimView.setFromProjectionMatrix(
     viewProjection.multiplyMatrices(
       camera.projectionMatrix,
@@ -1823,6 +1836,11 @@ function wildlife(inspect, dt) {
   const above = isAbove() && !inspect,
     afloat = above && isAfloat(),
     island = nearestIsland(player.x, player.z);
+  // Horseshoe crabs live on submerged sand and can be seen from either side
+  // of the waterline. Keep them within the island terrain's draw range.
+  const nearShore =
+    player.y > SAND_Y &&
+    Math.hypot(player.x - island.x, player.z - island.z) < UNDERWATER_ISLAND_RANGE;
   animals.forEach((a, i) => {
     const f = school[i];
     covers[i]?.(f, false);
@@ -1835,6 +1853,7 @@ function wildlife(inspect, dt) {
       a.visible = false;
       return;
     }
+    const shoreVisible = above || (f.i === HORSESHOE_CRAB && nearShore);
     if (f.meal && !inspect) {
       if (f.dig) leaveSand(f);
       if (f.chase) release(f);
@@ -1845,7 +1864,7 @@ function wildlife(inspect, dt) {
         a.visible =
           !saved &&
           elapsed < swallowTime &&
-          (isPondAnimal(f.i) || f.shore ? above : above === mouth.y > 0);
+          (f.shore ? shoreVisible : isPondAnimal(f.i) ? above : above === mouth.y > 0);
         if (a.visible) {
           if (
             !shot &&
@@ -1902,7 +1921,7 @@ function wildlife(inspect, dt) {
       oldZ = f.position.z;
     if (f.shore && !inspect) {
       const caught = i === target && stage === "capture";
-      a.visible = caught || (above && (!park || !!record[f.i]));
+      a.visible = caught || (shoreVisible && (!park || !!record[f.i]));
       if (!a.visible || caught) return;
       moveCrab(f, dt, player, island, tracked === i);
       if (isCrab(f.i)) stepCrab(a, f, oldX, oldZ, dt);
@@ -2029,21 +2048,28 @@ function wildlife(inspect, dt) {
       return;
     }
     const chased = school[MORAY].prey === f || school[OCTOPUS].prey === f;
+    if (chased) f.display = null;
+    // Claws are down in the journal.
+    if (inspect && isCrab(f.i)) a.userData.walk(0, 1, t);
+    if (!inspect && !caught && isLobster(f.i)) relaxLobster(f, player, still);
     const escaping =
       !inspect &&
       !caught &&
-      isLobster(f.i) &&
-      reactToDanger(f, dt, [
-        player,
-        ...[MORAY, OCTOPUS]
-          .filter((id) => animals[id].visible && !school[id].sheltered)
-          .map((id) => school[id].position),
-      ]);
+      (isCrab(f.i)
+        ? reactCrab(f, dt, player)
+        : isLobster(f.i) &&
+          reactToDanger(f, dt, [
+            ...(f.diverStill ? [] : [player]),
+            ...[MORAY, OCTOPUS]
+              .filter((id) => animals[id].visible && !school[id].sheltered)
+              .map((id) => school[id].position),
+          ]));
     const seekingCover =
       !inspect &&
       !escaping &&
       !caught &&
       !f.dig &&
+      f.reaction !== "burrow" &&
       f.i !== PRAWN &&
       (isCrab(f.i) || shellfish(f.i)) &&
       takeCover(f, dt, player, chased, school);
@@ -2055,7 +2081,7 @@ function wildlife(inspect, dt) {
       burrow(f, dt, player, chased);
     if (isCrab(f.i)) {
       if (a.userData.shadow) a.userData.shadow.visible = !inspect && !caught;
-      if (!inspect && !caught && !seekingCover && !digging)
+      if (!inspect && !caught && !escaping && !seekingCover && !digging)
         crawl(f, dt, player, yaw, tracked === i);
     }
     if (!inspect) {
@@ -2271,7 +2297,8 @@ function stepCrab(a, f, oldX, oldZ, dt) {
     dz = f.position.z - oldZ;
   const distance = Math.hypot(dx, dz);
   const pace = dt && distance < 0.5 ? distance / (dt * f.size) : 0;
-  if (pace > 0.01) {
+  if (f.display) f.walkHeading = f.heading;
+  else if (pace > 0.01) {
     const turn = Math.atan2(dx, dz) - (f.walkHeading ?? Math.PI / 2);
     const delta = Math.atan2(sin(2 * turn), cos(2 * turn)) * 0.5;
     f.walkHeading =
@@ -2280,13 +2307,23 @@ function stepCrab(a, f, oldX, oldZ, dt) {
   f.heading = f.walkHeading ?? Math.PI / 2;
   const direction = dx * sin(f.heading) + dz * cos(f.heading) < 0 ? -1 : 1;
   a.userData.speed.value = Math.min(23, 19 * pace);
-  a.userData.walk(Math.min(1, pace * 2), direction, t);
+  a.userData.walk(Math.min(1, pace * 2), direction, t, f.display);
+  if (!f.pinched) return;
+  f.pinched = false;
+  tone(900, 0.05);
+  // You are safe on land and in the sanctuary.
+  const damage = park || f.shore ? 0 : pinchDamage();
+  if (damage) takeDamage(f.i, damage);
 }
 function pose(a, f) {
   a.position.copy(f.position);
   if (isCrab(f.i)) {
     if (!f.shore) a.position.y = SAND_Y + 0.17 * f.size;
-    a.rotation.set(0, f.heading, 0);
+    else if (f.sandDepth) a.position.y -= f.sandDepth * f.size;
+    // It rears up to look bigger.
+    const rear = 0.2 * (f.display?.raise ?? 0);
+    a.position.y += 0.12 * rear * f.size;
+    a.rotation.set(0, f.heading, -rear, "YXZ");
     return;
   }
   a.rotation.set(0, f.heading, -f.incline, "YXZ");
@@ -2547,7 +2584,8 @@ function loop(now) {
     }
   }
   moveForm(dt, inspect);
-  const attacker = wildlife(inspect, dt);
+  const still = checkStillness(inspect || document.hidden ? 0 : elapsed);
+  const attacker = wildlife(inspect, dt, still);
   // A net intercept on the bite frame stops the attack.
   shoot(dt);
   fireGun(dt);

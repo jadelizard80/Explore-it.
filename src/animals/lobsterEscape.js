@@ -1,11 +1,39 @@
 import { MathUtils } from "three";
 import { balance } from "../config/balance.js";
 import { canDigAt } from "./burrowing.js";
-import { clearPath } from "./crabWalk.js";
+import { holdDisplay, noticeDiver, startDisplay } from "./crabReaction.js";
+import { isCrab } from "../data/catalog.js";
+import { clearPath, openSand } from "./crabWalk.js";
 
 const { notice, dash, burrow, flaps, flapMetres, runMetres, runSpeed } =
   balance.lobsters.react;
 const FLAP = 0.32; // Seconds for one flap of the tail.
+
+// Track actual displacement, including vertical moves and pushes. Turning the
+// camera alone leaves the diver in the same place.
+export function trackStillness(player) {
+  const last = player.clone();
+  let seconds = 0;
+  return (elapsed) => {
+    if (!last.equals(player)) {
+      last.copy(player);
+      seconds = 0;
+    } else seconds += elapsed;
+    return seconds >= balance.lobsters.stillSeconds;
+  };
+}
+
+// Start the normal exit animations as soon as the diver is familiar.
+export function relaxLobster(f, player, still) {
+  f.diverStill =
+    still && f.position.distanceTo(player) < balance.lobsters.stayHidden;
+  if (!f.diverStill) return;
+  if (f.refuge) f.refuge.wait = 0;
+  if (f.buried) {
+    const b = f.dig;
+    b.elapsed = Math.max(b.elapsed, b.duration + b.wait);
+  }
+}
 
 // One choice for each approach: dart away tail first, burrow, or run.
 export function chooseReaction(roll = Math.random()) {
@@ -56,11 +84,13 @@ function moveEscape(f, dt) {
     p = f.position;
   // Head away from the danger to run. Face it to dart backwards.
   const side = e.dashing ? 1 : -1;
-  const facing = turnTo(
-    f,
-    Math.atan2(-side * Math.sin(e.angle), side * Math.cos(e.angle)),
-    (e.dashing ? 18 : 9) * dt,
-  );
+  const facing =
+    isCrab(f.i) ||
+    turnTo(
+      f,
+      Math.atan2(-side * Math.sin(e.angle), side * Math.cos(e.angle)),
+      (e.dashing ? 18 : 9) * dt,
+    );
   f.speed = 0;
   if (!e.time && !facing) return;
   e.time += dt;
@@ -92,6 +122,32 @@ function moveEscape(f, dt) {
   f.reaction = "wait";
   f.reactionTime = 0;
 }
+// Crabs run sideways. stepCrab handles their heading as they move.
+export function reactCrab(f, dt, player, choose) {
+  const near = f.position.distanceTo(player) < balance.crabs.notice;
+  const choice = noticeDiver(f, near && f.arrival >= 0.9, choose);
+  if (f.escape) {
+    moveEscape(f, dt);
+    return true;
+  }
+  if (choice === "display") startDisplay(f);
+  if (f.display) {
+    f.position.y = f.home.y;
+    return holdDisplay(f, dt, player, (x, z) => openSand(x, z, f.size));
+  }
+  if (f.dig || f.refuge) return false;
+  f.reaction = null;
+  if (!choice || choice === "ignore") return false;
+  if (choice === "burrow" && canDigAt(f.i, f.position.x, f.position.z)) {
+    f.walking = f.cover = f.toRock = false;
+    f.reaction = "burrow";
+    return false;
+  }
+  startEscape(f, player, "run");
+  moveEscape(f, dt);
+  return true;
+}
+
 // "threats" holds the positions of the diver and the predators that are out
 // hunting. Returns true while the lobster is getting away. burrow()
 // carries out the "burrow" reaction. A hidden lobster stays put.

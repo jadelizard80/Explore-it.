@@ -297,7 +297,9 @@ export function makeCrab(kind, id = 0) {
     target = new V(),
     mid = new V(),
     rest = new V(),
-    aim = new V();
+    aim = new V(),
+    jawTurn = new T.Quaternion(),
+    up = new V(0, 0, 1);
   function align(index, from, to, a, b) {
     bones[index].position.copy(a);
     bones[index].quaternion.setFromUnitVectors(
@@ -305,7 +307,8 @@ export function makeCrab(kind, id = 0) {
       aim.subVectors(b, a).normalize(),
     );
   }
-  function walk(stride, direction, time) {
+  // "display" raises and spreads the open claws. See crabReaction.js.
+  function walk(stride, direction, time, display) {
     for (const { upper, lower, toe, hip, knee, ankle, s, k, paddle } of legs) {
       const t = phase.value + k * 2.63 + s * PI * 0.5;
       // The foot moves back during stance and lifts on the return stroke.
@@ -331,17 +334,30 @@ export function makeCrab(kind, id = 0) {
       align(lower, knee, ankle, mid, target);
       bones[toe].position.copy(target);
     }
+    const u = display?.raise ?? 0;
+    const raise = u * u * (3 - 2 * u),
+      // The claws swing forward and shut during a pinch.
+      pinch = sin(PI * (display?.lunge ?? 0));
     for (const { arm, jaw, s } of claws) {
       const reach =
         0.065 * sin(time * 1.65 + s + id) +
         0.06 * stride * sin(phase.value + s);
-      bones[arm].rotation.z = reach;
+      const wave = 0.09 * sin(time * 3.4 + s);
+      bones[arm].rotation.set(
+        s * raise * 0.62 * (1 - pinch),
+        s * raise * (0.55 + wave - 0.65 * pinch),
+        reach - raise * (0.95 + wave - 0.75 * pinch),
+      );
       bones[jaw].position
         .copy(pivots[jaw])
         .sub(pivots[arm])
         .applyQuaternion(bones[arm].quaternion)
         .add(pivots[arm]);
-      bones[jaw].rotation.z = reach + 0.13 * sin(time * 2.7 + s + id);
+      jawTurn.setFromAxisAngle(
+        up,
+        0.13 * sin(time * 2.7 + s + id) * (1 - raise) - 0.42 * raise * (1 - 1.25 * pinch),
+      );
+      bones[jaw].quaternion.copy(bones[arm].quaternion).multiply(jawTurn);
     }
   }
   group.userData = { mat, phase, speed, walk, soft: true };

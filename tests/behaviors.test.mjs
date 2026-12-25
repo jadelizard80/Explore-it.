@@ -490,8 +490,11 @@ test("Crustaceans retreat, evade hunters under a ledge, then emerge", () => {
       for (let i = 0; i < 400; i++) takeCover(f, 0.02, diver, false);
       assert.ok(f.sheltered);
     }
-    // A lobster also waits for the diver to leave.
-    if (isLobster(kind)) diver.x += 20;
+    if (isLobster(kind) || isCrab(kind)) {
+      for (let i = 0; i < steps; i++) takeCover(f, 0.02, diver, false);
+      assert.ok(f.sheltered);
+      diver.x += 20;
+    }
     for (let i = 0; i < steps && f.refuge; i++)
       takeCover(f, 0.02, diver, false);
     assert.ok(!f.sheltered && !f.refuge);
@@ -1626,7 +1629,7 @@ test("Shore crabs hide under the rocks from the diver and come out again", () =>
   for (const f of crabs) {
     moveCrab(f, 0.05, away, island);
     const close = f.position.clone().add(new Vector3(0.6, 1, 0));
-    for (let n = 0; n < 60; n++) moveCrab(f, 0.05, close, island);
+    for (let n = 0; n < 60; n++) moveCrab(f, 0.05, close, island, false, () => "run");
     assert.ok(f.sheltered);
     assert.ok(
       Math.hypot(f.position.x - f.rock.x, f.position.z - f.rock.z) < 0.1,
@@ -2247,6 +2250,95 @@ test("A pod stays with a member that the journal tracks, then swims on clear of 
   }
 });
 
+import { chooseCrabReaction, pinchDamage } from "../src/animals/crabReaction.js";
+import { reactCrab } from "../src/animals/lobsterEscape.js";
+test("Crabs burrow 30%, run 69% and ignore 1% of approaches", () => {
+  const counts = { burrow: 0, run: 0, ignore: 0 };
+  for (let i = 0; i < 100; i++) counts[chooseCrabReaction(i / 100)]++;
+  assert.deepEqual(counts, { burrow: 30, run: 69, ignore: 1 });
+});
+
+test("Reef crabs react once per approach and stay buried near the diver", () => {
+  const f = createSwimmer([1, sandHeight, -4, 1], CRAB);
+  const near = new Vector3(1, -7, -3);
+  const far = new Vector3(20, -7, -3);
+  let rolls = 0;
+  const choose = () => ["ignore", "burrow", "run"][rolls++];
+  for (let i = 0; i < 500; i++) {
+    assert.ok(!reactCrab(f, 0.05, near, choose));
+    assert.ok(!burrow(f, 0.05, near));
+  }
+  assert.equal(rolls, 1);
+  reactCrab(f, 0.05, far, choose);
+  for (let i = 0; i < 500; i++) {
+    reactCrab(f, 0.05, near, choose);
+    assert.ok(burrow(f, 0.05, near));
+  }
+  assert.ok(f.buried);
+  assert.equal(rolls, 2);
+  for (let i = 0; i < 200 && f.dig; i++) {
+    reactCrab(f, 0.05, far, choose);
+    burrow(f, 0.05, far);
+  }
+  assert.ok(!f.dig);
+  const before = f.position.distanceTo(near);
+  for (let i = 0; i < 10; i++) reactCrab(f, 0.05, near, choose);
+  assert.ok(f.position.distanceTo(near) > before);
+  assert.equal(rolls, 3);
+});
+
+test("Shore crabs can bury in place until the diver leaves", () => {
+  const f = wholeSchool().find((f) => f.shore && f.i === BLUE_CRAB);
+  const island = nearestIsland(0, 0);
+  const far = new Vector3(island.x, 1, island.z + 60);
+  moveCrab(f, 0.05, far, island);
+  const near = f.position.clone();
+  for (let i = 0; i < 500; i++)
+    moveCrab(f, 0.05, near, island, false, () => "burrow");
+  assert.ok(f.sheltered && f.position.equals(near));
+  for (let i = 0; i < 15; i++) moveCrab(f, 0.05, far, island);
+  assert.ok(!f.sheltered && !f.sandDepth);
+});
+
+import { relaxLobster, trackStillness } from "../src/animals/lobsterEscape.js";
+
+test("Twenty minutes without moving lets both lobster species leave rock and sand", () => {
+  for (const id of [LOBSTER, AMERICAN_LOBSTER]) {
+    const player = new Vector3(0, -6, -2);
+    const still = trackStillness(player);
+    const rock = createSwimmer([0.1, -7.88, -4.35, 0.6], id);
+    const sand = createSwimmer([-1.2, -7.88, 0, 0.6], id);
+    rock.cover = true;
+    sand.digDelay = 0;
+    function step(elapsed) {
+      const calm = still(elapsed);
+      relaxLobster(rock, player, calm);
+      relaxLobster(sand, player, calm);
+      takeCover(rock, 0.05, player, false);
+      burrow(sand, 0.05, player);
+    }
+    for (let i = 0; i < 1199 * 20; i++) step(0.05);
+    assert.ok(rock.sheltered && sand.buried);
+    step(0.99);
+    assert.ok(rock.sheltered && sand.buried);
+    step(0.02);
+    assert.ok(!rock.sheltered && rock.refuge.leaving);
+    assert.ok(sand.dig.elapsed > sand.dig.duration + sand.dig.wait);
+    for (let i = 0; i < 600; i++) step(0.05);
+    assert.ok(!rock.refuge && !sand.dig);
+    player.y += 0.1;
+    step(0.05);
+    assert.ok(!rock.diverStill && !sand.diverStill);
+    assert.equal(still(1199), false);
+    player.x += 1;
+    assert.equal(still(1), false);
+    assert.equal(still(1200), true);
+  }
+});
+
+import { EMERALD_CRAB } from "../src/data/catalog.js";
+
+
 test("Every predator bites again before the diver starts to heal", () => {
   for (const [i, size, shark] of [[24, 1.2, false], [62, 0.6, false], [undefined, 3.4, true]]) {
     const f = {
@@ -2260,4 +2352,69 @@ test("Every predator bites again before the diver starts to heal", () => {
     for (let n = 1; n < bites.length; n++)
       assert.ok(bites[n] - bites[n - 1] < balance.health.healDelay, i + ": " + (bites[n] - bites[n - 1]));
   }
+});
+
+test("Blue crabs raise their claws on 40% of approaches, other crabs never do", () => {
+  const count = (id) => {
+    const counts = {};
+    for (let i = 0; i < 1000; i++) {
+      const choice = chooseCrabReaction((i + 0.5) / 1000, id);
+      counts[choice] = (counts[choice] ?? 0) + 1;
+    }
+    return counts;
+  };
+  assert.deepEqual(count(BLUE_CRAB), { display: 400, burrow: 180, run: 414, ignore: 6 });
+  for (const id of [CRAB, EMERALD_CRAB]) assert.equal(count(id).display, undefined);
+});
+
+test("A blue crab faces the diver, backs away, pinches up close and calms down", () => {
+  const { display } = balance.crabs;
+  const f = createSwimmer([1, -7.88, -4, 0.29], BLUE_CRAB);
+  const diver = new Vector3(1, -7.3, -2.8);
+  const show = () => "display";
+  for (let i = 0; i < 40; i++) assert.ok(reactCrab(f, 0.05, diver, show));
+  assert.equal(f.display.raise, 1);
+  const facing = new Vector3(-Math.cos(f.heading), 0, Math.sin(f.heading));
+  const to = diver.clone().sub(f.position).setY(0).normalize();
+  assert.ok(facing.dot(to) > 0.99);
+  assert.ok(f.position.z < -4.2 && !f.pinched, "It backs away without pinching");
+  let pinches = 0, seconds = 0;
+  for (; seconds < 4; seconds += 0.02) {
+    // The diver follows it closely.
+    diver.set(f.display.x, -7.3, f.display.z + 0.6);
+    reactCrab(f, 0.02, diver, show);
+    if (f.pinched) pinches++;
+    f.pinched = false;
+  }
+  assert.ok(pinches >= 2 && pinches <= 4 / display.every + 1, String(pinches));
+  assert.ok(f.position.distanceTo(new Vector3(f.display.x, -7.88, f.display.z)) < 0.21);
+  // It gives up in the end, and does not start again until the diver leaves.
+  for (; seconds < 20 && f.display; seconds += 0.05) reactCrab(f, 0.05, diver, show);
+  assert.ok(!f.display && seconds < display.seconds[1] + 1);
+  for (let i = 0; i < 40; i++) assert.ok(!reactCrab(f, 0.05, diver, show));
+  const far = new Vector3(20, -7.3, 0);
+  reactCrab(f, 0.05, far, show);
+  reactCrab(f, 0.05, diver.set(f.position.x, -7.3, f.position.z + 1.5), show);
+  assert.ok(f.display);
+  for (let i = 0; i < 20; i++) reactCrab(f, 0.05, far, show);
+  assert.ok(!f.display, "It calms down when the diver leaves");
+});
+
+test("Shore blue crabs raise their claws without leaving the beach", () => {
+  const f = wholeSchool().find((f) => f.shore && f.i === BLUE_CRAB);
+  const island = nearestIsland(0, 0);
+  moveCrab(f, 0.05, new Vector3(island.x, 1, island.z + 60), island);
+  const diver = f.position.clone().add(new Vector3(0.7, 0.9, 0));
+  for (let i = 0; i < 100; i++) {
+    moveCrab(f, 0.05, diver, island, false, () => "display");
+    const coast = coastDistance(island, f.position.x, f.position.z);
+    assert.ok(coast > SHORE - 2.2 && coast < SHORE + 0.8, String(coast));
+  }
+  assert.equal(f.display.raise, 1);
+});
+
+test("One blue crab pinch in 100 takes 2 HP and the rest take nothing", () => {
+  const hits = Array.from({ length: 1000 }, (_, i) => pinchDamage((i + 0.5) / 1000));
+  assert.equal(hits.filter((damage) => damage === 2).length, 10);
+  assert.equal(hits.filter((damage) => damage === 0).length, 990);
 });

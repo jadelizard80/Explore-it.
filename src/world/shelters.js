@@ -62,10 +62,12 @@ export function takeCover(f, dt, player, chased, school = []) {
   const p = f.position;
   f.rest = Math.max(0, (f.rest ?? 0) - dt);
   // A crab or lobster that walked here on its own goes in without being scared.
-  const calm = !!f.cover;
+  const calm = !!f.cover && !f.diverStill;
   f.cover = false;
   // Lobsters dart or run from danger instead. See lobsterEscape.js.
-  const scared = !isLobster(f.i) && (chased || p.distanceTo(player) < 2.65);
+  const scared =
+    !isLobster(f.i) &&
+    (chased || (!f.noticedDiver && p.distanceTo(player) < 2.65));
   if (!f.refuge && !f.rest && f.arrival > 0.9 && (calm || scared)) {
     const rock = nearbyRock(p, chased ? 1.55 : 2.4);
     const slot = rock ? freeSlot(f, rock, school) : -1;

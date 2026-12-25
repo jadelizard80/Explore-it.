@@ -1,3 +1,4 @@
+import { holdDisplay, noticeDiver, startDisplay } from "./crabReaction.js";
 import { MathUtils, Vector3 } from "three";
 import {
   SHORE,
@@ -13,7 +14,7 @@ export const blueCrab = {
     "Blue Crab",
     "Callinectes sapidus",
     "Common",
-    "Look for blue claws on the sandy seabed or along island shores. Underwater, blue crabs hide beneath ledges or bury themselves in sand.",
+    "Look for blue claws on the sandy seabed or along island shores. Underwater, blue crabs hide beneath ledges or bury themselves in sand. One that raises its claws is ready to pinch.",
     18,
     300,
   ],
@@ -83,6 +84,9 @@ function nearestRock(f) {
 export function settleCrab(f, island) {
   const rocks = rocksOn(island);
   f.island = island;
+  f.noticedDiver = false;
+  f.display = null;
+  f.sandDepth = 0;
   if (wades(f)) {
     f.hiding = f.sheltered = f.resting = false;
     f.incline = f.speed = f.panic = 0;
@@ -108,6 +112,7 @@ export function hideCrab(f) {
     wade(f.goal, f, along + (Math.random() < 0.5 ? -0.2 : 0.2));
     return;
   }
+  f.display = null;
   f.hiding = true;
   f.resting = false;
   f.rock = nearestRock(f);
@@ -152,7 +157,7 @@ function crawl(f, dt) {
   );
   wadeAt(p, p.x + step.x * go, p.z + step.z * go, f.size);
 }
-export function moveCrab(f, dt, player, island, tracked = false) {
+export function moveCrab(f, dt, player, island, tracked = false, choose) {
   if (f.island?.key !== island.key) settleCrab(f, island);
   const p = f.position;
   f.panic = Math.max(0, f.panic - dt);
@@ -162,6 +167,24 @@ export function moveCrab(f, dt, player, island, tracked = false) {
     return;
   }
   const near = p.distanceTo(player) < alarm;
+  const choice = noticeDiver(f, near, choose);
+  if (choice === "display") startDisplay(f);
+  if (f.display) {
+    f.speed = 0;
+    if (!holdDisplay(f, dt, player, (x, z) => {
+      const coast = coastDistance(island, x, z);
+      return coast > SHORE - 1.9 && coast < SHORE + 0.5;
+    }))
+      f.goal.copy(f.position);
+    place(p, p.x, p.z, f.size);
+    return;
+  }
+  if (choice === "burrow" || f.sandDepth) {
+    f.speed = 0;
+    f.sandDepth = MathUtils.clamp(f.sandDepth + (near ? dt : -dt) * 2, 0, 1);
+    f.sheltered = f.sandDepth >= 0.8;
+    return;
+  }
   if (f.sheltered) {
     f.timer -= dt;
     if (near) f.timer = Math.max(f.timer, 2);
@@ -171,7 +194,7 @@ export function moveCrab(f, dt, player, island, tracked = false) {
     f.goal.copy(roamSpot(f, f.rock));
     f.timer = random(...balance.crabs.pause);
   }
-  if (near && !tracked && !f.hiding) hideCrab(f);
+  if (choice === "run") hideCrab(f);
   step.copy(f.goal).sub(p).setY(0);
   const left = step.length();
   if (left < 0.06) {
