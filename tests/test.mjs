@@ -367,7 +367,7 @@ try {
   assert.equal(await p.locator("#entries .item:visible").count(), 1);
   assert.ok(await p.locator('[data-id="109"]').isVisible());
   await p.fill("#searchFish", "");
-  await p.locator("#area").selectOption("Abyss");
+  await p.click('[data-area="Abyss"]');
   assert.equal(await p.locator("#entries .item:visible").count(), 7);
   await p.click('[data-id="64"]');
   await p.click("#teleport");
@@ -380,7 +380,7 @@ try {
   await snap("dragonfish-close");
   await p.click("#release");
   await p.click("#book");
-  await p.locator("#area").selectOption("Trench");
+  await p.click('[data-area="Trench"]');
   await p.fill("#searchFish", "Latimeria");
   assert.equal(await p.locator("#entries .item:visible").count(), 1);
   await p.click('[data-id="46"]');

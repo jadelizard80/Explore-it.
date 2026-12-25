@@ -1,3 +1,4 @@
+import { journalPage, wireFilters } from "./ui/journal.js";
 import { shopPage } from "./ui/shop.js";
 import { makeBloomJelly, makeBloomLife, makeJelly, moveStreams } from "./models/jellies.js";
 import { drift, isJelly, journey, jellies } from "./animals/jellies.js";
@@ -848,30 +849,11 @@ function panel(journal) {
   releaseControls();
   modal.className = journal ? "journal" : "";
   modal.innerHTML =
-    '<div class="row"><h2>' +
-    (journal ? "Field journal" : "Dive settings") +
-    '</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>' +
-    (journal
-      ? `<h3>${Object.keys(record).length} / ${species.filter((_, i) => isCatchable(i)).length} discovered</h3>
-         <div class="filters"><input id="searchFish" type="search" placeholder="Search common or scientific name" aria-label="Search journal"><select id="area" aria-label="Filter journal"><option value="">All habitats</option>${Object.keys(
-           depths,
-         )
-           .map((z) => `<option>${z}</option>`)
-           .join(
-             "",
-           )}<option>Discovered</option><option>Undiscovered</option></select></div>
-         <div id="entries">` +
-        species
-          .map(
-            ([name, , rarity], i) =>
-              `<button class="item" data-id="${i}"><img alt="" src="${i === CRAB ? "crab" : i}.webp"><div>${name}<small>${zones[i]}${hazards[i] ? " · " + hazards[i].damage + " damage" : ""}</small></div><span>${record[i] ? (record[i].saved ? "Saved" : "Released") : isCatchable(i) ? rarity : "Too big to net"}</span></button>`,
-          )
-          .join("") +
-        `<p id="empty" hidden>No matching species</p></div><button class="pill primary" id="park">${park ? "Return to atoll" : "Enter sanctuary"}</button>`
-      : `<h3>Travel</h3><div class="row travel"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button><button class="pill" id="kelp">Kelp forest</button><button class="pill" id="bloom">Jellyfish bloom</button></div>
+    journal ? journalPage(record, park) : '<div class="row"><h2>Dive settings</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>' +
+      `<h3>Travel</h3><div class="row travel"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button><button class="pill" id="kelp">Kelp forest</button><button class="pill" id="bloom">Jellyfish bloom</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint away to escape. Sharks and barracudas may follow you for a while, and lose interest in you 30% of the time after a bite or once you get away. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float, and a man o’ war can still sting you. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint away to escape. Sharks and barracudas may follow you for a while, and lose interest in you 30% of the time after a bite or once you get away. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float, and a man o’ war can still sting you. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`;
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -889,26 +871,7 @@ function panel(journal) {
     return island;
   }
   if (journal) {
-    function filter() {
-      const q = $("searchFish").value.trim().toLowerCase();
-      const area = $("area").value;
-      let count = 0;
-      for (const el of modal.querySelectorAll("[data-id]")) {
-        const id = Number(el.dataset.id);
-        const matches =
-          !area ||
-          area === zones[id] ||
-          (area === "Discovered" && record[id]) ||
-          (area === "Undiscovered" && !record[id] && isCatchable(id));
-        el.hidden =
-          !matches ||
-          !species[id].slice(0, 2).join(" ").toLowerCase().includes(q);
-        if (!el.hidden) count++;
-      }
-      $("empty").hidden = !!count;
-      $("entries").scrollTop = 0;
-    }
-    $("searchFish").oninput = $("area").onchange = filter;
+    wireFilters(modal, record);
     $("park").onclick = () => travel(6.2, !park);
     modal.querySelectorAll("[data-id]").forEach((el) => {
       el.onclick = () => {

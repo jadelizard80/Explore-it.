@@ -52,13 +52,15 @@ try {
         await import("/src/data/bivalves.js");
       const { makeShell } = await import("/src/models/shellModel.js");
       const { makeBarnacle } = await import("/src/models/barnacleModel.js");
-      const { renderer, T } = await import("/src/world/ocean.js");
+      const { T } = await import("/src/world/ocean.js");
       const wanted = (i) => !only.length || only.includes(i);
 
       const view = new T.OrthographicCamera(-0.75, 0.75, 0.42, -0.42, 0.01, 8);
       view.position.set(-0.1, 0, 2);
-      renderer.setSize(480, 270);
-      renderer.setClearColor(0x00131f, 1);
+      // The game's own canvas is opaque, so use a separate one with a
+      // transparent background.
+      const cutout = new T.WebGLRenderer({ alpha: true, antialias: true });
+      cutout.setSize(480, 270);
       const scene = new T.Scene();
       const sun = new T.DirectionalLight(0xfff4df, 2.4);
       sun.position.set(-2, 3, 3);
@@ -70,15 +72,13 @@ try {
           model.rotation.set(i === PRAWN ? 1.32 : i === AMERICAN_LOBSTER ? 1.1 : i === SHRIMP ? 0.34 : 0.7,0,0.08);
           model.position.x = i === SHRIMP ? 0.08 : 0.036;
           scene.add(model);
-          renderer.render(scene, view);
-          const url = renderer.domElement.toDataURL("image/webp", 0.96);
+          cutout.render(scene, view);
+          const url = cutout.domElement.toDataURL("image/webp", 0.96);
           scene.remove(model);
           return [i, url.split(",")[1]];
         });
 
-      // Bivalves are square cutouts, like the starfish. The game's own canvas
-      // is opaque, so use a separate one with a transparent background.
-      const cutout = new T.WebGLRenderer({ alpha: true, antialias: true });
+      // Bivalves are square cutouts, like the starfish.
       cutout.setSize(320, 320);
       const square = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 8);
       const shells = [HARD_CLAM, MANILA, MUSSEL, SCALLOP, BARNACLE]
