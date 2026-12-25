@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "AQUA — first-person reef exploration and angling",
   "scripts": {
-    "test": "node test.mjs && node test-shop.mjs && node test-island.mjs",
+    "test": "node tests/test.mjs && node tests/test-shop.mjs && node tests/test-island.mjs",
+    "test:unit": "node --test tests/*.test.mjs",
     "dev": "vite",
     "build": "vite build"
   },

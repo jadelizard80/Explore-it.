@@ -1,0 +1,274 @@
+import { barnacles, bivalves } from "./bivalves.js";
+import { birds } from "../animals/birds.js";
+import { pondSpecies } from "../animals/pondLife.js";
+import { blobfish } from "../animals/blobfish.js";
+import { flyingFish } from "./flyingFish.js";
+import { blueCrab, horseshoeCrab } from "../animals/shoreCrabs.js";
+import { balance, GOLDEN_KOI, HORSESHOE_CRAB, SAILFISH } from "../config/balance.js";
+import { stars } from "../animals/stars.js";
+export const species = [
+  [
+    "Mandarinfish",
+    "Synchiropus splendidus",
+    "Precious",
+    "Sheltered Pacific lagoons, where branching coral and rubble hide tiny crustaceans.",
+    7.2,
+    5,
+  ],
+  [
+    "Imperial Gold Koi",
+    "Cyprinus carpio",
+    "Precious",
+    "Freshwater ponds and slow waters. Here it lives only in the ponds on some islands.",
+    58,
+    3400,
+  ],
+  [
+    "Queen Angelfish",
+    "Holacanthus ciliaris",
+    "Precious",
+    "Warm western Atlantic reefs, where it grazes on sponges among sea fans and coral ledges.",
+    39,
+    1450,
+  ],
+  [
+    "Psychedelic Frogfish",
+    "Histiophryne psychedelica",
+    "Rare",
+    "Rocky crevices among coral rubble in the waters of eastern Indonesia.",
+    8.6,
+    24,
+  ],
+  [
+    "Coral Trout",
+    "Plectropomus leopardus",
+    "Rare",
+    "Indo-Pacific reef slopes and channels, often near ledges that conceal ambush predators.",
+    64,
+    3800,
+  ],
+  [
+    "Ribbon Eel",
+    "Rhinomuraena quaesita",
+    "Rare",
+    "Sandy burrows and narrow hideaways along Indo-Pacific reef slopes.",
+    108,
+    215,
+  ],
+  [
+    "Regal Blue Tang",
+    "Paracanthurus hepatus",
+    "Rare",
+    "Clear, current-swept Indo-Pacific reefs with branching corals for shelter.",
+    27,
+    420,
+  ],
+  [
+    "Celestial Oarfish",
+    "Regalecus glesne",
+    "Legendary",
+    "The dim open waters of the deep ocean. Follow the drop-off into the trench to encounter it.",
+    512,
+    54800,
+  ],
+  [
+    "Pacific Sardine",
+    "Sardinops sagax",
+    "Schooling",
+    "Coastal waters of the Pacific. Watch for quick flashes of silver as the school turns to evade predators.",
+    22,
+    115,
+  ],
+  [
+    "Reef Crab",
+    "Brachyura",
+    "Reef resident",
+    "Sandy channels between coral heads. Watch for sideways movement and aim just ahead of the shell.",
+    14,
+    310,
+  ],
+];
+export const SARDINE = 8,
+  CRAB = 9;
+
+// Append only. Existing journal saves use these indices.
+import { newFish, STONEFISH } from "../gameplay/hazards.js";
+import { abyss } from "./abyss.js";
+import { additions } from "./fishGuide.js";
+export const FIRST_NEW = species.length;
+export const zones = species.map((_, i) =>
+  i === 7
+    ? "Trench"
+    : i === 8
+      ? "Open water"
+      : i === GOLDEN_KOI
+        ? "Island"
+        : "Reef",
+);
+export const depths = {
+  Reef: 6.2,
+  "Open water": 3.4,
+  Slope: 15,
+  Trench: 31,
+  Abyss: 75,
+  Island: 0,
+};
+for (const [name, latin, habitat, length, grams, zone, , rarity] of additions) {
+  species.push([name, latin, rarity, habitat, length, grams]);
+  zones.push(zone);
+}
+export function additionalSpawns() {
+  return additions
+    .map((entry, id) => {
+      const angle = id * 2.39996;
+      const radius = 6.5 + ((id * 7) % 11);
+      const depth = depths[entry[5]];
+      const size = 0.4 + Math.sqrt(entry[3]) * 0.126;
+      return [
+        Math.sin(angle) * radius,
+        -depth + Math.sin(id * 1.6) * 1.16,
+        -Math.cos(angle) * radius,
+        size,
+      ];
+    })
+    .concat([
+      [-2.52, -7.88, -4.35, 1.02],
+      [-0.76, -6.98, -3.25, 0.44],
+      ...abyss.map(({ depth, size }, i) => [
+        i % 2 ? -1.2 : 1.2,
+        -depth,
+        -16,
+        size,
+      ]),
+      ...newFish.map((f) => f.spawn),
+      ...stars.map((f) => f.spawn),
+      ...bivalves.map((f) => f.spawn),
+      ...barnacles.map((f) => f.spawn),
+      [0.5, -7.88, -5.3, 1.05],
+      ...birds.map(({ size }) => [0, 0, 0, size]),
+      ...pondSpecies.map(({ size }) => [0, 0, 0, size]),
+      [-1.2, -blobfish.depth, -16, blobfish.size],
+      [3, -flyingFish.depth, -11, flyingFish.size],
+      [2.1, -7.88, -3.8, blueCrab.size],
+      [0, 0, 0, horseshoeCrab.size],
+      [0, -7.95, 0, 0.36],
+      [5, -balance.sailfish.depth, -12, 2.7],
+    ]);
+}
+
+// Keep the original fish texture and save IDs intact.
+export const LOBSTER = species.length;
+export const SHRIMP = LOBSTER + 1;
+species.push(
+  [
+    "Caribbean Spiny Lobster",
+    "Panulirus argus",
+    "Rare",
+    "Sandy reef ledges and rocky shelters in the Caribbean. Look for the long striped antennae sweeping above the sand.",
+    42,
+    1350,
+  ],
+  [
+    "Scarlet Skunk Cleaner Shrimp",
+    "Lysmata amboinensis",
+    "Precious",
+    "Indo-Pacific reef cleaning stations. Watch for white antennae waving as the shrimp hovers, then darts backward.",
+    6,
+    3,
+  ],
+);
+zones.push("Reef", "Reef");
+export function shellfish(i) {
+  return isLobster(i) || i === SHRIMP || i === PRAWN;
+}
+export function isLobster(i) {
+  return i === LOBSTER || i === AMERICAN_LOBSTER;
+}
+
+export const FIRST_ABYSS = species.length;
+for (const { entry } of abyss) {
+  species.push(entry);
+  zones.push("Abyss");
+}
+for (const f of newFish) {
+  species.push(f.entry);
+  zones.push(f.zone);
+}
+for (const { entry } of [...stars, ...bivalves, ...barnacles]) {
+  species.push(entry);
+  zones.push("Reef");
+}
+export const AMERICAN_LOBSTER = species.length;
+species.push([
+  "American Lobster",
+  "Homarus americanus",
+  "Rare",
+  "Cold, rocky seabeds in the northwest Atlantic. A guest at the reef. Look for two heavy claws, one for crushing and one for cutting.",
+  38,
+  1100,
+]);
+zones.push("Reef");
+export const FIRST_BIRD = species.length;
+for (const { entry } of birds) {
+  species.push(entry);
+  zones.push("Island");
+}
+export const FROG = species.length,
+  TADPOLE = FROG + 1,
+  BLOBFISH = FROG + 2,
+  FLYINGFISH = FROG + 3,
+  BLUE_CRAB = FROG + 4;
+for (const { entry } of pondSpecies) {
+  species.push(entry);
+  zones.push("Island");
+}
+species.push(
+  blobfish.entry,
+  flyingFish.entry,
+  blueCrab.entry,
+  horseshoeCrab.entry,
+);
+zones.push("Abyss", "Open water", "Reef", "Island");
+export const PRAWN = species.length;
+species.push([
+  "Common Prawn",
+  "Palaemon serratus",
+  "Common",
+  "Look beneath low rock ledges for groups of striped prawns. Wait for one to venture out before casting your net.",
+  8,
+  5,
+]);
+zones.push("Reef");
+export { SAILFISH };
+species.push([
+  "Sailfish",
+  "Istiophorus platypterus",
+  "Legendary",
+  "Follow the silver flashes of sardine schools in open water. Sailfish cruise in groups near 3 m and take turns rushing into the school. Use the 30 m net.",
+  245,
+  41000,
+]);
+zones.push("Open water");
+export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
+export function isPondAnimal(id) {
+  return id === GOLDEN_KOI || id === FROG || id === TADPOLE;
+}
+export function isCrab(id) {
+  return id === CRAB || id === BLUE_CRAB;
+}
+// Island-only species. Reef and blue crabs use a per-animal shore flag.
+export function isAshore(id) {
+  return isBird(id) || isPondAnimal(id) || id === HORSESHOE_CRAB;
+}
+export function isBird(id) {
+  return id >= FIRST_BIRD && id < FIRST_BIRD + birds.length;
+}
+export function habitatDepth(id) {
+  if (isAshore(id)) return 0;
+  if (id === SAILFISH) return balance.sailfish.depth;
+  if (id === BLOBFISH) return blobfish.depth;
+  if (id === FLYINGFISH) return flyingFish.depth;
+  if (id >= STONEFISH && zones[id] !== "Reef")
+    return -newFish[id - STONEFISH].spawn[1];
+  return abyss[id - FIRST_ABYSS]?.depth ?? depths[zones[id]];
+}

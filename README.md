@@ -62,13 +62,35 @@ You pilot a small submarine that can also go on land, and you are trying to surv
 - Press P for the shop. 20 m and 30 m nets replace the net in your first slot. The second slot holds one gun. Guns you own can be swapped in the shop, and bullets are sold separately.
 - Press 1 for the net and 2 for the gun. A click fires one pistol or rifle bullet. For the machine gun, a click starts firing and another click stops.
 - Animals have health and recover 1 HP every 2 seconds. Sharks can be shot but not caught. A shot animal returns later and is not added to the journal.
-- Every price, reward, range, damage and health number is in balance.js.
+- Every price, reward, range, damage and health number is in `src/config/balance.js`.
+
+## Project layout
+
+The root `index.html` loads `src/main.js` and `src/style.css`.
+
+| Folder | Contents |
+| --- | --- |
+| `src/animals/` | Movement, schooling, feeding and other animal behaviors |
+| `src/models/` | Animal meshes and skins |
+| `src/world/` | Ocean, terrain, islands and habitats |
+| `src/gameplay/` | Encounters, hunting, hazards and goals |
+| `src/equipment/` | Fishing gear and guns |
+| `src/economy/` | Wallet and purchases |
+| `src/config/` | Balance settings and journal IDs |
+| `src/data/` | Species catalog, field guide and fish shapes |
+| `public/` | Runtime textures and journal images |
+| `tests/` | Unit tests and browser playthroughs |
+| `scripts/` | Asset preparation utilities |
 
 ## Build and checks
 
-`npm run build` writes the production site to dist. Serve it over HTTP at the root of a site. `npm test` starts a separate local server, runs a desktop Chrome playthrough using Playwright and writes images in screenshots. This test requires Google Chrome.
+Run commands from the project root.
 
-Runtime textures are included in public. assets.mjs and pack-fish.mjs are optional packing utilities for the original PNGs, which are not required to play or build.
+- `npm run build` writes the production site to `dist/`. Serve it over HTTP at the root of a site.
+- `npm run test:unit` runs the unit tests without a browser.
+- `npm test` runs the unit tests and Playwright playthroughs using a local server and Google Chrome. It writes images to `screenshots/`.
+
+`scripts/assets.mjs` and `scripts/pack-fish.mjs` are optional packing utilities for the original PNGs, which are not required to play or build. The fish packer writes profiles to `src/data/fishShapes.json`.
 
 ## Scope
 

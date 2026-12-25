@@ -1,0 +1,1792 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Vector3, PerspectiveCamera, Frustum, Matrix4 } from "three";
+import { createSwimmer, moveFish, observePass } from "../src/animals/behaviors.js";
+
+test("A sprint spooks a nearby fish that tolerates a slow approach", () => {
+  const fish = createSwimmer([0, 0, -3, 1], 2),
+    player = new Vector3();
+  moveFish(fish, 0.02, player, 0, 2.3, false);
+  assert.equal(fish.panic, 0);
+  moveFish(fish, 0.02, player, 0, 8, false);
+  assert.ok(fish.panic > 0);
+});
+test("A long swim replenishes distant waters only after leaving the fish behind", () => {
+  const fish = createSwimmer([0, 0, -4, 1], 0),
+    player = new Vector3();
+  let encounters = 0;
+  for (let i = 0; i < 600; i++) {
+    player.z -= 0.16;
+    const previous = fish.position.clone();
+    moveFish(fish, 0.02, player, 0, 8, false);
+    if (fish.arrival < 0.04 && fish.position.z < player.z - 8) {
+      assert.ok(previous.distanceTo(player) > 48);
+      encounters++;
+    }
+  }
+  assert.ok(encounters >= 1);
+});
+test("Net sweeps across fish and crabs, misses off-axis and stops at 20 m", () => {
+  const p = new Vector3(),
+    ray = new Vector3(0, 0, -1);
+  for (const i of [0, 9]) {
+    const f = createSwimmer([0, 0, -4, 1], i);
+    assert.equal(hitDistance(p, ray, 2, 3, f), Infinity);
+    assert.equal(hitDistance(p, ray, 3, 5, f), 4);
+    f.position.x = 1;
+    assert.equal(hitDistance(p, ray, 3, 5, f), Infinity);
+    f.position.set(0, 0, -20.01);
+    assert.equal(hitDistance(p, ray, 19, 20, f), Infinity);
+  }
+});
+import {
+  forage,
+  patrols,
+  patrol,
+  population,
+  schoolSizes,
+  schoolSlot,
+  swimInSchool,
+} from "../src/gameplay/encounters.js";
+test("Swimming forward unlocks distinct individuals and full sardine schools", () => {
+  const reef = population(Array.from({ length: 10 }, () => [0, -6, -5, 1]));
+  const count = (meters) =>
+    reef.filter((f) => !f.unlock || f.unlock <= meters).length;
+  assert.ok(count(0) < count(14) && count(14) < count(40));
+  const total = schoolSizes.reduce((sum, n) => sum + n, 0);
+  assert.equal(schoolSizes.length, 3);
+  assert.ok(schoolSizes.every((n) => n >= 10 && n <= 100));
+  assert.ok(total >= 120);
+  assert.equal(count(40), 48 + total);
+  assert.equal(reef.filter((f) => f.i === 8).length, total);
+  assert.equal(reef.filter((f) => f.leader === 8).length, schoolSizes[0] - 1);
+  assert.equal(reef.filter((f) => f.i === 7).length, 3);
+  const sardines = reef.filter((f) => f.leader === 8);
+  const leader = reef[8];
+  for (let frame = 0; frame < 120; frame++) {
+    leader.position.x -= 0.014;
+    for (const f of sardines)
+      swimInSchool(f, leader, frame / 60, 1 / 60, new Vector3(), 0, false);
+  }
+  const reach = 2 + 1.3 * Math.cbrt(schoolSizes[0]);
+  assert.ok(
+    sardines.every((f) => f.position.distanceTo(leader.position) < reach),
+  );
+  // Even the largest school keeps its fish apart and off the sand.
+  const slots = Array.from({ length: 99 }, (_, k) => schoolSlot(k + 1, 100));
+  assert.ok(slots.every((s) => Math.abs(s.y) < 1.3 && s.length() < 7));
+  const gaps = slots.map((s) =>
+    Math.min(...slots.filter((o) => o !== s).map((o) => o.distanceTo(s))),
+  );
+  assert.ok(gaps.reduce((sum, g) => sum + g, 0) / gaps.length > 0.25);
+});
+test("A shark warns before catching a stationary diver, and loses a diver sprinting away", () => {
+  for (const escape of [false, true]) {
+    const shark = patrols()[0];
+    const player = new Vector3(0, -6, -7);
+    let warned = false,
+      hit = false;
+    for (let frame = 0; frame < 360; frame++) {
+      if (escape && warned) player.z += 10 / 60;
+      hit = patrol(shark, player, 0, 1 / 60);
+      if (hit) {
+        assert.ok(warned);
+        break;
+      }
+      if (shark.alert) warned = true;
+    }
+    assert.ok(warned);
+    assert.equal(hit, !escape);
+    if (escape) assert.equal(shark.alert, 0);
+  }
+});
+import { scheduleShark, rareShark, crawl } from "../src/gameplay/encounters.js";
+import { patchAt } from "../src/world/terrain.js";
+import { moveDiver, caveAt, PASSAGE, hasCoral } from "../src/world/caves.js";
+import { coralColumns } from "../src/world/coral.js";
+
+test("The reef blocks large scroll jumps from both sides", () => {
+  const p = new Vector3(0, -6.2, 0);
+  moveDiver(p, 0, -50, 0);
+  assert.ok(Math.abs(p.y + 7.25) < 1e-9);
+  moveDiver(p, 0, -0.1, 0);
+  assert.ok(Math.abs(p.y + 7.25) < 1e-9);
+  p.y = -31;
+  moveDiver(p, 0, 50, 0);
+  assert.equal(p.y, -12.8);
+});
+
+test("Caves allow round trips and keep swimmers inside the rock walls", () => {
+  for (const { x, z } of [caveAt(0, 0), caveAt(-50, 90), caveAt(100, -100)]) {
+    const p = new Vector3(x, -6, z);
+    moveDiver(p, 0, -4, 0);
+    assert.equal(p.y, -10);
+    moveDiver(p, 5, 0, 0);
+    assert.ok(Math.abs(p.x - x - PASSAGE) < 1e-9);
+    moveDiver(p, 0, -21, 0);
+    assert.equal(p.y, -31);
+    moveDiver(p, x - p.x, 0, 0);
+    moveDiver(p, 0, 25, 0);
+    assert.equal(p.y, -6);
+  }
+});
+test("Trenches allow lengthwise swimming, block side walls and round off at both ends", () => {
+  for (const sign of [-1, 1]) {
+    const p = new Vector3(-sign * 12, -6, -34);
+    moveDiver(p, 0, -4, 0);
+    assert.equal(p.y, -10);
+    moveDiver(p, sign * 24, 0, 0);
+    assert.equal(p.x, sign * 12);
+    moveDiver(p, sign * 10, 0, 0);
+    assert.ok(Math.abs(Math.abs(p.x) - 12 - PASSAGE) < 1e-9);
+    moveDiver(p, -sign * 10, 0, 10);
+    assert.ok(Math.abs(p.z + 34 - PASSAGE) < 1e-9);
+    moveDiver(p, 0, -10, 0);
+    assert.equal(p.y, -20);
+    moveDiver(p, 0, 14, -2);
+    assert.equal(p.y, -6);
+    p.set(16 * sign, -6, -34);
+    moveDiver(p, 0, -20, 0);
+    assert.ok(p.y > -8);
+  }
+});
+test("The dive limit is 100 m and the diver can still rise", () => {
+  const p = new Vector3(0, -6.2, -10);
+  moveDiver(p, 0, -130, 0);
+  assert.equal(p.y, -100);
+  moveDiver(p, 0, -0.3, 0);
+  assert.equal(p.y, -100);
+  moveDiver(p, 0, 3, 0);
+  assert.equal(p.y, -97);
+});
+test("Sharks skip the first 145 m and leave a long gap between patrols", () => {
+  const schedule = scheduleShark(),
+    p = new Vector3(0, -6, 0);
+  for (let m = 0; m < 145; m++)
+    assert.equal(rareShark(schedule, m, p, 0, 0.1), null);
+  const start = schedule.next;
+  const shark = rareShark(schedule, start, p, 0, 0.05);
+  assert.ok(shark);
+  assert.equal(rareShark(schedule, start + 1, p, 0, 0.05), shark);
+  assert.equal(rareShark(schedule, start + 2, p, 0, 20), null);
+  assert.ok(schedule.next >= start + 247);
+});
+test("Crabs stay on the sand, and revisiting a grid cell preserves the same coral", () => {
+  const p = new Vector3(),
+    c = createSwimmer([0, -7.88, -4, 1], 9);
+  const first = patchAt(0, -1);
+  for (let m = 0; m < 100; m++) {
+    p.z = -m;
+    crawl(c, 0.1, p, 0, m, 0);
+    patchAt(0, -m);
+    assert.equal(c.position.y, -7.88);
+  }
+  assert.deepEqual(patchAt(0, -1), first);
+});
+
+import { inRange, hitDistance } from "../src/gameplay/line.js";
+test("Fishing reaches 20 m in three dimensions and rejects longer shots", () => {
+  const p = new Vector3(3, -6, 12);
+  assert.ok(inRange(p, new Vector3(3, -6, -8)));
+  assert.ok(inRange(p, new Vector3(15, -22, 12)));
+  assert.ok(!inRange(p, new Vector3(3, -6, -8.01)));
+});
+
+import {
+  species,
+  zones,
+  additionalSpawns,
+  habitatDepth,
+  FIRST_NEW,
+  CRAB,
+  LOBSTER,
+  SHRIMP,
+  PRAWN,
+} from "../src/data/catalog.js";
+import { existsSync } from "node:fs";
+import shapesData from "../src/data/fishShapes.json" with { type: "json" };
+test("All additions have a unique catch record, image and real movement profile", () => {
+  assert.equal(species.length, 94);
+  assert.equal(species[HORSESHOE_CRAB][1], "Limulus polyphemus");
+  assert.equal(species[CRAB][0], "Reef Crab");
+  assert.equal(new Set(species.map((s) => s[1])).size, species.length);
+  assert.equal(shapesData.length, LOBSTER - FIRST_NEW);
+  const positions = [
+    ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+    ...additionalSpawns(),
+  ];
+  const wild = population(positions),
+    park = population(positions, true);
+  assert.deepEqual(
+    wild.map((f) => f.i),
+    park.map((f) => f.i),
+  );
+  for (let i = FIRST_NEW; i < species.length; i++) {
+    const f = wild[i];
+    assert.equal(f.i, i);
+    assert.ok(existsSync("public/" + i + ".webp"));
+    assert.ok(zones[i]);
+    // Birds join an island when they are first seen.
+    if (!isAshore(i)) assert.ok(Math.abs(park[i].position.y + 6.2) < 2);
+    if (i === MUSSEL || i === BARNACLE) assert.equal(f.cruise, 0);
+    else assert.ok(f.cruise > 0 && f.power > 0 && f.turn > 0);
+    f.position.set(0, 0, -5);
+    assert.ok(
+      Number.isFinite(
+        hitDistance(new Vector3(), new Vector3(0, 0, -1), 4, 6, f),
+      ),
+    );
+  }
+});
+
+test("Lobsters walk on sand and shrimp hover above it in the reef and sanctuary", () => {
+  for (const park of [true, false]) {
+    const reef = population(
+      [
+        ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+        ...additionalSpawns(),
+      ],
+      park,
+    );
+    for (const i of [LOBSTER, AMERICAN_LOBSTER, SHRIMP]) {
+      const group = reef.filter((f) => f.i === i);
+      assert.equal(group.length, 6);
+      for (const f of group) {
+        const start = f.position.clone();
+        for (let n = 0; n < 80; n++)
+          forage(f, 0.025, new Vector3(0, -6, 0), 0, n * 0.025, i, park);
+        assert.ok(f.position.distanceTo(start) > 0.01);
+        if (i !== SHRIMP) assert.equal(f.position.y, -7.88);
+        else assert.ok(f.position.y > -7.6);
+      }
+    }
+  }
+});
+
+import {
+  BARRACUDA,
+  VIPERFISH,
+  MAX_HP,
+  BITE,
+  pursue,
+  delayPredator,
+} from "../src/animals/predators.js";
+test("Predators hit once per charge and retreat before attacking again", () => {
+  for (const [id, damage] of [
+    ["shark", 40],
+    [BARRACUDA, 20],
+    [VIPERFISH, 11],
+  ]) {
+    assert.equal(BITE[id], damage);
+    const f =
+      id === "shark" ? patrols()[0] : createSwimmer([0, -5, -5, 1.5], id);
+    f.position.set(0, -5, -5);
+    const player = new Vector3(0, -5, 0);
+    let hp = MAX_HP,
+      farthest = 0,
+      lastHit = -100;
+    for (let i = 0; i < 800 && hp > 0; i++) {
+      const action = pursue(f, player, 0.06, id === "shark");
+      if (action === "hit") {
+        assert.ok(i - lastHit > 30);
+        if (hp < 100) assert.ok(farthest > 5);
+        lastHit = i;
+        farthest = 0;
+        hp = Math.max(0, hp - BITE[id]);
+      }
+      if (action === "retreat")
+        farthest = Math.max(farthest, f.position.distanceTo(player));
+    }
+    assert.equal(hp, 0);
+    player.z = 40;
+    assert.equal(pursue(f, player, 0.05), null);
+    assert.equal(f.alert, 0);
+  }
+});
+test("Fast open-water fish burst away earlier than reef fish", () => {
+  for (const id of [23, 33]) {
+    const fish = createSwimmer([0, -4, -3.5, 1], id);
+    const player = new Vector3(0, -4, 0);
+    for (let i = 0; i < 45; i++) moveFish(fish, 1 / 60, player, 0, 0, false);
+    assert.ok(fish.speed > 7);
+    assert.ok(fish.position.distanceTo(player) > 5);
+  }
+});
+
+test("Natural predator encounters are spaced out and never duplicated", () => {
+  const fish = population([
+    ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+    ...additionalSpawns(),
+  ]);
+  for (const id of [BARRACUDA, VIPERFISH]) {
+    assert.equal(fish.filter((f) => f.i === id).length, 1);
+    const f = fish[id];
+    assert.ok(
+      (id === VIPERFISH && f.unlock === 0) ||
+        (f.unlock >= 60 && f.unlock <= 110),
+    );
+    delayPredator(f, 80);
+    assert.ok(f.unlock >= 255 && f.unlock <= 335);
+  }
+});
+
+test("A predator crossing the moving net between frames is caught", () => {
+  const player = new Vector3(),
+    ray = new Vector3(0, 0, -1);
+  for (const id of [BARRACUDA, VIPERFISH]) {
+    const fish = createSwimmer([0, 0, -2.8, 1.7], id);
+    fish.heading = 0;
+    const start = new Vector3(0, 0, -3.2);
+    assert.equal(hitDistance(player, ray, 3, 4, fish), Infinity);
+    assert.ok(Number.isFinite(hitDistance(player, ray, 3, 4, fish, start)));
+    start.x = fish.position.x = 2;
+    assert.equal(hitDistance(player, ray, 3, 4, fish, start), Infinity);
+  }
+});
+
+import {
+  contactDamage,
+  restOnSand,
+  sandHeight,
+  STONEFISH,
+  PUFFER,
+  LIONFISH,
+  EEL,
+  RAY,
+} from "../src/gameplay/hazards.js";
+test("All five contact fish are catchable and hurt only once per approach", () => {
+  const fish = population([
+    ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+    ...additionalSpawns(),
+  ]);
+  for (const [id, damage] of [
+    [STONEFISH, 60],
+    [PUFFER, 7],
+    [LIONFISH, 20],
+    [EEL, 30],
+    [RAY, 10],
+  ]) {
+    const f = fish[id],
+      player = f.position.clone();
+    assert.equal(fish.filter((f) => f.i === id).length, 1);
+    assert.equal(contactDamage(f, player), damage);
+    assert.equal(contactDamage(f, player), 0);
+    player.z += 5;
+    assert.equal(contactDamage(f, player), 0);
+    assert.ok(
+      Number.isFinite(hitDistance(player, new Vector3(0, 0, -1), 0, 10, f)),
+    );
+    player.z -= 5;
+    assert.equal(contactDamage(f, player), damage);
+  }
+  assert.ok(fish[PUFFER].unlock >= 45 && fish[PUFFER].unlock <= 95);
+  const stone = fish[STONEFISH],
+    start = stone.position.clone();
+  assert.equal(start.y, sandHeight);
+  for (let i = 0; i < 100; i++)
+    restOnSand(stone, new Vector3(0, -7.25, -i / 10), 0);
+  assert.deepEqual(stone.position, start);
+  assert.equal(contactDamage(stone, new Vector3()), 0);
+  assert.equal(contactDamage(stone, new Vector3(start.x, -7.25, start.z)), 60);
+});
+
+import { hunt, digest, moveMoray } from "../src/gameplay/hunting.js";
+import { MORAY, OCTOPUS } from "../src/gameplay/hazards.js";
+test("Morays and octopuses approach both shellfish and stop feeding between meals", () => {
+  for (const id of [MORAY, OCTOPUS])
+    for (const kind of [CRAB, BLUE_CRAB, LOBSTER, AMERICAN_LOBSTER]) {
+      const predator = createSwimmer([3, -7.65, -4, 1.6], id);
+      const prey = createSwimmer([0, -7.88, -4, 1], kind);
+      const shrimp = createSwimmer([2, -7.5, -4, 0.5], SHRIMP);
+      prey.available = shrimp.available = true;
+      predator.hunger = 0;
+      for (let n = 0; n < 240 && !prey.meal; n++)
+        hunt(predator, [shrimp, prey], 1 / 60);
+      assert.ok(prey.meal);
+      assert.ok(prey.meal.mouth.distanceTo(prey.position) < 0.35);
+      assert.ok(!shrimp.meal);
+      assert.equal(hunt(predator, [prey], 1), false);
+      assert.equal(digest(prey, 12), false);
+      assert.equal(digest(prey, 12), true);
+      assert.equal(prey.meal, null);
+    }
+});
+test("A shark can hunt small fish but skips protected animals and crabs", () => {
+  const shark = patrols()[0];
+  shark.size = 3.4;
+  shark.hunger = 0;
+  const fish = createSwimmer([-3, -5.8, -13, 0.9], 2);
+  const crab = createSwimmer([0, -7.88, -13, 1], CRAB);
+  crab.available = true;
+  assert.equal(hunt(shark, [fish, crab], 0.05, true), false);
+  fish.available = true;
+  for (let n = 0; n < 160 && !fish.meal; n++)
+    hunt(shark, [crab, fish], 0.02, true);
+  assert.equal(fish.meal.by, "Shark");
+  assert.ok(!crab.meal);
+});
+
+test("Stingray glides near the sand and banks without abrupt turns", () => {
+  const ray = createSwimmer([0, -7.2, -4, 1.95], RAY);
+  const player = new Vector3();
+  let maxTurn = 0,
+    travel = 0;
+  for (let i = 0; i < 3000; i++) {
+    const heading = ray.heading;
+    moveFish(ray, 0.02, player, 0, 0, true);
+    const turn = Math.abs(ray.heading - heading) / 0.02;
+    maxTurn = Math.max(turn, maxTurn);
+    assert.ok(turn < 0.57);
+    assert.ok(ray.position.y > -7.5 && ray.position.y < -7.1);
+    travel = Math.max(travel, ray.position.distanceTo(ray.home));
+    assert.ok(ray.speed > 0.28);
+  }
+  assert.ok(travel > 6);
+  assert.ok(maxTurn > 0.15);
+});
+
+import { ledgeAt, takeCover } from "../src/world/shelters.js";
+import { caveDistance, MOUTH } from "../src/world/caves.js";
+test("Rock shelters stay off cave and trench entrances", () => {
+  assert.ok(ledgeAt(0, 0));
+  for (let i = -12; i <= 12; i++)
+    for (let j = -12; j <= 12; j++) {
+      const rock = ledgeAt(i, j);
+      if (rock) assert.ok(caveDistance(rock.x, rock.z) > MOUTH + rock.scale);
+    }
+});
+test("Crustaceans retreat, evade hunters under a ledge, then emerge", () => {
+  for (const kind of [CRAB, BLUE_CRAB, LOBSTER, AMERICAN_LOBSTER, SHRIMP]) {
+    const f = createSwimmer(
+      [0.1, kind === SHRIMP ? -7 : -7.88, -4.35, 1],
+      kind,
+    );
+    const diver = new Vector3(0, -7, -3);
+    f.available = true;
+    assert.ok(takeCover(f, 0.02, diver, false));
+    assert.ok(!f.sheltered);
+    for (let i = 0; i < 95; i++) takeCover(f, 0.02, diver, false);
+    assert.ok(f.sheltered);
+    const hunter = createSwimmer([-2, -7.8, -4.35, 1.6], MORAY);
+    hunter.hunger = 0;
+    hunter.prey = f;
+    hunter.pursuit = 5;
+    assert.equal(hunt(hunter, [f], 0.02), false);
+    assert.equal(hunter.prey, null);
+    for (let i = 0; i < 410; i++) takeCover(f, 0.02, diver, false);
+    assert.ok(!f.sheltered && !f.refuge);
+    assert.ok(f.position.distanceTo(f.home) < 0.01);
+  }
+});
+
+import { pebbleAt, pebbleSpacing } from "../src/world/shelters.js";
+import { ledgeSpacing, prawnLedge, SAND_Y } from "../src/world/caves.js";
+test("Large ledges and tiny stones use separate 30 m and 5 m grids", () => {
+  assert.equal(ledgeSpacing, 30);
+  assert.equal(pebbleSpacing, 5);
+  let count = 0;
+  for (let i = -8; i <= 8; i++)
+    for (let j = -8; j <= 8; j++) {
+      const pebble = pebbleAt(i, j);
+      if (!pebble) continue;
+      count++;
+      assert.ok(pebble.scale <= 0.12);
+      assert.ok(caveDistance(pebble.x, pebble.z) > MOUTH + 0.25);
+    }
+  assert.ok(count > 200);
+});
+test("Coral blocks a sprint and a downward dive but leaves water above open", () => {
+  const patch = patchAt(0, -1);
+  assert.ok(hasCoral(patch));
+  const columns = coralColumns(patch, SAND_Y);
+  const front = columns[4];
+  const p = new Vector3(front.x, -7.25, front.z + 2);
+  moveDiver(p, 0, 0, -4);
+  assert.ok(Math.abs(p.z - front.z - front.radius) < 1e-6);
+  p.set(front.x, -5, front.z);
+  moveDiver(p, 0, -50, 0);
+  assert.ok(p.y >= front.top && p.y < -5);
+  moveDiver(p, 0, 2, 0);
+  moveDiver(p, 0, 0, -2);
+  assert.ok(Math.abs(p.z - front.z + 2) < 1e-6);
+});
+
+test("Coral leaves the starting cave and trench accessible", () => {
+  for (const z of [-10, -34]) {
+    const p = new Vector3(0, -6.2, 0);
+    moveDiver(p, 0, 0, z);
+    assert.ok(Math.hypot(p.x, p.z - z) < 1e-6);
+    moveDiver(p, 0, -10, 0);
+    assert.ok(p.y < SAND_Y);
+  }
+});
+
+test("Ledges stop sprints and downward dives but allow sliding and passing above", () => {
+  for (const r of [ledgeAt(0, 0), ledgeAt(-2, 3), ledgeAt(1, -1)]) {
+    const axis = new Vector3(Math.sin(r.angle), 0, Math.cos(r.angle));
+    const center = new Vector3(r.x, SAND_Y + 0.8, r.z);
+    const p = center.clone().addScaledVector(axis, 2);
+    moveDiver(p, -4 * axis.x, 0, -4 * axis.z);
+    assert.ok(p.clone().sub(center).dot(axis) > 0.8);
+    const side = new Vector3(axis.z, 0, -axis.x);
+    const step = side.clone().multiplyScalar(0.3).addScaledVector(axis, -0.3);
+    moveDiver(p, step.x, 0, step.z);
+    assert.ok(p.clone().sub(center).dot(side) > 0.25);
+    p.set(r.x, -6, r.z);
+    moveDiver(p, 0, -60, 0);
+    assert.ok(p.y > SAND_Y + 1);
+    moveDiver(p, 0, 1, 0);
+    moveDiver(p, 4, 0, 0);
+    assert.equal(p.x, r.x + 4);
+    moveDiver(p, 0, -10, 0);
+    // The third ledge has an open trench four metres east of it.
+    if (caveDistance(p.x, p.z) < PASSAGE) assert.ok(p.y < SAND_Y);
+    else assert.ok(Math.abs(p.y - center.y) < 1e-8);
+  }
+});
+
+import { burrow, canBurrow } from "../src/animals/burrowing.js";
+test("Sand burrowers settle, hide from hunters and return to their original height", () => {
+  const diver = new Vector3(0, -7, 0);
+  for (const id of [
+    CRAB,
+    BLUE_CRAB,
+    LOBSTER,
+    AMERICAN_LOBSTER,
+    STONEFISH,
+    OCTOPUS,
+    RAY,
+  ]) {
+    const f = createSwimmer([1, id === RAY ? -7.2 : sandHeight, -4, 1], id);
+    f.available = true;
+    f.digDelay = 0;
+    const start = f.position.clone();
+    for (let n = 0; n < 100; n++) assert.ok(burrow(f, 0.02, diver));
+    assert.ok(f.buried);
+    assert.equal(f.position.y, sandHeight);
+    if (id === CRAB || id === BLUE_CRAB || isLobster(id)) {
+      const hunter = createSwimmer([2, -7.6, -4, 1], MORAY);
+      hunter.hunger = 0;
+      assert.equal(hunt(hunter, [f], 0.02), false);
+    }
+    if (id === STONEFISH) {
+      const swimmer = new Vector3(1, -7.25, -4);
+      assert.equal(contactDamage(f, swimmer), 60);
+      assert.equal(contactDamage(f, swimmer), 0);
+    }
+    for (let n = 0; n < 520 && f.dig; n++) burrow(f, 0.02, diver);
+    assert.ok(!f.buried && !f.dig);
+    assert.ok(f.position.equals(start));
+  }
+});
+test("Shrimp use ledges only, and no animal digs into an open cave", () => {
+  const diver = new Vector3(0, -7, -4);
+  for (const id of [SHRIMP, EEL, MORAY]) {
+    const f = createSwimmer([1, -7.8, -4, 1], id);
+    assert.equal(canBurrow(id), false);
+    assert.equal(burrow(f, 30, diver, true), false);
+  }
+  const crab = createSwimmer([0, -7.88, -10, 1], CRAB);
+  assert.equal(burrow(crab, 30, diver, true), false);
+});
+
+import { Group } from "three";
+import { sandCover } from "../src/animals/burrowing.js";
+test("Buried eyes appear in pairs and clear when the animal surfaces", () => {
+  for (const id of [
+    CRAB,
+    BLUE_CRAB,
+    LOBSTER,
+    AMERICAN_LOBSTER,
+    STONEFISH,
+    OCTOPUS,
+    RAY,
+  ]) {
+    const scene = new Group(),
+      animal = new Group();
+    animal.userData.speed = { value: 1 };
+    const paint = sandCover(scene, animal, id, null, {}, "");
+    const f = createSwimmer([1, sandHeight, -4, 1], id);
+    f.dig = { depth: 1 };
+    paint(f, true);
+    const eyes = scene.children.find((part) => part.isGroup);
+    assert.ok(eyes.visible);
+    assert.equal(eyes.children.length, 2);
+    for (const eye of eyes.children)
+      assert.ok(eye.position.y + eyes.position.y > SAND_Y);
+    f.dig = null;
+    paint(f, false);
+    assert.ok(!eyes.visible);
+  }
+});
+
+test("A startled fish darts, then changes course without swimming back at the diver", () => {
+  const player = new Vector3(0, -5, 0);
+  for (const pos of [
+    [0, -5, -1],
+    [0, -4, 0],
+    [1, -5, 0],
+  ]) {
+    const f = createSwimmer([...pos, 1], 2);
+    let changes = 0;
+    for (let frame = 0; frame < 255; frame++) {
+      const before = f.position.clone(),
+        goal = f.goal.clone();
+      moveFish(f, 1 / 60, player, 0, 0, false);
+      const movement = f.position.clone().sub(before);
+      assert.ok(movement.dot(before.sub(player)) >= -1e-8);
+      if (frame === 30) assert.ok(f.speed > 3);
+      if (frame > 100 && !goal.equals(f.goal)) changes++;
+    }
+    assert.ok(!f.panic && f.wary > 0 && changes > 0);
+    assert.ok(f.speed < 1);
+    assert.ok(f.position.distanceTo(player) > 3);
+  }
+});
+test("Fish turn away again if the diver cuts across their escape", () => {
+  const player = new Vector3(0, -5, 0);
+  const f = createSwimmer([0, -5, -1, 1], 2);
+  for (let i = 0; i < 25; i++) moveFish(f, 0.02, player, 0, 0, false);
+  player.copy(f.goal).sub(f.position).normalize().add(f.position);
+  for (let i = 0; i < 75; i++) {
+    const d = f.position.distanceTo(player);
+    moveFish(f, 0.02, player, 0, 0, false);
+    assert.ok(f.position.distanceTo(player) >= d - 1e-8);
+  }
+  assert.ok(f.position.distanceTo(player) > 2);
+});
+
+import { PlaneGeometry } from "three";
+import { sealSkin, roundHead } from "../src/models/fishSkin.js";
+test("Mirrored fish skins close at cutouts while keeping a solid body", () => {
+  const skin = new PlaneGeometry(1, 0.5, 8, 6);
+  const p = skin.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, 0.1);
+  const pixels = new Uint8Array(16 * 12 * 4).fill(255);
+  // An off-centre transparent texel inside the second column and row.
+  pixels[(3 * 16 + 3) * 4 + 3] = 0;
+  sealSkin(skin, pixels, 16, 12);
+  for (const i of [10, 11, 19, 20]) assert.equal(p.getZ(i), 0);
+  for (let i = 0; i < p.count; i++) {
+    const x = i % 9,
+      y = Math.floor(i / 9);
+    if (x === 0 || x === 8 || y === 0 || y === 6) assert.equal(p.getZ(i), 0);
+  }
+  assert.ok(p.getZ(31) > 0.09);
+  skin.dispose();
+});
+
+test("Rounded snouts meet with continuous shading and retain cheek width", () => {
+  const mesh = new PlaneGeometry(1, 0.5, 48, 24);
+  const { position, normal } = mesh.attributes;
+  for (let i = 0; i < position.count; i++) position.setZ(i, 0.09);
+  const pixels = new Uint8Array(192 * 96 * 4).fill(255);
+  for (let y = 0; y < 96; y++)
+    for (let x = 0; x < 8; x++) pixels[(192 * y + x) * 4 + 3] = 0;
+  sealSkin(mesh, pixels, 192, 96);
+  roundHead(mesh, pixels, 192, 96);
+  const nose = 12 * 49;
+  assert.equal(position.getZ(nose), 0);
+  assert.equal(normal.getZ(nose), 0);
+  assert.ok(normal.getX(nose) < -0.99);
+  assert.ok(
+    position.getZ(nose + 1) > position.getX(nose + 1) - position.getX(nose),
+  );
+  for (let i = nose; i < nose + 16; i++) {
+    assert.ok(position.getX(i) < position.getX(i + 1));
+    assert.ok(position.getZ(i) <= position.getZ(i + 1));
+  }
+  assert.ok(Math.abs(position.getZ(nose + 16) - 0.09) < 1e-6);
+  mesh.dispose();
+});
+
+import { fieldFacts } from "../src/data/fieldFacts.js";
+test("Every journal species has a diet, predator entry and adult size", () => {
+  assert.equal(Object.keys(fieldFacts).length, species.length);
+  for (const [name, latin] of species) {
+    const facts = fieldFacts[latin];
+    assert.equal(facts?.length, 3, name);
+    assert.ok(
+      facts.every((value) => value.trim().length > 0),
+      name,
+    );
+  }
+});
+
+function diveView(player = new Vector3(0, -6, 0)) {
+  const camera = new PerspectiveCamera(58, 1.6, 0.025, 110);
+  camera.position.copy(player);
+  camera.updateMatrixWorld();
+  return new Frustum().setFromProjectionMatrix(
+    new Matrix4().multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    ),
+  );
+}
+test("A crossing rolls once at 30 percent, never once per frame", () => {
+  const view = diveView();
+  let rolls = 0,
+    returns = 0;
+  for (let n = 0; n < 100; n++) {
+    const fish = createSwimmer([0, -6, -4, 1], 0);
+    const roll = () => {
+      rolls++;
+      return n / 100;
+    };
+    for (let frame = 0; frame < 130; frame++) {
+      const before = fish.position.clone();
+      fish.position.x -= 0.05;
+      observePass(fish, before, view, roll);
+    }
+    if (fish.returnTrip) returns++;
+  }
+  assert.equal(rolls, 100);
+  assert.equal(returns, 30);
+});
+test("A fish swims out of view and remains reachable by following it", () => {
+  const diver = new Vector3(0, -6, 0);
+  const view = diveView(diver);
+  const f = createSwimmer([0, -6, -3, 1], 0);
+  f.goal.set(-12, -6, -3);
+  f.decision = 22;
+  for (let step = 0; step < 400; step++) {
+    const before = f.position.clone();
+    moveFish(f, 0.02, diver, 0, 0, false);
+    observePass(f, before, view, () => 0.9);
+    assert.ok(f.position.distanceTo(before) < 0.03);
+  }
+  assert.ok(!view.containsPoint(f.position));
+  assert.ok(!f.returnTrip);
+  diver.x = f.position.x;
+  assert.ok(diveView(diver).containsPoint(f.position));
+  assert.equal(f.arrival, 1);
+});
+test("A returning fish swims back through the remembered view without teleporting", () => {
+  const diver = new Vector3(0, -6, 0);
+  const view = diveView(diver);
+  const f = createSwimmer([0, -6, -4, 1], 2);
+  f.goal.set(-12, -6, -4);
+  f.decision = 22;
+  let left = false,
+    reentered = false;
+  for (let step = 0; step < 1200; step++) {
+    const before = f.position.clone();
+    moveFish(f, 0.02, diver, 0, 0, false);
+    observePass(f, before, view, () => 0.1);
+    if (f.returnTrip) left = true;
+    if (left && view.containsPoint(f.position)) {
+      reentered = true;
+      break;
+    }
+    assert.ok(f.position.distanceTo(before) < 0.03);
+  }
+  assert.ok(left && reentered);
+});
+
+test("Barracudas swing around the diver before biting from a new direction", () => {
+  for (const dt of [1 / 60, 0.04, 0.08]) {
+    const f = createSwimmer([0, -5, -5, 1.75], BARRACUDA);
+    const player = new Vector3(0, -5, 0);
+    let first,
+      arc = 0,
+      hits = 0;
+    for (let i = 0; i < 8 / dt; i++) {
+      const before = f.position.clone().sub(player);
+      const action = pursue(f, player, dt);
+      const after = f.position.clone().sub(player);
+      assert.ok(after.distanceTo(before) <= dt * 6.4 + 0.001);
+      if (action === "retreat") {
+        arc += Math.atan2(
+          before.x * after.z - before.z * after.x,
+          before.dot(after),
+        );
+      }
+      if (action === "hit") {
+        hits++;
+        if (first) {
+          assert.ok(Math.abs(arc) > Math.PI * 0.8);
+          assert.ok(first.angleTo(after) > Math.PI / 2);
+          break;
+        }
+        first = after;
+      }
+    }
+    assert.equal(hits, 2);
+    player.z += 20;
+    assert.equal(pursue(f, player, dt), null);
+    assert.equal(f.retreat, null);
+  }
+});
+
+import { boulderAt, rockWidth } from "../src/world/caves.js";
+import { crackAt, createBoulders, hideInCrack, skirtRock } from "../src/world/boulders.js";
+test("Giant boulders vary in size, leave cave entrances clear and block the diver", () => {
+  const heights = new Set();
+  for (let x = -5; x <= 5; x++)
+    for (let z = -5; z <= 5; z++) {
+      const rock = boulderAt(x, z);
+      if (!rock) continue;
+      heights.add(rock.height);
+      assert.ok(rock.height >= 5.1 && rock.height <= 6.8);
+      assert.ok(caveDistance(rock.x, rock.z) > MOUTH + rock.radius + 1);
+    }
+  assert.ok(heights.size > 30);
+  const r = boulderAt(0, 0),
+    p = new Vector3(r.x, -6, r.z + 5);
+  for (let i = 0; i < 15; i++) moveDiver(p, 0, 0, -0.7);
+  assert.ok(p.z > r.z + rockWidth(r, (p.y - SAND_Y) / r.height));
+  p.set(r.x, -1, r.z);
+  moveDiver(p, 0, -30, 0);
+  assert.ok(p.y > SAND_Y + r.height);
+});
+test("Fish swim through real cracks, avoid sharks inside, then leave cover", () => {
+  const scene = new Group(),
+    b = createBoulders(scene, null, {}, "");
+  const rock = boulderAt(0, 0),
+    diver = new Vector3(0, -6, 0);
+  b.update({ position: diver }, false);
+  scene.updateMatrixWorld();
+  for (let k = 0; k < 3; k++) {
+    const spot = crackAt(rock, k);
+    const dir = spot.inside.clone().sub(spot.entrance).normalize();
+    const limit = b.netLimit(spot.entrance, dir, 10);
+    assert.ok(limit > spot.inside.distanceTo(spot.entrance) && limit < 4);
+    const f = createSwimmer([...spot.entrance.toArray(), 0.68], 0);
+    f.available = true;
+    const school = [f];
+    for (let i = 0; i < 60; i++) hideInCrack(f, diver, school, 0.02);
+    assert.ok(f.sheltered && f.position.distanceTo(spot.inside) < 0.01);
+    const shark = patrols()[0];
+    shark.hunger = 0;
+    shark.position.copy(spot.entrance);
+    assert.equal(hunt(shark, school, 0.02, true), false);
+    const other = createSwimmer([...spot.entrance.toArray(), 0.6], 2);
+    assert.equal(hideInCrack(other, diver, school, 0.02), false);
+    for (let i = 0; i < 460; i++) hideInCrack(f, diver, school, 0.02);
+    assert.ok(!f.sheltered && !f.crack);
+    assert.ok(f.position.distanceTo(spot.entrance) < 0.01);
+  }
+});
+
+test("Giant rocks leave at least 30 metres of open water between their edges", () => {
+  let pairs = 0;
+  for (let i = -12; i <= 12; i++)
+    for (let j = -12; j <= 12; j++) {
+      const a = boulderAt(i, j);
+      if (!a) continue;
+      for (const [x, z] of [
+        [i + 1, j],
+        [i, j + 1],
+      ]) {
+        const b = boulderAt(x, z);
+        if (!b) continue;
+        const gap =
+          Math.hypot(a.x - b.x, a.z - b.z) - a.radius - b.radius - 0.7;
+        assert.ok(gap >= 30);
+        pairs++;
+      }
+    }
+  assert.ok(pairs > 100);
+});
+
+import { stars, FIRST_STAR, creep } from "../src/animals/stars.js";
+test("Starfish creep 3 cm per minute while both brittle stars row faster on the sand", () => {
+  const paths = stars.map(({ spawn }, index) => {
+    const f = createSwimmer(spawn, FIRST_STAR + index);
+    let length = 0;
+    const previous = f.position.clone();
+    for (let frame = 0; frame < 1800; frame++) {
+      creep(f, 1 / 30);
+      assert.equal(f.position.y, SAND_Y + 0.01);
+      assert.ok(caveDistance(f.position.x, f.position.z) > MOUTH + 0.5);
+      length += previous.distanceTo(f.position);
+      previous.copy(f.position);
+    }
+    return length;
+  });
+  assert.ok(Math.abs(paths[0] - 0.03) < 0.0001);
+  assert.ok(paths[1] > 2 && paths[2] > paths[1]);
+});
+
+import { goalFish, pickGoal } from "../src/gameplay/goals.js";
+test("Goals pick a different catchable fish and exclude invertebrates", () => {
+  assert.equal(goalFish.filter((id) => !isBird(id)).length, 70);
+  assert.equal(goalFish.length, 70 + birds.length);
+  for (const id of [
+    CRAB,
+    LOBSTER,
+    SHRIMP,
+    OCTOPUS,
+    FIRST_STAR,
+    FIRST_STAR + 1,
+    FIRST_STAR + 2,
+  ])
+    assert.ok(!goalFish.includes(id));
+  for (const id of goalFish) {
+    const next = pickGoal(id);
+    assert.notEqual(next, id);
+    assert.ok(goalFish.includes(next));
+    assert.ok(Number.isFinite(habitatDepth(id)));
+  }
+});
+
+import { SARDINE } from "../src/data/catalog.js";
+test("Sardines, threats and large fish stay outside rock cracks even when startled", () => {
+  const rock = boulderAt(0, 0),
+    ledge = ledgeAt(0, 0);
+  const spot = crackAt(rock, 0);
+  const swimmers = [
+    SARDINE,
+    BARRACUDA,
+    VIPERFISH,
+    PUFFER,
+    LIONFISH,
+    STONEFISH,
+    EEL,
+    RAY,
+    MORAY,
+    23,
+  ].map((id) => createSwimmer([...spot.entrance.toArray(), 0.45], id));
+  swimmers.push(createSwimmer([...spot.entrance.toArray(), 1.1], 0));
+  const shark = patrols()[0];
+  shark.size = 3.4;
+  shark.position.copy(spot.entrance);
+  swimmers.push(shark);
+  for (const f of swimmers) {
+    f.panic = 1;
+    assert.equal(hideInCrack(f, spot.entrance, [f], 0.05), false);
+    assert.ok(!f.crack && !f.sheltered);
+    f.position.copy(spot.inside);
+    skirtRock(f);
+    const distance = Math.hypot(f.position.x - rock.x, f.position.z - rock.z);
+    assert.ok(
+      distance - f.size / 2 >=
+        rockWidth(rock, (f.position.y - SAND_Y) / rock.height),
+    );
+    f.position.set(ledge.x, SAND_Y + 0.4, ledge.z);
+    skirtRock(f);
+    assert.ok(
+      Math.hypot(f.position.x - ledge.x, f.position.z - ledge.z) >=
+        1.2 * ledge.scale + f.size / 2,
+    );
+  }
+});
+
+test("Sharks patrol their own side of 50 m and break off cross-boundary chases", () => {
+  for (const depth of [49, 50, 50.01, 70, 100]) {
+    const player = new Vector3(0, -depth, 0);
+    const s = rareShark(scheduleShark(), 200, player, 0, 0.02);
+    assert.equal(s.sixgill, depth > 50);
+    const checkDepth = () =>
+      assert.ok(
+        s.sixgill
+          ? s.position.y < -50 && s.position.y >= -100
+          : s.position.y >= -50,
+      );
+    checkDepth();
+    player.z = -11;
+    let hit = false;
+    for (let i = 0; i < 200; i++) {
+      hit = patrol(s, player, 0, 0.02);
+      checkDepth();
+      if (hit) break;
+    }
+    assert.ok(hit);
+    player.y = s.sixgill ? -50 : -50.1;
+    for (let i = 0; i < 300; i++) {
+      assert.equal(patrol(s, player, 0, 0.02), false);
+      assert.equal(s.alert, 0);
+      checkDepth();
+    }
+  }
+});
+test("Neither shark hunts fish across the 50 m boundary", () => {
+  for (const depth of [50, 51]) {
+    const s = rareShark(
+      scheduleShark(),
+      200,
+      new Vector3(0, -depth, 0),
+      0,
+      0.02,
+    );
+    const prey = createSwimmer([0, s.sixgill ? -49 : -51, -17, 0.52], 0);
+    prey.available = true;
+    s.hunger = 0;
+    assert.equal(hunt(s, [prey], 0.02, true), false);
+    assert.ok(!s.prey);
+  }
+});
+
+import { changeDepth } from "../src/animals/behaviors.js";
+test("A depth excursion rolls once, with 99 of 100 fish returning home", () => {
+  let rolls = 0,
+    settled = 0;
+  for (let i = 0; i < 100; i++) {
+    const f = createSwimmer([0, -31, -4, 1], 7);
+    f.depthDelay = 1;
+    const roll = () => {
+      rolls++;
+      return i / 100;
+    };
+    changeDepth(f, 0.5, roll);
+    assert.equal(f.home.y, -31);
+    changeDepth(f, 0.5, roll);
+    const away = f.home.y;
+    assert.ok(Math.abs(away + 31) >= 1 && Math.abs(away + 31) <= 2);
+    assert.equal(f.position.y, -31);
+    for (let n = 0; n < 300; n++) changeDepth(f, 0.02, roll);
+    assert.equal(f.home.y, away);
+    f.position.y = away;
+    changeDepth(f, 0.02, roll);
+    if (f.home.y === away) settled++;
+    else assert.equal(f.home.y, -31);
+  }
+  assert.equal(rolls, 100);
+  assert.equal(settled, 1);
+});
+test("Depth changes are gradual and respect sand, the shelf and the dive limit", () => {
+  const diver = new Vector3(100, 0, 100);
+  for (const y of [-7.6, -3.4, -13, -31, -99]) {
+    const f = createSwimmer([0, y, -4, 1], 2);
+    f.depthDelay = 0;
+    changeDepth(f, 0.02, () => 0.995);
+    for (let frame = 0; frame < 4500; frame++) {
+      const last = f.position.y;
+      moveFish(f, 0.02, diver, 0, 0, true);
+      assert.ok(Math.abs(f.position.y - last) < 0.025);
+      assert.ok(f.position.y >= -100 && f.position.y < 0);
+      assert.ok(y < -12 ? f.position.y < -12 : f.position.y > SAND_Y);
+    }
+    assert.ok(Math.abs(f.position.y - f.home.y) < 0.05);
+  }
+});
+
+test("Only fish based deeper than 40 m can roam 20 m in either direction", () => {
+  for (const [usual, range] of [
+    [40, 2],
+    [40.1, 20],
+    [65, 20],
+    [97, 20],
+  ]) {
+    for (const direction of [1, -1]) {
+      const f = createSwimmer([0, -usual, -4, 1], 60);
+      f.depthDelay = 0;
+      const choices = [direction === 1 ? 0 : 0.9, 1];
+      changeDepth(
+        f,
+        0.02,
+        () => 0.995,
+        () => choices.shift(),
+      );
+      const target = Math.max(-99.65, -usual + direction * range);
+      assert.equal(f.home.y, target);
+      assert.equal(f.position.y, -usual);
+      const player = new Vector3(0, -usual, 0);
+      for (let frame = 0; frame < 4500; frame++)
+        moveFish(f, 0.02, player, 0, 0, true);
+      assert.ok(Math.abs(f.position.y - target) < 0.1);
+      assert.equal(f.usualY, -usual);
+    }
+  }
+});
+
+test("Returning fish finish even a 20 m round trip before another excursion", () => {
+  const player = new Vector3(100, 0, 100);
+  for (const y of [-6.2, -65]) {
+    const f = createSwimmer([0, y, -4, 1], 60);
+    f.depthDelay = 0;
+    changeDepth(
+      f,
+      0.02,
+      () => 0.98,
+      () => 1,
+    );
+    const destination = f.home.y;
+    let reached = false;
+    for (let i = 0; i < 10000; i++) {
+      moveFish(f, 0.02, player, 0, 0, true);
+      if (Math.abs(f.position.y - destination) < 0.13) reached = true;
+      if (f.depthDelay > 0) break;
+    }
+    assert.ok(reached);
+    assert.ok(Number.isFinite(f.depthDelay) && f.depthDelay > 0);
+    assert.ok(Math.abs(f.position.y - y) < 0.15);
+  }
+});
+
+import {
+  bivalves,
+  HARD_CLAM,
+  MANILA,
+  MUSSEL,
+  SCALLOP,
+  BARNACLE,
+  moveBivalve,
+} from "../src/data/bivalves.js";
+test("Both clams creep slower than the starfish and mussels remain anchored", () => {
+  for (const id of [HARD_CLAM, MANILA, MUSSEL]) {
+    const f = createSwimmer(bivalves[id - HARD_CLAM].spawn, id);
+    const start = f.position.clone();
+    for (let step = 0; step < 1200; step++) moveBivalve(f, 0.05, start);
+    const distance = start.distanceTo(f.position);
+    if (id === MUSSEL) assert.equal(distance, 0);
+    else assert.ok(distance > 0 && distance < 0.03);
+    assert.equal(f.position.y, start.y);
+    assert.ok(!goalFish.includes(id));
+  }
+});
+test("Queen scallops make one gentle hop away, settle and wait for the diver to leave", () => {
+  const f = createSwimmer(bivalves[SCALLOP - HARD_CLAM].spawn, SCALLOP);
+  const start = f.position.clone(),
+    diver = start.clone();
+  diver.z += 3;
+  moveBivalve(f, 0.05, diver);
+  assert.ok(start.equals(f.position));
+  diver.z -= 2;
+  let raised = false;
+  for (let step = 0; step < 60; step++) {
+    const last = f.position.clone();
+    moveBivalve(f, 0.05, diver);
+    assert.ok(f.position.distanceTo(last) < 0.055);
+    if (f.position.y > start.y + 0.12 && f.clap > 0) raised = true;
+    assert.ok(caveDistance(f.position.x, f.position.z) > MOUTH);
+  }
+  assert.ok(raised);
+  assert.equal(f.position.y, start.y);
+  assert.ok(f.position.distanceTo(diver) > start.distanceTo(diver));
+  const landed = f.position.clone();
+  for (let step = 0; step < 100; step++) moveBivalve(f, 0.05, diver);
+  assert.ok(landed.equals(f.position));
+  assert.ok(!goalFish.includes(SCALLOP));
+});
+
+import { clusterAt, settle } from "../src/animals/colonies.js";
+import { rockPoint } from "../src/world/boulders.js";
+import { balance } from "../src/config/balance.js";
+test("Clam clusters cover the sand on a regular grid and avoid obstacles", () => {
+  const { clamSpacing } = balance.seabed;
+  for (let i = -6; i <= 6; i++)
+    for (let j = -6; j <= 6; j++) {
+      const c = clusterAt(i, j);
+      const inside = (n) =>
+        onIsland(n * clamSpacing - 4.4, j * clamSpacing - 6.2);
+      // An island can cover a cluster's place on the sand.
+      if (inside(i) || inside(i + 1)) continue;
+      assert.ok(c, "No cluster at " + i + "," + j);
+      assert.ok(caveDistance(c.x, c.z) > MOUTH);
+      const next = clusterAt(i + 1, j);
+      const gap = Math.hypot(next.x - c.x, next.z - c.z);
+      assert.ok(Math.abs(gap - clamSpacing) < 12);
+    }
+});
+test("Mussels and barnacles stay on rocks as the diver travels", () => {
+  const positions = [
+    ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+    ...additionalSpawns(),
+  ];
+  const school = population(positions);
+  assert.equal(school[MUSSEL].colony.kind, "ledge");
+  assert.equal(school[BARNACLE].colony.kind, "ledge");
+  assert.ok(school[MUSSEL].position.distanceTo(new Vector3(0, -6.2, 0)) < 8);
+  const player = new Vector3(0, -6.2, 0);
+  for (let step = 0; step < 60; step++) {
+    player.z -= 2.5;
+    player.x += 0.8;
+    settle(school, player);
+    const near = school.colonies.filter(
+      (g) => Math.hypot(g.site.x - player.x, g.site.z - player.z) < 10,
+    );
+    for (const { kind, site, members } of near)
+      for (const f of members) {
+        assert.ok(!f.absent);
+        assert.ok(f.position.y > SAND_Y);
+        const d = Math.hypot(f.position.x - site.x, f.position.z - site.z);
+        if (kind === "ledge" && f.i >= MUSSEL) assert.ok(d < 1.8);
+        if (kind === "clams") assert.ok(d < 1.5 && !f.pose);
+        if (kind === "boulder") {
+          const a = Math.atan2(f.home.z - site.z, f.home.x - site.x);
+          const [x, , z] = rockPoint(
+            site,
+            a,
+            (f.home.y - SAND_Y) / site.height,
+          );
+          const surface = Math.hypot(x - site.x, z - site.z);
+          assert.ok(
+            Math.abs(d - surface) < 0.45,
+            "Off the rock by " + (d - surface),
+          );
+        }
+      }
+  }
+});
+
+import { feed } from "../src/animals/feeding.js";
+test("A starfish needs at least ten minutes to eat a mussel, which grows back", () => {
+  const { starfish } = balance.seabed;
+  assert.ok(starfish.mealMinutes >= 10);
+  assert.equal(new Set(stars.map((s) => s.entry[2])).size, 1);
+  const positions = [
+    ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+    ...additionalSpawns(),
+  ];
+  const school = population(positions);
+  const { hunter, mussels, routes } = school.colonies.find(
+    (g) => g.members[0] === school[MUSSEL],
+  );
+  assert.equal(hunter, school[FIRST_STAR]);
+  const state = { stage: "rest", time: 0, target: 0, eaten: new Map() };
+  const dt = 0.25;
+  let began, finished;
+  for (let time = 0; time < 1500 && !finished; time += dt) {
+    const last = hunter.position.clone();
+    const done = feed(state, dt, hunter, mussels, routes);
+    assert.ok(hunter.position.distanceTo(last) < 0.02, "No jumps");
+    if (state.stage === "eat") began ??= time;
+    if (done) finished = time;
+  }
+  assert.ok(finished - began >= 600 - dt);
+  assert.ok(state.target > 0 && state.eaten.has(state.target));
+  const eaten = state.target;
+  assert.ok(hunter.position.distanceTo(mussels[eaten].home) < 0.3);
+  for (let time = 0; time < starfish.regrowMinutes * 60 + 1; time++)
+    feed(state, 1, hunter, mussels, routes);
+  assert.ok(!state.eaten.has(eaten));
+});
+
+import { birds, moveBird, startle } from "../src/animals/birds.js";
+import {
+  AMERICAN_LOBSTER,
+  BLOBFISH,
+  BLUE_CRAB,
+  FIRST_BIRD,
+  FLYINGFISH,
+  FROG,
+  MAHI,
+  TADPOLE,
+  isAshore,
+  isBird,
+  isPondAnimal,
+  isLobster,
+} from "../src/data/catalog.js";
+import {
+  AFLOAT,
+  EYE,
+  REACH,
+  SHORE,
+  groundAt,
+  islandAt,
+  islandLimit,
+  nearestIsland,
+  nearestPond,
+  rocksOn,
+  POND_LEVEL,
+  onIsland,
+  skirtIsland,
+  treesOn,
+} from "../src/world/islands.js";
+
+test("Islands stand about 1000 m apart, away from every cave and trench", () => {
+  const { spacing, trees } = balance.islands;
+  for (let i = -4; i <= 4; i++)
+    for (let j = -4; j <= 4; j++) {
+      const a = islandAt(i, j);
+      for (const b of [islandAt(i + 1, j), islandAt(i, j + 1)]) {
+        const gap = Math.hypot(a.x - b.x, a.z - b.z);
+        assert.ok(Math.abs(gap - spacing) <= 240, "gap " + gap);
+      }
+      assert.equal(nearestIsland(a.x, a.z).key, a.key);
+      const n = treesOn(a).length;
+      assert.ok(n >= trees[0] && n <= trees[1]);
+      for (let k = 0; k < 24; k++) {
+        const x = a.x + REACH * Math.cos((k * Math.PI) / 12),
+          z = a.z + REACH * Math.sin((k * Math.PI) / 12);
+        assert.ok(caveDistance(x, z) > MOUTH, "An opening is blocked");
+      }
+    }
+  const counts = new Set();
+  for (let i = 0; i < 12; i++) counts.add(treesOn(islandAt(i, 0)).length);
+  assert.ok(counts.size > 1, "Islands differ in their number of trees");
+});
+test("The submarine surfaces, drives over an island and dives again", () => {
+  const island = nearestIsland(0, 0);
+  const p = new Vector3(island.x, -6, island.z + 30);
+  moveDiver(p, 0, 50, 0);
+  assert.equal(p.y, AFLOAT);
+  let highest = 0;
+  // Swerve around the palms.
+  for (let k = 0; k < 600; k++) {
+    moveDiver(p, k < 300 ? 0.008 : 0, 0, -0.1);
+    const ground = groundAt(p.x, p.z);
+    assert.ok(p.y >= Math.max(AFLOAT, ground + EYE) - 1e-6);
+    highest = Math.max(highest, p.y);
+  }
+  assert.ok(highest > 2.5);
+  assert.ok(p.z < island.z - 25);
+  assert.equal(p.y, AFLOAT);
+  moveDiver(p, 0, -3, 0);
+  assert.ok(p.y < -2);
+});
+test("The island's cliff stops divers and fish below the surface", () => {
+  const island = nearestIsland(0, 0);
+  for (let k = 0; k < 12; k++) {
+    const a = (k * Math.PI) / 6;
+    const p = new Vector3(
+      island.x + 24 * Math.cos(a),
+      -4,
+      island.z + 24 * Math.sin(a),
+    );
+    for (let n = 0; n < 40; n++)
+      moveDiver(p, -0.6 * Math.cos(a), 0, -0.6 * Math.sin(a));
+    assert.ok(Math.hypot(p.x - island.x, p.z - island.z) > SHORE);
+    assert.ok(Math.abs(p.y + 4) < 1.2);
+    const fish = new Vector3(island.x + 2, -5, island.z - 1);
+    skirtIsland(fish, 0.4);
+    assert.equal(groundAt(fish.x, fish.z), -Infinity);
+  }
+  // Rays stop at the ground but pass over open water.
+  const eye = new Vector3(
+    island.x,
+    groundAt(island.x, island.z) + EYE,
+    island.z,
+  );
+  assert.ok(islandLimit(eye, new Vector3(0, -1, 0), 15) < 1.5);
+  assert.equal(islandLimit(eye, new Vector3(0, 1, 0), 15), 15);
+  assert.ok(onIsland(island.x, island.z));
+});
+test("Six birds in three rarities roost, fly from the diver and stay with the island", () => {
+  assert.ok(birds.length >= 5);
+  assert.deepEqual([...new Set(birds.map((b) => b.entry[2]))].sort(), [
+    "Common",
+    "Legendary",
+    "Rare",
+  ]);
+  const flock = population([
+    ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+    ...additionalSpawns(),
+  ]).filter((f) => isBird(f.i) && !f.seabird);
+  birds.forEach((b, n) =>
+    assert.equal(
+      flock.filter((f) => f.i === FIRST_BIRD + n).length,
+      balance.islands.birds[b.entry[2]],
+    ),
+  );
+  const island = nearestIsland(0, 0);
+  const away = new Vector3(island.x, AFLOAT, island.z + 60);
+  const style = (f) => birds[f.i - FIRST_BIRD];
+  const seen = { flying: 0, resting: 0 };
+  for (let time = 0; time < 90; time += 1 / 30)
+    for (const f of flock) {
+      const before = f.island ? f.position.clone() : null;
+      moveBird(f, style(f), 1 / 30, away, island, flock);
+      const p = f.position;
+      assert.ok([p.x, p.y, p.z, f.heading].every(Number.isFinite));
+      assert.ok(p.y > groundAt(p.x, p.z));
+      assert.ok(Math.hypot(p.x - island.x, p.z - island.z) < 24);
+      if (before) assert.ok(p.distanceTo(before) < 0.4, "No jumps");
+      seen[f.flying ? "flying" : "resting"]++;
+    }
+  assert.ok(seen.flying > 1000 && seen.resting > 1000);
+  for (const f of flock) {
+    const near = f.position.clone().add(new Vector3(0.5, 0, 0));
+    moveBird(f, style(f), 1 / 30, near, island, flock);
+    startle(f, near);
+    assert.ok(f.flying && f.panic);
+  }
+  // Travel to the next island and the birds are there too.
+  const next = islandAt(1, 0);
+  for (const f of flock) {
+    moveBird(f, style(f), 1 / 30, away, next, flock);
+    assert.ok(Math.hypot(f.position.x - next.x, f.position.z - next.z) < 24);
+  }
+});
+test("The American lobster moves exactly like the spiny lobster", () => {
+  assert.equal(species[AMERICAN_LOBSTER][0], "American Lobster");
+  const [spiny, american] = [LOBSTER, AMERICAN_LOBSTER].map((id) => {
+    const f = createSwimmer([1, -7.88, -6, 1], id);
+    f.heading = 0;
+    return f;
+  });
+  const player = new Vector3(0, -6.2, 0);
+  for (let time = 0; time < 20; time += 0.05) {
+    forage(spiny, 0.05, player, 0, time, 3, false);
+    forage(american, 0.05, player, 0, time, 3, false);
+    assert.deepEqual(american.position, spiny.position);
+    assert.equal(american.heading, spiny.heading);
+  }
+});
+
+import { GOLDEN_KOI, HORSESHOE_CRAB } from "../src/config/balance.js";
+import { movePond, startlePond } from "../src/animals/pondLife.js";
+import { hideCrab, moveCrab } from "../src/animals/shoreCrabs.js";
+import { createChase, moveChase } from "../src/animals/chase.js";
+const wholeSchool = () =>
+  population([
+    ...Array.from({ length: FIRST_NEW }, () => [0, -6, -5, 1]),
+    ...additionalSpawns(),
+  ]);
+
+test("Two in five islands have a pond", () => {
+  let ponds = 0;
+  for (let i = -20; i < 20; i++)
+    for (let j = -20; j < 20; j++) ponds += islandAt(i, j).pond;
+  assert.ok(Math.abs(ponds / 1600 - balance.islands.pondChance) < 0.04);
+  const island = nearestPond(0, 0);
+  assert.ok(island.pond);
+  assert.ok(groundAt(island.x, island.z) < POND_LEVEL - 0.5);
+  for (const t of treesOn(island))
+    assert.ok(Math.hypot(t.x - island.x, t.z - island.z) > 3.9);
+});
+test("Koi, frogs and tadpoles stay in the pond, and no koi swims in the ocean", () => {
+  const life = wholeSchool().filter((f) => isPondAnimal(f.i));
+  const { koi, frogs, tadpoles } = balance.islands.pond;
+  const total = (id) => life.filter((f) => f.i === id).length;
+  assert.deepEqual(
+    [total(GOLDEN_KOI), total(FROG), total(TADPOLE)],
+    [koi, frogs, tadpoles],
+  );
+  assert.equal(zones[GOLDEN_KOI], "Island");
+  const island = nearestPond(0, 0);
+  const player = new Vector3(island.x, 3, island.z + 30);
+  for (let time = 0; time < 60; time += 1 / 30)
+    for (const f of life) {
+      const frog = f.i === FROG;
+      movePond(f, 1 / 30, player, island, frog);
+      if (time > 30 && Math.random() < 0.002) startlePond(f, frog, player);
+      const { x, y, z } = f.position;
+      assert.ok(Math.hypot(x - island.x, z - island.z) < 4.6);
+      assert.ok(y > groundAt(x, z), species[f.i][0]);
+      if (!frog) assert.ok(y < POND_LEVEL);
+    }
+});
+test("Blobfish stay near 90 m", () => {
+  assert.equal(habitatDepth(BLOBFISH), 90);
+  for (const f of wholeSchool().filter((f) => f.i === BLOBFISH)) {
+    const player = new Vector3(40, -90, 0);
+    for (let time = 0; time < 120; time += 0.05)
+      moveFish(f, 0.05, player, 0, 0, false);
+    assert.ok(Math.abs(f.position.y + 90) < 2.5);
+  }
+});
+test("Ocean blue crabs crawl across the sand and follow the diver into new areas", () => {
+  const school = wholeSchool();
+  const blue = school.filter((f) => f.i === BLUE_CRAB && !f.shore);
+  assert.equal(blue.length, 6);
+  assert.equal(blue[0], school[BLUE_CRAB]);
+  assert.equal(habitatDepth(BLUE_CRAB), habitatDepth(CRAB));
+  const player = new Vector3(0, -6.2, 0);
+  for (const f of blue) {
+    const start = f.position.clone();
+    for (let n = 0; n < 60; n++) crawl(f, 1 / 60, player, 0, n / 60, 0);
+    assert.ok(f.position.x > start.x);
+    assert.equal(f.position.y, -7.88);
+    crawl(f, 0.1, new Vector3(0, -6, -100), 0, 1, 0);
+    assert.ok(f.position.z < -100);
+    assert.equal(f.position.y, -7.88);
+  }
+});
+test("Shore crabs hide under the rocks from the diver and come out again", () => {
+  const crabs = wholeSchool().filter((f) => f.shore && f.i !== HORSESHOE_CRAB);
+  const { blue, reef } = balance.islands.crabs;
+  assert.equal(crabs.filter((f) => f.i === BLUE_CRAB).length, blue);
+  assert.equal(crabs.filter((f) => f.i === CRAB).length, reef);
+  const island = nearestIsland(0, 0);
+  assert.equal(rocksOn(island).length, balance.islands.rocks);
+  const away = new Vector3(island.x, 1, island.z + 60);
+  for (const f of crabs) {
+    moveCrab(f, 0.05, away, island);
+    const close = f.position.clone().add(new Vector3(0.6, 1, 0));
+    for (let n = 0; n < 60; n++) moveCrab(f, 0.05, close, island);
+    assert.ok(f.sheltered);
+    assert.ok(
+      Math.hypot(f.position.x - f.rock.x, f.position.z - f.rock.z) < 0.1,
+    );
+    for (let n = 0; n < 200; n++) moveCrab(f, 0.05, away, island);
+    assert.ok(!f.sheltered);
+  }
+});
+test("Horseshoe crabs stay in the shallow water around the beach", () => {
+  const crabs = wholeSchool().filter((f) => f.i === HORSESHOE_CRAB);
+  assert.equal(crabs.length, balance.islands.crabs.horseshoe);
+  const island = nearestIsland(0, 0);
+  const player = new Vector3(island.x, 2, island.z);
+  for (const f of crabs) {
+    let travelled = 0;
+    for (let n = 0; n < 6000; n++) {
+      moveCrab(f, 0.05, player, island);
+      travelled += f.speed * 0.05;
+      if (n % 400 === 399) hideCrab(f);
+      const { x, y, z } = f.position;
+      const ground = groundAt(x, z);
+      assert.ok(ground < -0.2 && ground >= -1, "Shallow water");
+      assert.ok(y > ground && y < ground + 0.1, "On the sand");
+    }
+    assert.ok(travelled > 5);
+  }
+});
+test("Dolphinfish and diving birds eat flying fish and other small fish", () => {
+  const eaten = { hunters: 0, birds: 0, others: 0 };
+  let glided = 0;
+  for (let round = 0; round < 14; round++) {
+    const school = wholeSchool();
+    for (const f of school) f.unlock = 0;
+    const c = createChase();
+    // Half of the hunts pass a diver on an island.
+    const island = nearestIsland(0, 0);
+    const player =
+      round % 2 ? new Vector3(island.x, 3, island.z) : new Vector3(0, -3, 0);
+    const seen = new Set();
+    for (let time = 0; time < 45; time += 1 / 30) {
+      const before = new Map(
+        c.active
+          ? [...c.fliers, ...c.hunters, ...c.birds].map((f) => [
+              f,
+              f.position.clone(),
+            ])
+          : [],
+      );
+      moveChase(c, school, player, 0, 1 / 30, true);
+      for (const [f, last] of before) {
+        const { x, y, z } = f.position;
+        assert.ok([x, y, z, f.heading].every(Number.isFinite));
+        if (f.chase && time > 15 && last.distanceTo(player) < 25)
+          assert.ok(f.position.distanceTo(last) < 1.2, "No jumps");
+        if (f.i === FLYINGFISH && y > 0.3) glided++;
+        if (f.chase && !f.seabird && y < -1)
+          assert.equal(groundAt(x, z), -Infinity);
+      }
+      for (const f of school) {
+        if (!f.meal || seen.has(f)) continue;
+        seen.add(f);
+        if (f.meal.by === species[MAHI][0]) {
+          assert.equal(f.i, FLYINGFISH);
+          eaten.hunters++;
+        } else {
+          eaten.birds++;
+          if (f.i !== FLYINGFISH) eaten.others++;
+          assert.ok(species[f.i][4] <= 35);
+        }
+      }
+    }
+  }
+  assert.ok(glided > 500);
+  assert.ok(eaten.hunters > 3, JSON.stringify(eaten));
+  assert.ok(eaten.birds > 5, JSON.stringify(eaten));
+  assert.ok(eaten.others > 0, JSON.stringify(eaten));
+});
+
+import { insideMeadow, meadowAt, nearestMeadow } from "../src/world/meadows.js";
+import { grassHeight } from "../src/world/seagrass.js";
+test("Seagrass plains are 100 m wide, the nearest one 90 m from the start", () => {
+  const { size, nearest } = balance.seagrass;
+  assert.deepEqual([size, nearest], [100, 90]);
+  let closest = Infinity;
+  for (let x = -400; x <= 400; x += 2)
+    for (let z = -400; z <= 400; z += 2)
+      if (insideMeadow(x, z) >= 0)
+        closest = Math.min(closest, Math.hypot(x, z));
+  assert.ok(closest >= 90 && closest < 93);
+  const { x, z } = nearestMeadow(0, 0);
+  assert.ok(insideMeadow(x + 49.9, z) > 0 && insideMeadow(x + 50.1, z) < 0);
+  // Plains never touch each other.
+  for (let i = -5; i <= 5; i++)
+    for (let j = -5; j <= 5; j++) {
+      const a = meadowAt(i, j);
+      for (const [di, dj] of [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [1, -1],
+      ]) {
+        const b = meadowAt(i + di, j + dj);
+        assert.ok(Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) > 150);
+      }
+    }
+});
+test("Grass covers a plain, without coral, boulders or grass in the openings", () => {
+  const { x, z } = nearestMeadow(0, 0);
+  let grass = 0,
+    all = 0;
+  for (let a = x - 48; a <= x + 48; a++)
+    for (let b = z - 48; b <= z + 48; b++) {
+      all++;
+      const h = grassHeight(a, b);
+      if (h) grass++;
+      if (h) assert.ok(caveDistance(a, b) > MOUTH);
+    }
+  assert.ok(grass / all > 0.6, String(grass / all));
+  assert.equal(grassHeight(0, 0), 0);
+  for (let i = Math.floor((x - 48) / 6); i < (x + 48) / 6; i++)
+    for (let j = Math.floor((z - 48) / 6); j < (z + 48) / 6; j++) {
+      const patch = patchAt(i, j);
+      if (insideMeadow(patch.x, patch.z) > 0) assert.ok(!hasCoral(patch));
+    }
+  for (let i = -5; i <= 5; i++)
+    for (let j = -5; j <= 5; j++) {
+      const rock = boulderAt(i, j);
+      if (rock) assert.ok(insideMeadow(rock.x, rock.z) < 0);
+    }
+});
+
+test("A moray hunts from a ledge and returns to the same gap after a meal or escape", () => {
+  const rock = ledgeAt(0, 0);
+  const player = new Vector3(0, -6.2, 0);
+  for (const kind of [CRAB, BLUE_CRAB, LOBSTER, AMERICAN_LOBSTER, null]) {
+    const eel = createSwimmer([-4.3, -7.37, -5.1, 2.05], MORAY);
+    const prey = createSwimmer(
+      [rock.x + 2, -7.88, rock.z - 4, 1],
+      kind ?? CRAB,
+    );
+    const school = [eel, prey];
+    prey.available = true;
+    function until(condition) {
+      for (let frame = 0; frame < 900; frame++) {
+        const before = eel.position.clone();
+        moveMoray(eel, school, player, 1 / 60, true);
+        skirtRock(eel);
+        assert.ok(before.distanceTo(eel.position) < 0.07);
+        if (condition()) return;
+      }
+      assert.fail("Moray stalled during " + eel.refuge.stage);
+    }
+    until(() => eel.sheltered);
+    const den = eel.position.clone();
+    assert.equal(den.x, rock.x);
+    assert.equal(den.z, rock.z);
+    assert.ok(den.y < SAND_Y + 0.35);
+    prey.buried = true;
+    eel.hunger = 0;
+    moveMoray(eel, school, player, 1 / 60, true);
+    assert.ok(eel.sheltered && !eel.prey);
+    prey.buried = false;
+    until(() => !eel.sheltered);
+    assert.equal(eel.prey, prey);
+    if (kind === null) prey.buried = true;
+    until(() => eel.sheltered);
+    assert.equal(!!prey.meal, kind !== null);
+    assert.ok(eel.position.distanceTo(den) < 0.001);
+    assert.ok(!eel.prey && eel.hunger > 0);
+  }
+});
+
+test("Prawns cluster in the ledge gap, take turns feeding and retreat together", () => {
+  const prawns = wholeSchool().filter((f) => f.i === PRAWN);
+  assert.equal(prawns.length, 6);
+  const dt = 1 / 30;
+  for (const rock of [ledgeAt(0, 0), ledgeAt(2, -1)]) {
+    const player = new Vector3(rock.x, -6.2, rock.z + 5);
+    const exposed = new Set();
+    for (let n = 0; n < 450; n++) {
+      for (const f of prawns) {
+        forage(f, dt, player, 0, n * dt, 0, false);
+        const dx = f.position.x - rock.x,
+          dz = f.position.z - rock.z;
+        const across = dx * Math.cos(rock.angle) - dz * Math.sin(rock.angle);
+        assert.ok(Math.abs(across) < 0.22 * rock.scale);
+        assert.ok(Math.hypot(dx, dz) < 1.2 * rock.scale);
+        assert.ok(f.position.y > SAND_Y && f.position.y < SAND_Y + 0.25);
+        if (!f.sheltered) exposed.add(f);
+      }
+      assert.ok(prawns.filter((f) => f.sheltered).length >= 4);
+    }
+    assert.equal(exposed.size, 6);
+    player.set(rock.x, SAND_Y + 0.35, rock.z);
+    for (let n = 0; n < 30; n++)
+      for (const f of prawns) forage(f, dt, player, 0, n * dt, 0, false);
+    assert.ok(prawns.every((f) => f.sheltered));
+  }
+});
+
+test("The whole prawn group swims clear when a moray takes its ledge", () => {
+  const school = wholeSchool();
+  const prawns = school.filter((f) => f.i === PRAWN);
+  const eel = school[MORAY];
+  const player = new Vector3(0, -6.2, 0);
+  const first = ledgeAt(0, 0),
+    second = prawnLedge(first);
+  const distance = (f, r) => Math.hypot(f.position.x - r.x, f.position.z - r.z);
+  let time = 0;
+  function advance(seconds) {
+    for (let n = 0; n < seconds * 60; n++) {
+      time += 1 / 60;
+      for (const f of prawns) {
+        const before = f.position.clone();
+        forage(f, 1 / 60, player, 0, time, 0, false, false, eel);
+        skirtRock(f);
+        assert.ok(before.distanceTo(f.position) < 0.15);
+      }
+    }
+  }
+  eel.position.set(first.x, SAND_Y + 0.18, first.z);
+  advance(1);
+  assert.ok(prawns.every((f) => !f.sheltered && distance(f, first) > 1.5));
+  advance(2);
+  assert.ok(prawns.every((f) => distance(f, second) < 1.2));
+  assert.ok(prawns.filter((f) => f.sheltered).length >= 4);
+  eel.position.x -= 5;
+  advance(4);
+  assert.ok(prawns.every((f) => distance(f, second) < 1.2));
+  eel.position.set(second.x, SAND_Y + 0.2, second.z);
+  advance(3);
+  assert.ok(prawns.every((f) => distance(f, first) < 1.2));
+});
+
+import { SAILFISH } from "../src/data/catalog.js";
+import { createSailfishHunt, moveSailfish } from "../src/animals/sailfish.js";
+
+test("Sailfish travel near 3 m and take turns catching moving sardines", () => {
+  const school = wholeSchool();
+  const h = createSailfishHunt(school);
+  assert.ok([4, 5].includes(h.members.length));
+  assert.equal(h.members[0], school[SAILFISH]);
+  assert.equal(habitatDepth(SAILFISH), 3);
+  assert.equal(h.shoals.length, balance.sardines.schools);
+  const player = new Vector3(0, -3, 0);
+  const { leader, fish } = h.shoals[0];
+  leader.available = true;
+  const prey = fish.slice(0, 4);
+  for (const f of prey) f.available = true;
+  prey[0].held = true;
+  const attackers = new Set();
+  let cruising = 0;
+  for (let n = 0; n < 60 * 30; n++) {
+    const t = n / 60;
+    leader.position.set(3 * Math.sin(t * 0.4), -3.55, -7);
+    prey.forEach((f, i) => {
+      if (!f.meal)
+        f.position.copy(leader.position).add(new Vector3(0.4 * i, 0, 0.12 * i));
+    });
+    moveSailfish(h, player, 0, 1 / 60, true);
+    if (h.striker) attackers.add(h.striker);
+    for (const f of h.members)
+      if (Math.abs(f.position.y + 3) < 0.75) cruising++;
+  }
+  assert.ok(cruising > 60 * 30 * h.members.length * 0.85);
+  assert.ok(attackers.size >= 2);
+  assert.ok(!leader.meal && !prey[0].meal);
+  const meals = prey.filter((f) => f.meal);
+  assert.ok(meals.length >= 2);
+  for (const f of meals) {
+    assert.equal(f.meal.by, "Sailfish");
+    assert.ok(f.meal.mouth.distanceTo(f.position) < 0.4);
+  }
+});
+
+test("Sailfish abandon a protected target and never hunt in the sanctuary", () => {
+  const h = createSailfishHunt(wholeSchool());
+  const player = new Vector3(0, -3, 0);
+  const { leader, fish } = h.shoals[0];
+  leader.position.set(0, -3, -6);
+  const prey = fish[0];
+  prey.position.copy(leader.position);
+  prey.available = true;
+  h.wait = 0;
+  moveSailfish(h, player, 0, 1 / 60, true);
+  assert.equal(h.prey, prey);
+  prey.held = true;
+  moveSailfish(h, player, 0, 1 / 60, true);
+  assert.equal(h.prey, null);
+  prey.held = false;
+  for (let i = 0; i < 600; i++) moveSailfish(h, player, 0, 1 / 30, false);
+  assert.ok(!prey.meal && !h.striker);
+});
