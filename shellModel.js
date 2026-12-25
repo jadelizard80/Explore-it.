@@ -1,9 +1,83 @@
 import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MANILA, MUSSEL, SCALLOP } from "./bivalves.js";
+
+// All shells of a species share their geometry and materials. The dive uses a
+// light version, and the catch screen swaps in the detailed one.
+const cache = new Map();
+function parts(id, fine) {
+  const key = id + (fine ? "f" : "");
+  if (!cache.has(key)) cache.set(key, buildValves(id, fine));
+  return cache.get(key);
+}
+const materials = new Map();
+function material(id) {
+  if (!materials.has(id))
+    materials.set(
+      id,
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        side: T.DoubleSide,
+        roughness: id === MUSSEL ? 0.26 : 0.48,
+        metalness: id === MUSSEL ? 0.22 : 0.03,
+      }),
+    );
+  return materials.get(id);
+}
+const lining = new T.MeshStandardMaterial({
+  color: 0xffcc94,
+  side: T.DoubleSide,
+});
+const hingeMat = new T.MeshStandardMaterial({ color: 0xcb6560 });
+const heightOf = (id) => (id === SCALLOP ? 0.11 : id === MUSSEL ? 0.145 : 0.19);
+const hingeOf = (id) => (id === SCALLOP ? 0.39 : id === MUSSEL ? 0.49 : 0.37);
+
+export function makeShell(id) {
+  const height = heightOf(id),
+    hinge = hingeOf(id);
+  const mat = material(id);
+  const group = new T.Group();
+  const meshes = parts(id, false).map(({ inner }) => {
+    const mesh = new T.Mesh(undefined, inner ? lining : mat);
+    mesh.position.set(0, height * 0.86, hinge);
+    group.add(mesh);
+    return mesh;
+  });
+  // Only the scallop opens. Its upper valve and lining turn on the hinge.
+  const lid = new T.Group();
+  if (id === SCALLOP) {
+    lid.position.copy(meshes[0].position);
+    group.add(lid);
+    for (const mesh of meshes.slice(0, 2)) {
+      mesh.position.set(0, 0, 0);
+      lid.add(mesh);
+    }
+    const ears = new T.Mesh(new T.BoxGeometry(0.42, 0.033, 0.11), hingeMat);
+    ears.position.set(0, height * 0.86, hinge - 0.04);
+    group.add(ears);
+  }
+  let detail;
+  function setFine(fine) {
+    if (detail === fine) return;
+    detail = fine;
+    parts(id, fine).forEach(({ geometry }, i) => {
+      meshes[i].geometry = geometry;
+    });
+  }
+  setFine(false);
+  Object.assign(group.userData, {
+    mat,
+    lid,
+    setFine,
+    speed: { value: 0 },
+    phase: { value: 0 },
+  });
+  return group;
+}
 
 // Each valve grows outwards from the hinge. Growth rings follow its
 // outline, while the scallop's ribs radiate from the joint.
-export function makeShell(id) {
+function buildValves(id, fine) {
   const scallop = id === SCALLOP,
     mussel = id === MUSSEL,
     manila = id === MANILA;
@@ -13,18 +87,12 @@ export function makeShell(id) {
   const light = new T.Color(
     mussel ? 0x48669e : scallop ? 0xffb66b : manila ? 0xffdb95 : 0xffefd5,
   );
-  const group = new T.Group();
-  const height = scallop ? 0.11 : mussel ? 0.145 : 0.19;
-  const hinge = scallop ? 0.39 : mussel ? 0.49 : 0.37;
-  const mat = new T.MeshStandardMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-    roughness: mussel ? 0.26 : 0.48,
-    metalness: mussel ? 0.22 : 0.03,
-  });
+  const height = heightOf(id);
   const { sin, cos, PI, sqrt } = Math;
-  const rows = 88,
-    cols = 128;
+  // The scallop needs enough columns for its 19 ribs.
+  const rows = fine ? 88 : 24,
+    cols = fine ? 128 : scallop ? 96 : 44;
+  const valves = [];
   for (const side of [1, -1]) {
     const g = new T.PlaneGeometry(1, 1, cols, rows);
     const pos = g.attributes.position,
@@ -88,36 +156,17 @@ export function makeShell(id) {
     }
     g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
     g.computeVertexNormals();
-    const valve = new T.Mesh(g, mat);
-    valve.position.set(0, height * 0.86, hinge);
-    group.add(valve);
-    if (side === 1) group.userData.lid = valve;
+    valves.push({ geometry: g });
     // Inner nacre is visible when the scallop claps.
     if (scallop) {
-      const lining = g.clone();
-      const p = lining.attributes.position;
+      const inner = g.clone();
+      const p = inner.attributes.position;
       for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 0.12);
-      lining.computeVertexNormals();
-      valve.add(
-        new T.Mesh(
-          lining,
-          new T.MeshStandardMaterial({ color: 0xffcc94, side: T.DoubleSide }),
-        ),
-      );
+      inner.computeVertexNormals();
+      valves.push({ geometry: inner, inner: true });
     }
   }
-  if (scallop) {
-    const ears = new T.Mesh(
-      new T.BoxGeometry(0.42, 0.033, 0.11),
-      new T.MeshStandardMaterial({ color: 0xcb6560 }),
-    );
-    ears.position.set(0, height * 0.86, hinge - 0.04);
-    group.add(ears);
-  }
-  Object.assign(group.userData, {
-    mat,
-    speed: { value: 0 },
-    phase: { value: 0 },
-  });
-  return group;
+  if (scallop) return valves;
+  // Closed shells draw as a single mesh.
+  return [{ geometry: mergeGeometries(valves.map((v) => v.geometry)) }];
 }

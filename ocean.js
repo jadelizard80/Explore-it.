@@ -16,6 +16,8 @@ import {
   createCaves,
 } from "./caves.js";
 import { createTerrain } from "./terrain.js";
+import { createSeagrass } from "./seagrass.js";
+import { HORIZON, createIslands, skyShader } from "./islandScene.js";
 import * as T from "three";
 export { T };
 export const V = T.Vector3,
@@ -40,6 +42,12 @@ export const common = { time, deep, light, scan, showcase };
 export const water = `
 uniform float time,deep,scan,showcase;
 uniform vec3 light;
+// Open water is light blue down to 10 m, then returns to its deeper colour.
+float shallows(){return 1.-smoothstep(10.,14.,-cameraPosition.y);}
+// Sunset and golden hour only hint at their colour in the water. Night stays dark.
+vec3 waterLight(){return mix(light,mix(vec3(1.),light,.22),smoothstep(.4,.52,light.b));}
+// Every caller multiplies by light afterwards, so divide it out here.
+vec3 waterHaze(vec3 deeper){return mix(deeper,vec3(.50,.80,.95)*waterLight()/light,shallows());}
 float caustic(vec2 p){
  p*=7.;
  p+=vec2(sin(p.y*1.3+time),cos(p.x-time*.87))*.48;
@@ -47,17 +55,37 @@ float caustic(vec2 p){
  return pow(max(0.,1.-abs(a)*.76),4.);
 }`;
 const terrain = createTerrain(scene, load("outcrops"), common, water);
+const seagrass = createSeagrass(scene, common, water);
 export const sand = load("sand");
 renderer.localClippingEnabled = true;
 export const boulders = createBoulders(scene, sand, common, water);
 const shelters = createShelters(scene, sand);
 sand.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const openings = uni([new V(), new V(), new V()]);
+const skyColors = {
+  skyTop: uni(new T.Color()),
+  skyLow: uni(new T.Color()),
+  sunDir: uni(new V()),
+};
+const islands = createIslands(scene, sand, common, water, skyColors);
+// Colour overhead, colour at the horizon and the sun, for each time of day.
+const skies = [
+  [0x5b93cc, 0xffdcae, [-0.5, 0.24, -0.83]],
+  [0x2b84d8, 0xc6eafb, [-0.44, 0.78, -0.44]],
+  [0x4b4f93, 0xff9d6b, [0.55, 0.11, -0.83]],
+  [0x050a1c, 0x14284a, [0.42, 0.5, -0.75]],
+].map(([top, low, sun]) => ({
+  top: new T.Color().setHex(top, T.LinearSRGBColorSpace),
+  low: new T.Color().setHex(low, T.LinearSRGBColorSpace),
+  haze: low,
+  sun: new V(...sun).normalize(),
+}));
 const updateCaves = createCaves(scene, common, water, sand, openings);
 const sky = new T.ShaderMaterial({
   uniforms: {
     ...common,
-    reef: uni(load("reef")),
+    ...skyColors,
+    above: uni(0),
     boat: uni(load("boat")),
 
     surface: uni(0),
@@ -72,16 +100,32 @@ const sky = new T.ShaderMaterial({
   vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,1.,1.);}`,
   fragmentShader:
     water +
+    skyShader +
     `
+uniform float above;
 varying vec2 v;
-uniform sampler2D reef,boat,sand;
+uniform sampler2D boat,sand;
 uniform float surface,aspect,descent;
 uniform mat3 basis;
 ${openingShader}
 void main(){
- // Project distant scenery with the same orientation as the fish.
+ // Look along the same direction as the fish are drawn.
  vec2 screen=(v-.5)*vec2(aspect,1.);
  vec3 ray=normalize(basis*vec3(screen*1.108618,-1.));
+ if(above>.5){
+   vec3 c=openSky(ray);
+   float up=max(.0,ray.y),night=1.-smoothstep(.2,.6,light.b);
+   vec2 wind=ray.xz/(up+.16)*1.6+time*.012;
+   float cloud=.5*skyNoise(wind)+.27*skyNoise(wind*2.1+7.)+.15*skyNoise(wind*4.3)+.08*skyNoise(wind*9.);
+   cloud=smoothstep(.5,.78,cloud)*smoothstep(.02,.2,ray.y);
+   vec2 star=ray.xz/(up+.4)*90.;
+   c+=night*step(.988,skyHash(floor(star)))*(1.-smoothstep(.1,.45,length(fract(star)-.5)))*smoothstep(.05,.3,ray.y);
+   float toSun=max(0.,dot(ray,sunDir));
+   c+=light*(.3*pow(toSun,24.)+.9*smoothstep(.9992,.9996,toSun));
+   c=mix(c,mix(vec3(1.),skyLow,.35)*mix(vec3(1.),light,.8),cloud*.8);
+   gl_FragColor=vec4(c,1.);
+   return;
+ }
  float az=atan(ray.x,-ray.z);
  float sector=mod(az+1.04719755,2.0943951)-1.04719755;
  vec2 p=.5+vec2(sector*.505,ray.y/max(.001,length(ray.xz)*cos(sector*.68))*.844);
@@ -89,15 +133,16 @@ void main(){
  float horizon=1.-smoothstep(.44,.51,abs(p.y-.5));
  float waves=sin(p.x*68.+time*1.5+sin(p.y*57.+time))+sin(p.y*120.-time);
  p.y+=.0018*waves*smoothstep(.79,1.,p.y);
- p=clamp(p,.002,.998);
- vec3 c=texture2D(reef,p).rgb;
  vec3 waterColor=mix(vec3(.012,.23,.5),vec3(.03,.73,.83),smoothstep(-.35,.55,ray.y));
+ waterColor=mix(waterColor,mix(vec3(.42,.74,.93),vec3(.66,.90,.99),smoothstep(-.35,.55,ray.y)),shallows());
  float reefLight=1.-smoothstep(7.3,11.,-cameraPosition.y);
- c=mix(waterColor,c,edge*horizon*reefLight);
+ // Only open water and sunbeams lie behind the reef.
+ vec3 c=waterColor;
+ float open=shallows();
  float beam=(p.x-.29)/(1.22-p.y);
  float r=.5+.22*sin(beam*61.+time)+.18*sin(beam*95.-time*.72)+.1*cos(beam*183.-time);
  c+=vec3(.64,.95,1.)*r*r*.2*reefLight*smoothstep(.1,1.,p.y)*edge*horizon;
- // The cave transition hides the reef. Depth controls the remaining light.
+ // Depth controls the remaining light.
  vec3 blue=mix(vec3(.004,.065,.20),vec3(.016,.22,.43),.5+.5*ray.y);
  vec3 abyss=mix(vec3(.001,.006,.022),vec3(.003,.023,.061),.5+.5*ray.y);
  c=mix(c,mix(blue,abyss,descent),deep);
@@ -115,8 +160,10 @@ void main(){
        float shimmer=caustic(hit*.96)+.44*caustic(hit*1.19);
        vec3 shelf=grain*vec3(.63,.96,1.12)*(.9+shimmer*.46);
        shelf*=.54+.46*smoothstep(4.,5.6,radial);
-       shelf=mix(shelf,vec3(.01,.46,.64),1.-exp(-.004*d*d));
-       c=mix(c,shelf,rock*(1.-smoothstep(5.,15.,d)));
+       shelf=mix(shelf,waterHaze(vec3(.01,.46,.64)),1.-exp(-.004*d*d));
+       float cover=rock*(1.-smoothstep(5.,15.,d));
+       c=mix(c,shelf,cover);
+       open*=1.-cover;
      } else {
        // Only shade the ceiling when looking up. The modeled rim
        // already silhouettes the exit at shallow viewing angles.
@@ -130,10 +177,11 @@ void main(){
    vec2 deck=(v-.5)*min(vec2(1.),vec2(aspect/1.777,1.777/aspect))*.97+.5;
    deck.y+=.0018*waves*smoothstep(.15,.25,deck.y)*(1.-smoothstep(.59,.68,deck.y));
    c=texture2D(boat,deck).rgb;
+   open=0.;
  }
  c=mix(c,vec3(.01,.12,.22)+vec3(.01,.25,.25)*max(0.,1.-length((v-vec2(.7,.62))*1.75)),showcase);
- vec3 glow=smoothstep(.41,.93,c.g)*vec3(.0,.52,.56)*max(0.,1.-light.b*1.35);
- c*=mix(light,vec3(1.),showcase);
+ vec3 glow=smoothstep(.41,.93,c.g)*vec3(.0,.52,.56)*max(0.,1.-light.b*1.35)*(1.-open);
+ c*=mix(mix(light,waterLight(),open),vec3(1.),showcase);
  c+=glow*(1.-showcase)*(1.-surface);
  c+=scan*.08*vec3(.1,.9,1.);
  gl_FragColor=vec4(c*(1.-.56*dot(v-.5,v-.5)),1.);
@@ -143,7 +191,7 @@ const bg = new T.Mesh(new T.PlaneGeometry(2, 2), sky);
 bg.frustumCulled = false;
 bg.renderOrder = -999;
 scene.add(bg);
-scene.fog = new T.FogExp2(0x0364a4, 0.068);
+scene.fog = new T.FogExp2(0x80ccf2, 0.068);
 const caveFog = new T.Color(0x02234e),
   abyssFog = new T.Color(0x00040c);
 const env = load("reef");
@@ -361,18 +409,25 @@ export function ocean(
   inspect,
   ping,
   angling,
+  above,
 ) {
   const dt = Math.max(0, t - time.value);
   time.value = t;
   scan.value = inspect ? 0 : ping;
   showcase.value = +inspect;
-  const waterDepth = inspect || surface ? 0 : depth;
-  // A normal descent takes about four seconds to lose the daylight.
+  const waterDepth = inspect || surface ? 0 : Math.max(0, depth);
+  // See islands far away from the surface, but keep the short view below it.
+  const far = above ? HORIZON : 110;
+  if (camera.far !== far) {
+    camera.far = far;
+    camera.updateProjectionMatrix();
+  }
+  // Daylight holds to 10 m, then takes a few seconds to fade on the way down.
   // Ease large wheel steps too, without carrying darkness back to the boat.
-  const shade = T.MathUtils.smoothstep(waterDepth, 7.3, 18);
+  const shade = T.MathUtils.smoothstep(waterDepth, 10, 18);
   if (!inspect)
     diveShade =
-      waterDepth <= 7.3 ? 0 : T.MathUtils.damp(diveShade, shade, 3, dt);
+      waterDepth <= 10 ? 0 : T.MathUtils.damp(diveShade, shade, 3, dt);
   deep.value = inspect ? 0 : diveShade;
   const descent = T.MathUtils.clamp(
     (waterDepth + SAND_Y) / (MAX_DEPTH + SAND_Y),
@@ -384,10 +439,21 @@ export function ocean(
   u.descent.value = descent;
   u.aspect.value = camera.aspect;
   u.basis.value.setFromMatrix4(camera.matrixWorld);
-  updateCaves(camera.position, surface || inspect);
-  terrain(camera, surface || inspect);
-  shelters(camera, surface || inspect);
-  boulders.update(camera, surface || inspect);
+  // The reef cannot be seen through the waves, so skip it from above.
+  const hideReef = surface || inspect || above;
+  updateCaves(camera.position, hideReef);
+  terrain(camera, hideReef);
+  seagrass(camera, hideReef);
+  shelters(camera, hideReef);
+  boulders.update(camera, hideReef);
+  islands(camera, surface || inspect, above);
+  const { top, low, haze, sun: sunDir } = skies[day];
+  u.above.value = +above;
+  skyColors.skyTop.value.copy(top);
+  skyColors.skyLow.value.copy(low);
+  skyColors.sunDir.value.copy(sunDir);
+  if (above) sun.position.copy(sunDir).multiplyScalar(9);
+  else sun.position.set(-4, 7, 4);
   light.value.fromArray(
     [
       [1.23, 0.89, 0.68],
@@ -408,9 +474,13 @@ export function ocean(
       (1 - 0.65 * deep.value) * (1 - 0.84 * descent);
   }
   scene.fog.color
-    .set(night ? 0x00162e : 0x0364a4)
+    .set(night ? 0x00162e : 0x80ccf2)
     .lerp(caveFog, deep.value)
     .lerp(abyssFog, descent);
   scene.fog.density = inspect ? 0 : ping || angling ? 0.033 : 0.061;
-  snow.visible = !surface;
+  if (above) {
+    scene.fog.color.setHex(haze);
+    scene.fog.density = 0.0019;
+  }
+  snow.visible = !surface && !above;
 }

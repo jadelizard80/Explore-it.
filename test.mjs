@@ -21,6 +21,8 @@ try {
     if (["error", "warning"].includes(m.type()))
       console.log(m.text().slice(0, 1200));
   });
+  // Use the largest net, so every species in this playthrough is catchable.
+  await p.addInitScript(() => (localStorage.aquaShop ??= '{"net":2}'));
   await p.goto(server.resolvedUrls.local[0]);
   const wait = (ms) => p.waitForTimeout(ms),
     snap = (name) =>
@@ -101,10 +103,10 @@ try {
   assert.equal(await p.innerText("#hp"), "100");
   assert.equal(await p.isVisible("#warning"), false);
   await p.keyboard.press("b");
-  await p.click("#goals");
-  const failedGoal = await p.innerText("#goal strong");
   await p.click("#book");
   await p.click('[data-id="24"]');
+  await p.click("#goal-net");
+  const failedGoal = await p.innerText("#goal strong");
   await p.waitForFunction(
     () => Number(document.querySelector("#hp").textContent) <= 33,
     null,
@@ -129,6 +131,12 @@ try {
   await p.waitForFunction(
     () => document.querySelector("#depth").textContent === "6.2",
   );
+  // The journal stays closed during a goal, so close the goal first.
+  await p.keyboard.press("j");
+  assert.equal(await p.isVisible("dialog"), false);
+  assert.match(await p.innerText("#toast"), /Close your goal/);
+  await p.click("#goal-close");
+  assert.equal(await p.isVisible("#goal"), false);
   await p.keyboard.down("w");
   await p.waitForFunction(() =>
     document.querySelector("#place").textContent.includes("C to dive"),
@@ -235,10 +243,8 @@ try {
   const shade = () =>
     p.evaluate(async () => (await import("/ocean.js")).common.deep.value);
   const entryShade = await shade();
-  assert.ok(
-    entryShade > 0 && entryShade < 0.4,
-    "Daylight remains at trench entry",
-  );
+  // The water stays light blue down to 10 m, so there may be no shade yet.
+  assert.ok(entryShade < 0.4, "Daylight remains at trench entry");
   await p.mouse.wheel(0, 600);
   await p.waitForFunction(
     () => document.querySelector("#place").textContent === "Trench · E to rise",
@@ -288,7 +294,7 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 78);
+  assert.equal(await p.locator("#entries .item").count(), 92);
   for (const [id, name] of [
     [24, "Great Barracuda"],
     [62, "Viperfish"],
@@ -307,7 +313,7 @@ try {
   assert.equal(await p.locator("#entries .item:visible").count(), 0);
   await p.fill("#searchFish", "");
   await p.locator("#area").selectOption("Abyss");
-  assert.equal(await p.locator("#entries .item:visible").count(), 6);
+  assert.equal(await p.locator("#entries .item:visible").count(), 7);
   await p.click('[data-id="64"]');
   await p.waitForSelector("#tag");
   assert.equal(await p.innerText("#depth"), "97.0");
@@ -327,21 +333,36 @@ try {
   await p.click("#book");
   await p.fill("#searchFish", "clown");
   await snap("search");
-  await p.click('[data-id="10"]');
-  await p.waitForSelector("#tag");
-  await p.waitForFunction(() =>
-    document.querySelector("#tag").textContent.includes("Ocellaris Clownfish"),
-  );
-  // An off-center click should catch the fish under the center dot.
-  await p.mouse.click(230, 200);
-  await p.waitForFunction(
-    () => document.querySelector("#action").textContent.includes("Retrieving"),
-    null,
-    { timeout: 10000 },
-  );
-  await snap("net");
-  await p.waitForSelector("#examine");
-  await wait(600);
+  // Another fish can swim into the net's path, so aim again if it does.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await p.click('[data-id="10"]');
+    await p.waitForSelector("#tag");
+    await p.waitForFunction(() =>
+      document
+        .querySelector("#tag")
+        .textContent.includes("Ocellaris Clownfish"),
+    );
+    // An off-center click should catch the fish under the center dot.
+    await p.mouse.click(230, 200);
+    const hit = await p
+      .waitForFunction(
+        () =>
+          document.querySelector("#action").textContent.includes("Retrieving"),
+        null,
+        { timeout: 6000 },
+      )
+      .catch(() => null);
+    if (!hit) {
+      await p.click("#book");
+      continue;
+    }
+    await snap("net");
+    await p.waitForSelector("#examine");
+    await wait(600);
+    if ((await p.innerText("#examine h1")) === "Ocellaris Clownfish") break;
+    await p.click("#release");
+    await p.click("#book");
+  }
   assert.equal(await p.innerText("#examine h1"), "Ocellaris Clownfish");
   const wildFacts = await p.innerText("#examine table");
   assert.match(wildFacts, /Predators/);
@@ -374,11 +395,18 @@ try {
     [75, "Manila Clam"],
     [76, "Blue Mussel"],
     [77, "Queen Scallop"],
+    [78, "Acorn Barnacle"],
   ]) {
-    await p.click('[data-id="' + id + '"]');
-    await p.waitForSelector("#tag");
-    await p.keyboard.press("Space");
-    await p.waitForSelector("#examine", { timeout: 10000 });
+    // Another animal can swim into the net's path, so aim again if it does.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await p.click('[data-id="' + id + '"]');
+      await p.waitForSelector("#tag");
+      await p.keyboard.press("Space");
+      await p.waitForSelector("#examine", { timeout: 10000 });
+      if ((await p.innerText("#examine h1")) === name) break;
+      await p.click("#release");
+      await p.click("#book");
+    }
     assert.equal(await p.innerText("#examine h1"), name);
     await wait(700);
     await snap(id === 58 ? "lobster" : id === 59 ? "shrimp" : "star-" + id);
@@ -441,9 +469,14 @@ try {
     if (x === 640) await p.keyboard.press("Space");
     else await p.mouse.click(x, y);
     await p.waitForFunction(
-      () =>
-        window.shotSamples.length > 0 &&
-        !document.querySelector("#action").disabled,
+      () => {
+        // Let go of a fish that happens to swim into the net.
+        document.querySelector("#examine:not([hidden]) #release")?.click();
+        return (
+          window.shotSamples.length > 0 &&
+          !document.querySelector("#action").disabled
+        );
+      },
       null,
       { timeout: 20000 },
     );

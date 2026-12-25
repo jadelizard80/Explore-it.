@@ -7,13 +7,16 @@ import {
   hasCoral,
 } from "./caves.js";
 import { patchAt, spacing, coralColumns } from "./coral.js";
+import { onIsland } from "./islands.js";
 import { FIRST_STAR, stars, isStar, creep } from "./stars.js";
 
 export const HARD_CLAM = FIRST_STAR + stars.length,
   MANILA = HARD_CLAM + 1,
   MUSSEL = HARD_CLAM + 2,
-  SCALLOP = HARD_CLAM + 3;
+  SCALLOP = HARD_CLAM + 3,
+  BARNACLE = HARD_CLAM + 4;
 const bottom = SAND_Y + 0.04;
+export { bottom as clamFloor };
 export const bivalves = [
   {
     entry: [
@@ -64,15 +67,30 @@ export const bivalves = [
     movement: [0.8, 1, 1.08, 1],
   },
 ];
+// Crustaceans that settle on rock, so they share the journal's shell section.
+export const barnacles = [
+  {
+    entry: [
+      "Acorn Barnacle",
+      "Semibalanus balanoides",
+      "Common",
+      "Barnacles cement themselves to rocks and stay there for life. Look for small white cones beside the mussels.",
+      1.5,
+      1,
+    ],
+    spawn: [-1.2, bottom, -4.5, 0.19],
+    movement: [0, 0, 0, 0],
+  },
+];
 export function isBivalve(id) {
   return id >= HARD_CLAM && id <= SCALLOP;
 }
 export function isBottomInvertebrate(id) {
-  return isStar(id) || isBivalve(id);
+  return isStar(id) || isBivalve(id) || id === BARNACLE;
 }
 
-function clearSand(x, z) {
-  if (caveDistance(x, z) < MOUTH + 0.4) return false;
+export function clearSand(x, z) {
+  if (caveDistance(x, z) < MOUTH + 0.4 || onIsland(x, z, 0.4)) return false;
   const ledge = localLedge(x, z),
     rock = localBoulder(x, z);
   if (

@@ -104,41 +104,41 @@ export function takeCover(f, dt, player, chased, school = []) {
   return true;
 }
 
-export function createShelters(scene, sand) {
-  // A low, uneven cap rests on two stones, leaving an open crevice.
-  function stone(x, y, z, w, h, d, tilt) {
-    const g = new T.DodecahedronGeometry(1, 1);
-    const p = g.attributes.position,
-      colors = [];
-    for (let i = 0; i < p.count; i++) {
-      const a = p.getX(i),
-        b = p.getY(i),
-        c = p.getZ(i);
-      const noise =
-        Math.sin(a * 8 + 3 * c) * Math.sin(c * 6 + b * 5) +
-        0.55 * Math.sin(a * 19 - b * 17 + c * 14);
-      const k = 1 + 0.089 * noise;
-      p.setXYZ(
-        i,
-        x + w * a * k,
-        y + h * (Math.sign(b) * Math.abs(b) ** 0.68 + 0.12 * noise) + tilt * a,
-        z + d * c * k,
-      );
-      const tint = new T.Color(0x75665a).lerp(
-        new T.Color(0x788653),
-        T.MathUtils.smoothstep(b + 0.27 * noise, 0.27, 0.95),
-      );
-      tint.multiplyScalar(
-        (0.79 + 0.22 * noise + 0.18 * b) *
-          T.MathUtils.smoothstep(p.getY(i) + 0.17, 0, 0.68),
-      );
-      colors.push(tint.r, tint.g, tint.b);
-    }
-    g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-    g.computeVertexNormals();
-    return g;
+// A low, uneven cap rests on two stones, leaving an open crevice.
+function stone(x, y, z, w, h, d, tilt) {
+  const g = new T.DodecahedronGeometry(1, 1);
+  const p = g.attributes.position,
+    colors = [];
+  for (let i = 0; i < p.count; i++) {
+    const a = p.getX(i),
+      b = p.getY(i),
+      c = p.getZ(i);
+    const noise =
+      Math.sin(a * 8 + 3 * c) * Math.sin(c * 6 + b * 5) +
+      0.55 * Math.sin(a * 19 - b * 17 + c * 14);
+    const k = 1 + 0.089 * noise;
+    p.setXYZ(
+      i,
+      x + w * a * k,
+      y + h * (Math.sign(b) * Math.abs(b) ** 0.68 + 0.12 * noise) + tilt * a,
+      z + d * c * k,
+    );
+    const tint = new T.Color(0x75665a).lerp(
+      new T.Color(0x788653),
+      T.MathUtils.smoothstep(b + 0.27 * noise, 0.27, 0.95),
+    );
+    tint.multiplyScalar(
+      (0.79 + 0.22 * noise + 0.18 * b) *
+        T.MathUtils.smoothstep(p.getY(i) + 0.17, 0, 0.68),
+    );
+    colors.push(tint.r, tint.g, tint.b);
   }
-  const rocks = mergeGeometries([
+  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
+export function ledgeGeometry() {
+  return mergeGeometries([
     stone(-0.68, 0.12, -0.06, 0.34, 0.39, 0.56, 0.05),
     stone(0.66, 0.13, -0.12, 0.36, 0.4, 0.53, -0.04),
     stone(0, 0.54, 0, 1, 0.19, 0.7, 0.032),
@@ -146,6 +146,10 @@ export function createShelters(scene, sand) {
     stone(-0.89, 0, 0.42, 0.29, 0.14, 0.23, 0),
     stone(-0.28, 0.7, -0.08, 0.42, 0.11, 0.37, 0.01),
   ]);
+}
+
+export function createShelters(scene, sand) {
+  const rocks = ledgeGeometry();
   const mesh = new T.InstancedMesh(
     rocks,
     new T.MeshStandardMaterial({

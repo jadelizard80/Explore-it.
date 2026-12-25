@@ -1,7 +1,7 @@
 import { inSharkRange, limitShark, SIXGILL } from "./sharkDepth.js";
 import { isBottomInvertebrate } from "./bivalves.js";
 import { MathUtils, Vector3 } from "three";
-import { CRAB, LOBSTER, SHRIMP } from "./catalog.js";
+import { CRAB, isLobster, shellfish } from "./catalog.js";
 import { hazards, MORAY, OCTOPUS } from "./hazards.js";
 import { isPredator } from "./predators.js";
 import { SAND_Y } from "./caves.js";
@@ -13,14 +13,13 @@ function suitable(h, f, shark) {
   if (shark && !inSharkRange(h, f.position.y)) return false;
   if (!f.available || f.sheltered || f.buried || f.meal || f.arrival < 0.9)
     return false;
-  if (h.i === MORAY || h.i === OCTOPUS) return f.i === CRAB || f.i === LOBSTER;
+  if (h.i === MORAY || h.i === OCTOPUS) return f.i === CRAB || isLobster(f.i);
   // Leave school leaders swimming so their followers keep their formation.
   return (
     !isBottomInvertebrate(f.i) &&
     f.size <= 1.6 &&
     f.i !== CRAB &&
-    f.i !== LOBSTER &&
-    f.i !== SHRIMP &&
+    !shellfish(f.i) &&
     f.i !== MORAY &&
     f.i !== OCTOPUS &&
     !hazards[f.i] &&

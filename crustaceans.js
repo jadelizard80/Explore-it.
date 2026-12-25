@@ -1,16 +1,18 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { SHRIMP } from "./catalog.js";
+import { AMERICAN_LOBSTER, SHRIMP } from "./catalog.js";
 import { common, water } from "./ocean.js";
 
 const shapes = new Map(),
   V = T.Vector3;
 const { sin, cos, PI } = Math;
-function build(shrimp) {
+function build(kind) {
+  const shrimp = kind === SHRIMP,
+    american = kind === AMERICAN_LOBSTER;
   const pieces = [];
   const cream = 0xffefc3,
-    amber = shrimp ? 0xffb453 : 0xcd6a28,
-    chestnut = 0x64271c,
+    amber = shrimp ? 0xffb453 : american ? 0x8a4a22 : 0xcd6a28,
+    chestnut = american ? 0x33301f : 0x64271c,
     ink = 0x281616;
   const width = shrimp ? 0.047 : 0.098;
   // Keep a separate phase per leg and a mask for the mobile feeding appendages.
@@ -86,6 +88,10 @@ function build(shrimp) {
       c.lerp(new T.Color(0xffebaa), Math.max(0, -top) * 0.8);
       if (top > 0.16 + 0.1 * sin(u * 5)) c.setHex(0xdc130b);
       if (top > 0 && side < 0.19) c.setHex(0xffffef);
+    } else if (american) {
+      // Dark olive brown above, fading to orange along the sides.
+      c.setHex(u > 0.86 && !head ? 0x8a4522 : 0x3b3a24);
+      c.lerp(new T.Color(0xb8602a), 0.8 * Math.max(0, 0.35 - top));
     } else {
       if (top < -0.55) c.lerp(new T.Color(0xc78744), 0.65);
       if (!head && u < 0.22) c.setHex(0x361b18);
@@ -138,9 +144,11 @@ function build(shrimp) {
   for (let j = -2; j <= 2; j++)
     plate(24, 32, (u, a) => {
       const span = Math.pow(Math.max(0.0001, sin(PI * u)), 0.44);
-      const c = new T.Color(shrimp ? 0xf37a32 : 0xb95921);
-      if (u > 0.78) c.setHex(shrimp ? 0xfff7de : 0xf7bb65);
-      if (u > 0.65 && u < 0.74) c.setHex(shrimp ? 0xba2715 : 0x471e1b);
+      const c = new T.Color(shrimp ? 0xf37a32 : american ? 0x4b3f26 : 0xb95921);
+      if (u > 0.78)
+        c.setHex(shrimp ? 0xfff7de : american ? 0x9a5428 : 0xf7bb65);
+      if (u > 0.65 && u < 0.74)
+        c.setHex(shrimp ? 0xba2715 : american ? 0x2e2a1a : 0x471e1b);
       c.multiplyScalar(0.85 + 0.15 * cos(22 * sin(a)));
       return [
         0.31 + (0.195 - 0.018 * Math.abs(j)) * u,
@@ -166,6 +174,39 @@ function build(shrimp) {
         amber,
       );
   }
+  // A heavy crusher on one side and a slimmer cutter on the other.
+  function claw(side) {
+    const bulk = side > 0 ? 1.2 : 0.95;
+    const shoulder = new V(-0.2, -0.03, side * 0.055),
+      elbow = new V(-0.285, -0.045, side * 0.15),
+      wrist = new V(-0.36, -0.06, side * 0.165);
+    limb(shoulder, elbow, 0.016, 0.022, chestnut);
+    limb(elbow, wrist, 0.026, 0.03, chestnut);
+    oval(elbow.x, elbow.y, elbow.z, 0.027, 0.025, 0.026, amber);
+    const x = wrist.x - 0.075,
+      z = wrist.z;
+    oval(x, -0.062, z, 0.088, 0.032 * bulk, 0.05 * bulk, 0x3b3a24, 0.03);
+    oval(x + 0.01, -0.076, z, 0.078, 0.024 * bulk, 0.045 * bulk, 0xb8602a);
+    // The fixed finger and the thumb curve towards each other.
+    for (const [offset, bend, thick] of [
+      [0.026, -0.016, 0.02],
+      [-0.027, 0.02, 0.016],
+    ]) {
+      const inner = z - side * offset * bulk;
+      let a = new V(x - 0.05, -0.064, inner);
+      for (let k = 1; k <= 6; k++) {
+        const u = k / 6;
+        const b = new V(
+          x - 0.05 - 0.125 * u,
+          -0.064 + 0.006 * sin(PI * u),
+          inner - side * bend * (1.6 * u * u - 0.9 * sin(PI * u)),
+        );
+        const thin = (n) => thick * bulk * (1.08 - 0.92 * n ** 1.6);
+        limb(a, b, thin((k - 1) / 6), thin(u), k < 5 ? 0x3f3a25 : 0xa3552a);
+        a = b;
+      }
+    }
+  }
   for (const side of [-1, 1]) {
     const z = side * width * (shrimp ? 1.14 : 0.79),
       eye = shrimp ? 0.015 : 0.017;
@@ -186,7 +227,8 @@ function build(shrimp) {
       0.0028,
       0xd8fafa,
     );
-    if (!shrimp) {
+    if (american) claw(side);
+    if (!shrimp && !american) {
       limb(
         new V(-0.205, 0.07, side * 0.041),
         new V(-0.307, 0.142, side * 0.069),
@@ -245,6 +287,7 @@ function build(shrimp) {
       );
     }
     for (let i = 0; i < 5; i++) {
+      if (american && !i) continue; // The claws replace the first pair.
       leg = side * (i + 1);
       const x = -0.208 + i * 0.052,
         spread = (i - 1.8) * 0.068;
@@ -269,7 +312,9 @@ function build(shrimp) {
             ? k === 0
               ? amber
               : cream
-            : [ink, amber, chestnut, cream, chestnut, amber][k];
+            : american
+              ? [chestnut, amber][k >> 2]
+              : [ink, amber, chestnut, cream, chestnut, amber][k];
           limb(
             start.clone().lerp(finish, k / 6),
             start.clone().lerp(finish, (k + 1) / 6),
@@ -309,17 +354,22 @@ function build(shrimp) {
             sin(u * PI) * (0.107 - 0.048 * k),
           side * (0.029 + u * [0.221, 0.102, 0.064][k]),
         );
-        const r = shrimp
-          ? 0.0028 * (1.22 - u)
-          : k
-            ? 0.005 * (1.14 - u)
-            : 0.002 + 0.02 * (1 - u) ** 2;
+        const r =
+          shrimp || american
+            ? 0.0028 * (american ? 1.5 : 1) * (1.22 - u)
+            : k
+              ? 0.005 * (1.14 - u)
+              : 0.002 + 0.02 * (1 - u) ** 2;
         limb(
           a,
           b,
           r + 0.00035,
           r,
-          shrimp ? 0xfffbea : [cream, chestnut, amber, chestnut][j % 4],
+          shrimp
+            ? 0xfffbea
+            : american
+              ? 0x9c3f22
+              : [cream, chestnut, amber, chestnut][j % 4],
         );
         a = b;
       }
@@ -342,8 +392,9 @@ float mottling(vec3 p){
  mix(mix(hashShell(p+e.xxy),hashShell(p+e.yxy),f.x),mix(hashShell(p+e.xyy),hashShell(p+1.),f.x),f.y),f.z);
 }`;
 export function crustacean(kind, id) {
-  const shrimp = kind === SHRIMP;
-  if (!shapes.has(kind)) shapes.set(kind, build(shrimp));
+  const shrimp = kind === SHRIMP,
+    american = kind === AMERICAN_LOBSTER;
+  if (!shapes.has(kind)) shapes.set(kind, build(kind));
   const mat = new T.MeshPhysicalMaterial({
     vertexColors: true,
     roughness: shrimp ? 0.29 : 0.42,
@@ -354,7 +405,8 @@ export function crustacean(kind, id) {
   const phase = { value: id },
     stride = { value: 0 },
     flex = { value: 0 };
-  mat.customProgramCacheKey = () => (shrimp ? "cleaner" : "spiny");
+  mat.customProgramCacheKey = () =>
+    shrimp ? "cleaner" : american ? "american" : "spiny";
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, common, { gait: phase, stride, flex });
     s.vertexShader =
@@ -398,7 +450,13 @@ export function crustacean(kind, id) {
     diffuseColor.rgb*=.82+.38*fleck;
     if(diffuseColor.g>.24 && diffuseColor.b<.42)diffuseColor.a*=.73+.25*shellPattern;
    `
-       : `
+       : american
+         ? `
+    diffuseColor.rgb*=.7+.62*shellPattern;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.035,.02),.55*smoothstep(.6,.8,fleck));
+    diffuseColor.rgb*=.78+.4*grain;
+   `
+         : `
     float pale=smoothstep(.7,.84,shellPattern*.48+fleck*.52);
     diffuseColor.rgb*=.39+1.27*shellPattern;
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.66,.31),pale*.91);

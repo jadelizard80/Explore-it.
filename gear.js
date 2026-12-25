@@ -156,8 +156,8 @@ tether.frustumCulled = false;
 scene.add(tether);
 basket.name = "Catch net";
 
-export function gear(t, visible, stage, age, net, ray, radius, size) {
-  gun.visible = visible;
+export function gear(t, visible, stage, age, net, ray, radius, size, launcher) {
+  gun.visible = visible && launcher;
   const kick =
     stage === "firing" ? Math.sin(Math.min(1, age / 0.23) * Math.PI) : 0;
   const wide = Math.min(camera.aspect / 1.56, 1);

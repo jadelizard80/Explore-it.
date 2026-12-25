@@ -1,15 +1,13 @@
 import { SHARK_LIMIT, inSharkRange, limitShark } from "./sharkDepth.js";
-import {
-  isBottomInvertebrate,
-  MUSSEL,
-  SCALLOP,
-  HARD_CLAM,
-  MANILA,
-} from "./bivalves.js";
+import { BARNACLE, MUSSEL, SCALLOP, isBottomInvertebrate } from "./bivalves.js";
+import { colonize, settle } from "./colonies.js";
 import { pursue, stopHunt, isPredator, VIPERFISH } from "./predators.js";
 import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
 import { SAND_Y, MAX_DEPTH } from "./caves.js";
 import { LINE_METRES } from "./line.js";
+import { GOLDEN_KOI, balance, HORSESHOE_CRAB } from "./balance.js";
+import { KOI_SIZE } from "./pondLife.js";
+import { SHORE_CRAB_SIZE, blueCrab } from "./shoreCrabs.js";
 import {
   CRAB,
   SARDINE as sardine,
@@ -18,6 +16,15 @@ import {
   FIRST_NEW,
   FIRST_ABYSS,
   habitatDepth,
+  BLOBFISH,
+  FLYINGFISH,
+  FROG,
+  BLUE_CRAB,
+  TADPOLE,
+  isAshore,
+  isBird,
+  isPondAnimal,
+  isShoreCrab,
   depths,
   species,
   zones,
@@ -26,7 +33,30 @@ import { Vector3 as V, MathUtils } from "three";
 import { changeDepth, createSwimmer, flee, moveFish } from "./behaviors.js";
 const { randFloat: random, clamp, damp } = MathUtils;
 export { sardine };
-const groupSize = 18;
+// Every dive and the sanctuary share these sizes, since each fish keeps its model.
+export const schoolSizes = (() => {
+  const { schools, perSchool } = balance.sardines;
+  const [least, most] = perSchool;
+  // Split the range into equal parts, so there is always a big school to find.
+  const sizes = Array.from({ length: schools }, (_, k) =>
+    Math.round(least + ((most - least) * (k + Math.random())) / schools),
+  );
+  return sizes.sort(() => Math.random() - 0.5);
+})();
+const fraction = (n) => n - Math.floor(n);
+// Places behind the leader in a long oval that grows with the school.
+export function schoolSlot(j, size) {
+  const scale = Math.cbrt(size);
+  const along = (j - 0.5) / size;
+  const across = Math.sqrt(fraction(j * 0.618034)),
+    around = 2 * Math.PI * fraction(j * 0.754878);
+  const width = across * scale * (0.35 + 0.65 * Math.sin(Math.PI * along));
+  return new V(
+    1.2 * scale * along + random(-0.1, 0.1),
+    0.21 * width * Math.sin(around) + random(-0.07, 0.07),
+    0.36 * width * Math.cos(around) + random(-0.1, 0.1),
+  );
+}
 // Keep one stable index per journal species. Additional fish have their own
 // positions, temperaments and sizes but share the same journal entry.
 export function population(positions, park = false) {
@@ -37,7 +67,7 @@ export function population(positions, park = false) {
   if (park) list[7].home.y = list[7].position.y = -4.3;
   for (let row = 1; row <= 5; row++) {
     for (let i = 0; i < sardine; i++) {
-      if (i === 7 && row > 2) continue;
+      if ((i === 7 && row > 2) || isPondAnimal(i)) continue;
       const [, y, , size] = positions[i];
       const side = (i + row) % 2 ? 1 : -1;
       const f = createSwimmer(
@@ -55,11 +85,11 @@ export function population(positions, park = false) {
       list.push(f);
     }
   }
-  for (let group = 0; group < 3; group++) {
+  schoolSizes.forEach((groupSize, group) => {
     let lead = sardine;
     if (group) {
       lead = list.length;
-      const f = createSwimmer([group === 1 ? 4 : -4, -5.8, -11, 0.39], sardine);
+      const f = createSwimmer([group % 2 ? 4 : -4, -5.8, -11, 0.39], sardine);
       f.unlock = park ? 0 : group * 13;
       list.push(f);
     }
@@ -71,15 +101,11 @@ export function population(positions, park = false) {
       );
       f.leader = lead;
       f.unlock = leader.unlock;
-      f.slot = new V(
-        (j % 6) * 0.53 + random(-0.16, 0.16),
-        Math.floor(j / 6) * 0.3 - 0.32 + random(-0.15, 0.15),
-        random(-0.85, 0.85),
-      );
+      f.slot = schoolSlot(j, groupSize);
       f.position.add(f.slot);
       list.push(f);
     }
-  }
+  });
   for (let j = 1; j < 6; j++) {
     list.push(
       createSwimmer(
@@ -95,7 +121,13 @@ export function population(positions, park = false) {
   }
   for (let i = FIRST_NEW; i < positions.length; i++) {
     const f = list[i];
-    if (isBottomInvertebrate(i)) continue;
+    if (isBottomInvertebrate(i) || isPondAnimal(i) || isShoreCrab(i)) continue;
+    if (isBird(i)) {
+      const flock = balance.islands.birds[species[i][2]];
+      for (let j = 1; j < flock; j++)
+        list.push(createSwimmer([0, 0, 0, f.size * random(0.92, 1.06)], i));
+      continue;
+    }
     if (shellfish(i)) {
       for (let j = 1; j < 6; j++) {
         const side = (j + i) % 2 ? 1 : -1;
@@ -126,6 +158,28 @@ export function population(positions, park = false) {
       // chance to find a viperfish without swimming far from the cave.
       if (!park)
         f.unlock = i === VIPERFISH && Math.random() < 0.2 ? 0 : random(60, 110);
+      continue;
+    }
+    if (i === FLYINGFISH) {
+      for (let j = 1; j < balance.chase.flyingFish; j++) {
+        const other = createSwimmer(
+          [
+            f.position.x + random(-2.5, 2.5),
+            f.position.y + random(-0.4, 0.3),
+            f.position.z + random(-2.5, 2.5),
+            f.size * random(0.85, 1.1),
+          ],
+          i,
+        );
+        other.heading = f.heading;
+        list.push(other);
+      }
+      // Birds that follow the hunt at sea instead of living on an island.
+      for (const id of balance.chase.birds) {
+        const bird = createSwimmer([0, 6, 0, list[id].size], id);
+        bird.seabird = true;
+        list.push(bird);
+      }
       continue;
     }
     if (i >= FIRST_ABYSS) {
@@ -167,21 +221,52 @@ export function population(positions, park = false) {
       list.push(other);
     }
   }
-  if (positions.length > SCALLOP) {
-    for (const [id, x, z, size] of [
-      [MUSSEL, -3.92, -0.63, 0.33],
-      [MUSSEL, -3.57, -0.48, 0.31],
-      [MUSSEL, -4.05, -1.13, 0.38],
-      [HARD_CLAM, 5.7, -3.4, 0.36],
-      [MANILA, -5.5, -5, 0.39],
-      [SCALLOP, 5.6, -6.4, 0.5],
-    ]) {
-      list.push(createSwimmer([x, list[id].home.y, z, size], id));
+  // Ponds hold the only golden koi. The first of each is the journal's own.
+  const { koi, frogs, tadpoles } = balance.islands.pond;
+  for (const [id, count, size] of [
+    [GOLDEN_KOI, koi, KOI_SIZE],
+    [FROG, frogs],
+    [TADPOLE, tadpoles],
+  ]) {
+    if (positions.length <= id) continue;
+    list[id].size = size ?? list[id].size;
+    for (let j = 1; j < count; j++)
+      list.push(
+        createSwimmer([0, 0, 0, list[id].size * random(0.75, 1.1)], id),
+      );
+  }
+  // Some reef crabs live on the shore with the blue crabs.
+  if (positions.length > BLUE_CRAB) {
+    const { blue, reef } = balance.islands.crabs;
+    list[BLUE_CRAB].shore = true;
+    for (let j = 1; j < blue + reef; j++) {
+      const [id, size] =
+        j < blue ? [BLUE_CRAB, blueCrab.size] : [CRAB, SHORE_CRAB_SIZE];
+      const f = createSwimmer([0, 0, 0, size * random(0.8, 1.1)], id);
+      f.shore = true;
+      list.push(f);
     }
+  }
+  if (positions.length > HORSESHOE_CRAB) {
+    list[HORSESHOE_CRAB].shore = true;
+    for (let j = 1; j < balance.islands.crabs.horseshoe; j++) {
+      const size = list[HORSESHOE_CRAB].size * random(0.8, 1.1);
+      const f = createSwimmer([0, 0, 0, size], HORSESHOE_CRAB);
+      f.shore = true;
+      list.push(f);
+    }
+  }
+  // Blobfish hang at one depth instead of making long trips up and down.
+  for (const f of list) if (f.i === BLOBFISH) f.depthDelay = Infinity;
+  if (positions.length > BARNACLE) {
+    list.push(createSwimmer([5.6, list[SCALLOP].home.y, -6.4, 0.5], SCALLOP));
+    colonize(list, createSwimmer);
+    settle(list, new V(0, -habitatDepth(MUSSEL), 0));
   }
   for (const f of list) {
     if (
       park ||
+      isAshore(f.i) ||
       f.i === CRAB ||
       shellfish(f.i) ||
       isBottomInvertebrate(f.i) ||

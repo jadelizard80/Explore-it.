@@ -130,7 +130,7 @@ nav button,
   transform: translateX(-50%);
 }
 #compass {
-  width: min(25vw, 360px);
+  width: min(15vw, 360px);
   height: 55px;
   top: calc(var(--edge) - 4px);
   overflow: hidden;
@@ -141,6 +141,26 @@ nav button,
     black 78%,
     transparent
   );
+}
+#book[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+#isle:not([hidden]) {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--edge) + 48px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+#isle b {
+  font-size: 10px;
+  color: #ffda77;
 }
 #compass:after {
   content: "";
@@ -709,13 +729,13 @@ dialog.journal {
   }
 }
 
-#goals {
+nav .goal-button {
   width: auto;
   padding: 0 16px;
   gap: 7px;
   font-weight: 600;
 }
-#goals svg {
+nav .goal-button svg {
   color: #93ffea;
 }
 #goal:not([hidden]) {
@@ -744,13 +764,24 @@ dialog.journal {
   margin-bottom: 3px;
   font-weight: 600;
 }
+#goal-close {
+  margin-top: 7px;
+  padding: 4px 11px;
+  font-size: 12px;
+  border: 1px solid #ffffff56;
+  border-radius: 20px;
+  background: #ffffff14;
+}
+#goal strong {
+  display: block;
+}
 @media (max-width: 1080px) {
   #hud:has(#warning:not([hidden])) #goal {
     display: none;
   }
 }
 @media (max-width: 850px) {
-  #goals {
+  nav .goal-button {
     padding: 0 10px;
   }
   #goal img {
@@ -773,13 +804,16 @@ dialog.journal {
   }
   #goal:not([hidden]) {
     max-width: calc(100vw - 2 * var(--edge));
-    top: 135px;
+    top: 150px;
     left: 50%;
     transform: translateX(-50%);
     width: max-content;
     text-align: center;
   }
-  #goals svg {
+  #isle:not([hidden]) {
+    top: 124px;
+  }
+  nav .goal-button svg {
     display: none;
   }
 }
@@ -787,4 +821,143 @@ dialog.journal {
   .brand svg {
     display: none;
   }
+}
+
+#shop {
+  width: auto;
+  padding: 0 16px;
+  gap: 7px;
+  font-weight: 600;
+}
+#money {
+  min-width: 44px;
+  padding: 0 4px;
+  text-align: right;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffe08a;
+  font-variant-numeric: tabular-nums;
+}
+#slots {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--edge) + 148px);
+  display: grid;
+  gap: 8px;
+  width: 134px;
+}
+#slots button {
+  justify-content: start;
+  min-height: 44px;
+  padding: 5px 10px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid #ffffff56;
+  background: #03202e99;
+}
+#slots small {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #b9dcdf;
+}
+#slots button.active {
+  border-color: #60ffdc;
+  background: #06505ab3;
+}
+#slots .empty {
+  border-style: dashed;
+}
+dialog.shop .item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+}
+.shop .item > div {
+  flex: 1;
+}
+.shop .item small {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #abc7cf;
+}
+.shop .item .pill {
+  height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shop .balance {
+  margin: 14px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffe08a;
+}
+@media (max-width: 1400px) {
+  #shop {
+    width: 44px;
+    padding: 0;
+  }
+  #shop span {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  #slots {
+    bottom: calc(var(--edge) + 98px);
+    width: 112px;
+  }
+  #slots kbd {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  #shop {
+    width: 37px;
+  }
+  #money {
+    position: absolute;
+    top: 42px;
+    right: 0;
+    font-size: 17px;
+  }
+  #slots {
+    bottom: 188px;
+  }
+  .shop .item {
+    flex-wrap: wrap;
+  }
+}
+
+.goal-button b {
+  font-weight: inherit;
+}
+.goal-button.active {
+  border-color: #60ffdc;
+  background: #06505ab3;
+}
+@media (max-width: 1180px) {
+  .goal-button b {
+    display: none;
+  }
+}
+@media (min-width: 651px) and (max-width: 1080px) {
+  #place {
+    display: none;
+  }
+  #compass {
+    left: 35%;
+  }
+}
+
+#story {
+  display: flex;
+  margin-top: 10px;
+  font-size: 14px;
+  letter-spacing: 0.4px;
 }

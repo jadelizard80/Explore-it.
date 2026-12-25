@@ -1,11 +1,16 @@
 import { SHARK_LIMIT } from "./sharkDepth.js";
-import { bivalves } from "./bivalves.js";
+import { barnacles, bivalves } from "./bivalves.js";
 import { stars } from "./stars.js";
 import { SAND_Y, MAX_DEPTH, CEILING_Y } from "./caves.js";
 import { newFish, RAY, OCTOPUS, STONEFISH } from "./hazards.js";
 import { abyss } from "./abyss.js";
 import { additions, styles } from "./fishGuide.js";
 import { LINE_METRES } from "./line.js";
+import { LOBSTER } from "./catalog.js";
+import { birds } from "./birds.js";
+import { pondSpecies } from "./pondLife.js";
+import { blobfish } from "./blobfish.js";
+import { flyingFish } from "./flyingFish.js";
 import { Vector3 as V, MathUtils } from "three";
 const { clamp, damp } = MathUtils;
 // Cruising speed, turn speed, home range, burst strength.
@@ -40,6 +45,15 @@ traits.push(
   ...newFish.map((f) => f.movement),
   ...stars.map((f) => f.movement),
   ...bivalves.map((f) => f.movement),
+  ...barnacles.map((f) => f.movement),
+  // The American lobster moves exactly like the spiny lobster.
+  traits[LOBSTER],
+  ...birds.map((f) => [f.speed, 2.4, 1, 1]),
+  ...pondSpecies.map(() => [0.4, 3, 1, 0.6]),
+  blobfish.movement,
+  flyingFish.movement,
+  [0.45, 3, 1, 0.7], // Blue crab
+  [0.12, 3, 1, 0.5], // Horseshoe crab
 );
 export function createSwimmer([x, y, z, size], i) {
   const [cruise, turn, range, power, fastEscape = false] = traits[i];

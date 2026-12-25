@@ -30,13 +30,26 @@
         <span id="place">Azure Atoll</span>
       </header>
       <div id="compass"><div id="tape"></div></div>
+      <div id="isle" hidden><b>▲</b><span></span></div>
       <nav>
+        <button id="shop" title="Shop (P)" aria-label="Shop">
+          <i data-lucide="shopping-bag"></i><span>Shop</span>
+        </button>
         <button
-          id="goals"
-          title="Pick a random fish to catch"
+          id="goal-net"
+          class="goal-button"
+          title="Pick a random fish to catch for the full reward"
           aria-controls="goal"
         >
-          <i data-lucide="target"></i>Goals
+          <i data-lucide="target"></i><span>Net<b> goal</b></span>
+        </button>
+        <button
+          id="goal-gun"
+          class="goal-button"
+          title="Pick a random fish or shark to shoot"
+          aria-controls="goal"
+        >
+          <i data-lucide="crosshair"></i><span>Gun<b> goal</b></span>
         </button>
         <button id="book" title="Field journal (J)" aria-label="Field journal">
           <i data-lucide="book-open"></i></button
@@ -45,10 +58,14 @@
         ><button id="settings" title="Dive settings" aria-label="Settings">
           <i data-lucide="settings"></i>
         </button>
+        <output id="money" aria-label="Money">$0</output>
       </nav>
       <aside id="goal" role="status" aria-atomic="true" hidden>
         <img alt="" />
-        <div><small></small><strong></strong></div>
+        <div>
+          <small></small><strong></strong>
+          <button id="goal-close">Close goal</button>
+        </div>
       </aside>
       <div id="warning" role="alert" hidden></div>
       <div hidden id="tag"></div>
@@ -83,11 +100,18 @@
           <kbd>⇧ W</kbd><span id="pace">Fast swim</span>
         </button>
         <button id="day"><i data-lucide="sun"></i> High sun</button>
+        <button id="story" title="Your story (I)">
+          <i data-lucide="info"></i> Story
+        </button>
       </section>
       <div id="controls">
         <button id="action" class="primary"></button
         ><button id="scan"><kbd>Q</kbd> Sonar</button
         ><button id="boat"><kbd>B</kbd> Boat</button>
+      </div>
+      <div id="slots">
+        <button id="slot-net" title="Use the net (1)"></button>
+        <button id="slot-gun" title="Use the gun (2)"></button>
       </div>
       <button id="radar" title="Ping sonar" aria-label="Ping sonar">
         <canvas width="300" height="300" id="scope"></canvas>

@@ -3,6 +3,7 @@ import { hazards, MORAY, OCTOPUS } from "./hazards.js";
 import { isPredator } from "./predators.js";
 import { isBottomInvertebrate } from "./bivalves.js";
 import * as T from "three";
+import { skirtIsland } from "./islands.js";
 import {
   boulderAt,
   boulderSpacing,
@@ -131,10 +132,12 @@ export function hideInCrack(f, player, school, dt) {
 
 export function skirtRock(f) {
   const p = f.position;
-  if (p.y < SAND_Y || p.y > -1 || (f.crack && canUseCrack(f))) return;
+  if (p.y < SAND_Y || (f.crack && canUseCrack(f))) return;
   // The fish pivots around its midpoint. Reserve half its length in every
   // direction so a turn or a charge cannot put its head through the rock.
   const reach = f.size * 0.5;
+  skirtIsland(p, reach);
+  if (p.y > -1) return;
   const below = p.y - SAND_Y - reach;
   if (below < 0.85 && f.i !== CRAB && !shellfish(f.i) && f.i !== OCTOPUS) {
     const ledge = localLedge(p.x, p.z);
@@ -166,6 +169,37 @@ function pushOutside(f, rock, edge) {
   }
 }
 
+// Radius, height above the sand and crack depth of the carved surface.
+function carve(rock, a, t) {
+  let split = 0;
+  for (let k = 0; k < slots.length; k++) {
+    const delta = a - angleAt(rock, k, t);
+    const gap = Math.abs(Math.atan2(sin(delta), cos(delta)));
+    const open = 1 - smoothstep(0.1, 0.45, Math.abs(t - slots[k]));
+    split = Math.max(
+      split,
+      (1 - smoothstep(0.105, 0.216, gap)) * (0.065 + 0.935 * open),
+    );
+  }
+  const q = rock.seed + a * 3;
+  const rough =
+    0.15 * sin(q + t * 4) +
+    0.085 * cos(7 * a - 8 * t) +
+    0.07 * sin(13 * a + t * 32) +
+    0.044 * sin(37 * a + 45 * t);
+  const r = Math.max(
+    0,
+    rockWidth(rock, t) + (rough - 1.85 * split) * (1 - smoothstep(0.78, 1, t)),
+  );
+  const y = t * rock.height + 0.085 * sin(a * 5 + 7 * t) * sin(t * PI);
+  return [r, y, split];
+}
+// World position on a boulder, for animals that live on it.
+export function rockPoint(rock, a, t) {
+  // The mesh uses angles from 0 to a full turn.
+  const [r, y] = carve(rock, a - 2 * PI * Math.floor(a / (2 * PI)), t);
+  return [rock.x + r * cos(a), SAND_Y + y, rock.z + r * sin(a)];
+}
 function carvedRock(rock) {
   const vertices = [],
     indices = [],
@@ -176,32 +210,8 @@ function carvedRock(rock) {
     const t = j / rows;
     for (let i = 0; i < cols; i++) {
       const a = (2 * PI * i) / cols;
-      let split = 0;
-      for (let k = 0; k < slots.length; k++) {
-        const delta = a - angleAt(rock, k, t);
-        const gap = Math.abs(Math.atan2(sin(delta), cos(delta)));
-        const open = 1 - smoothstep(0.1, 0.45, Math.abs(t - slots[k]));
-        split = Math.max(
-          split,
-          (1 - smoothstep(0.105, 0.216, gap)) * (0.065 + 0.935 * open),
-        );
-      }
-      const q = rock.seed + a * 3;
-      const rough =
-        0.15 * sin(q + t * 4) +
-        0.085 * cos(7 * a - 8 * t) +
-        0.07 * sin(13 * a + t * 32) +
-        0.044 * sin(37 * a + 45 * t);
-      const r = Math.max(
-        0,
-        rockWidth(rock, t) +
-          (rough - 1.85 * split) * (1 - smoothstep(0.78, 1, t)),
-      );
-      const y =
-        t * rock.height +
-        0.085 * sin(a * 5 + 7 * t) * sin(t * PI) -
-        (j === 0 ? 0.28 : 0);
-      vertices.push(r * cos(a), y, r * sin(a));
+      const [r, y, split] = carve(rock, a, t);
+      vertices.push(r * cos(a), y - (j === 0 ? 0.28 : 0), r * sin(a));
       shade.push((1 - 0.91 * split) * (0.56 + 0.44 * smoothstep(0, 0.24, t)));
       if (!j) continue;
       const n = j * cols + i,
@@ -256,7 +266,7 @@ export function createBoulders(scene, sand, common, water) {
       rock*= (.15+grit)*(.48+.72*sun)*ao*(.45+grain)*(1.-.29*veins);
       rock+=vec3(.12,.30,.27)*caustic(uv*.7)*ao*(.3+sun);
       float d=distance(cameraPosition,world);
-      vec3 fog=mix(vec3(.014,.38,.62),vec3(.008,.09,.2),deep);
+      vec3 fog=mix(waterHaze(vec3(.014,.38,.62)),vec3(.008,.09,.2),deep);
       gl_FragColor=vec4(mix(rock*light,fog*light,1.-exp(-.003*d*d)),1.-smoothstep(15.,23.,d));
     }`,
   });

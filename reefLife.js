@@ -3,6 +3,7 @@ import { hunt } from "./hunting.js";
 import { LINE_METRES, RADAR_SCALE } from "./line.js";
 import * as T from "three";
 import { fish, scene, V } from "./ocean.js";
+import { heal } from "./wallet.js";
 import { patrol, rareShark, scheduleShark } from "./encounters.js";
 import { sixgillModel } from "./sixgill.js";
 import { SIXGILL } from "./sharkDepth.js";
@@ -71,6 +72,11 @@ export function resetReef() {
   schedule = scheduleShark();
   shark.visible = false;
 }
+export const activeShark = () => (shark.visible ? schedule.active : null);
+export function killShark(travel) {
+  schedule = scheduleShark(travel);
+  shark.visible = false;
+}
 export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   const s =
     hidden || park ? null : rareShark(schedule, travel, player, yaw, dt);
@@ -78,6 +84,7 @@ export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   shark = s?.sixgill ? deepShark : shallow;
   shark.visible = !!s;
   if (!s) return { closest: Infinity, hit: false };
+  heal(s, dt);
   const hit = patrol(s, player, yaw, dt);
   if (!s.alert && !s.cooldown && s.remaining > 1.5) hunt(s, school, dt, true);
   skirtRock(s);

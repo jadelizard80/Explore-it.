@@ -1,4 +1,10 @@
-import { bivalves } from "./bivalves.js";
+import { barnacles, bivalves } from "./bivalves.js";
+import { birds } from "./birds.js";
+import { pondSpecies } from "./pondLife.js";
+import { blobfish } from "./blobfish.js";
+import { flyingFish } from "./flyingFish.js";
+import { blueCrab, horseshoeCrab } from "./shoreCrabs.js";
+import { GOLDEN_KOI, HORSESHOE_CRAB } from "./balance.js";
 import { stars } from "./stars.js";
 export const species = [
   [
@@ -13,7 +19,7 @@ export const species = [
     "Imperial Gold Koi",
     "Cyprinus carpio",
     "Precious",
-    "Freshwater ponds and slow waters. A guest of the atoll’s fictional mixed-water sanctuary.",
+    "Freshwater ponds and slow waters. Here it lives only in the ponds on some islands.",
     58,
     3400,
   ],
@@ -91,7 +97,13 @@ import { abyss } from "./abyss.js";
 import { additions } from "./fishGuide.js";
 export const FIRST_NEW = species.length;
 export const zones = species.map((_, i) =>
-  i === 7 ? "Trench" : i === 8 ? "Open water" : "Reef",
+  i === 7
+    ? "Trench"
+    : i === 8
+      ? "Open water"
+      : i === GOLDEN_KOI
+        ? "Island"
+        : "Reef",
 );
 export const depths = {
   Reef: 6.2,
@@ -99,6 +111,7 @@ export const depths = {
   Slope: 15,
   Trench: 31,
   Abyss: 75,
+  Island: 0,
 };
 for (const [name, latin, habitat, length, grams, zone, , rarity] of additions) {
   species.push([name, latin, rarity, habitat, length, grams]);
@@ -130,6 +143,14 @@ export function additionalSpawns() {
       ...newFish.map((f) => f.spawn),
       ...stars.map((f) => f.spawn),
       ...bivalves.map((f) => f.spawn),
+      ...barnacles.map((f) => f.spawn),
+      [0.5, -7.88, -5.3, 1.05],
+      ...birds.map(({ size }) => [0, 0, 0, size]),
+      ...pondSpecies.map(({ size }) => [0, 0, 0, size]),
+      [-1.2, -blobfish.depth, -16, blobfish.size],
+      [3, -flyingFish.depth, -11, flyingFish.size],
+      [0, 0, 0, blueCrab.size],
+      [0, 0, 0, horseshoeCrab.size],
     ]);
 }
 
@@ -156,7 +177,10 @@ species.push(
 );
 zones.push("Reef", "Reef");
 export function shellfish(i) {
-  return i === LOBSTER || i === SHRIMP;
+  return isLobster(i) || i === SHRIMP;
+}
+export function isLobster(i) {
+  return i === LOBSTER || i === AMERICAN_LOBSTER;
 }
 
 export const FIRST_ABYSS = species.length;
@@ -168,11 +192,59 @@ for (const f of newFish) {
   species.push(f.entry);
   zones.push(f.zone);
 }
-for (const { entry } of [...stars, ...bivalves]) {
+for (const { entry } of [...stars, ...bivalves, ...barnacles]) {
   species.push(entry);
   zones.push("Reef");
 }
+export const AMERICAN_LOBSTER = species.length;
+species.push([
+  "American Lobster",
+  "Homarus americanus",
+  "Rare",
+  "Cold, rocky seabeds in the northwest Atlantic. A guest at the reef. Look for two heavy claws, one for crushing and one for cutting.",
+  38,
+  1100,
+]);
+zones.push("Reef");
+export const FIRST_BIRD = species.length;
+for (const { entry } of birds) {
+  species.push(entry);
+  zones.push("Island");
+}
+export const FROG = species.length,
+  TADPOLE = FROG + 1,
+  BLOBFISH = FROG + 2,
+  FLYINGFISH = FROG + 3,
+  BLUE_CRAB = FROG + 4;
+for (const { entry } of pondSpecies) {
+  species.push(entry);
+  zones.push("Island");
+}
+species.push(
+  blobfish.entry,
+  flyingFish.entry,
+  blueCrab.entry,
+  horseshoeCrab.entry,
+);
+zones.push("Abyss", "Open water", "Island", "Island");
+export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
+export function isPondAnimal(id) {
+  return id === GOLDEN_KOI || id === FROG || id === TADPOLE;
+}
+export function isShoreCrab(id) {
+  return id === BLUE_CRAB || id === HORSESHOE_CRAB;
+}
+// Birds, pond animals and shore crabs live on islands, out of the sea.
+export function isAshore(id) {
+  return isBird(id) || isPondAnimal(id) || isShoreCrab(id);
+}
+export function isBird(id) {
+  return id >= FIRST_BIRD && id < FIRST_BIRD + birds.length;
+}
 export function habitatDepth(id) {
+  if (isAshore(id)) return 0;
+  if (id === BLOBFISH) return blobfish.depth;
+  if (id === FLYINGFISH) return flyingFish.depth;
   if (id >= STONEFISH && zones[id] !== "Reef")
     return -newFish[id - STONEFISH].spawn[1];
   return abyss[id - FIRST_ABYSS]?.depth ?? depths[zones[id]];

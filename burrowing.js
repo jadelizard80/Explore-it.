@@ -1,12 +1,12 @@
 import * as T from "three";
-import { CRAB, LOBSTER } from "./catalog.js";
+import { CRAB, LOBSTER, AMERICAN_LOBSTER, isLobster } from "./catalog.js";
 import { STONEFISH, OCTOPUS, RAY, sandHeight } from "./hazards.js";
 import { SAND_Y, MOUTH, caveDistance, localLedge } from "./caves.js";
 
 export function canBurrow(id) {
   return (
     id === CRAB ||
-    id === LOBSTER ||
+    isLobster(id) ||
     id === OCTOPUS ||
     id === RAY ||
     id === STONEFISH
@@ -72,6 +72,7 @@ export function burrow(f, dt, player, chased = false) {
 const eyeProfiles = {
   [CRAB]: [0.085, 0.079, 0.018, 0xb74525],
   [LOBSTER]: [0.262, 0.063, 0.017, 0xbb6330],
+  [AMERICAN_LOBSTER]: [0.262, 0.063, 0.017, 0x4a3a26],
   [RAY]: [0.155, 0.049, 0.022, 0xb89555],
   [OCTOPUS]: [0.135, 0.084, 0.035, 0xad5630],
   [STONEFISH]: [0.23, 0.069, 0.032, 0x836d48],
@@ -82,7 +83,7 @@ const glint = new T.MeshBasicMaterial({ color: 0xe5ffff });
 function peekingEyes(id) {
   const [forward, spread, radius, color] = eyeProfiles[id];
   const skin = new T.MeshStandardMaterial({ color });
-  const stalk = id === CRAB || id === LOBSTER;
+  const stalk = id === CRAB || isLobster(id);
   const iris = stalk
     ? pupil
     : new T.MeshStandardMaterial({

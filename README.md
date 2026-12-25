@@ -4,16 +4,16 @@ A desktop WebGL 2 net fishing game built with Three.js. Run `npm ci` and `npm ru
 
 ## Field journal
 
-There are 78 catchable species including 67 fish, the day octopus, reef crab, Caribbean spiny lobster, scarlet skunk cleaner shrimp, common starfish, two brittle stars, two clams, blue mussel and queen scallop. The six glowing species use IDs 60–65, preserving earlier discoveries. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select an undiscovered species to visit its zone and briefly track an individual. Select a discovery to examine it again.
+There are 92 catchable species including 69 fish, six seabirds, a frog and its tadpole, the blue crab, the Atlantic horseshoe crab, the day octopus, reef crab, Caribbean spiny lobster, American lobster, scarlet skunk cleaner shrimp, common starfish, two brittle stars, two clams, blue mussel, queen scallop and acorn barnacle. The six glowing species use IDs 60–65, preserving earlier discoveries. Press J to search by common or scientific name, filter by habitat, or see what remains undiscovered. Select an undiscovered species to visit its zone and briefly track an individual. Select a discovery to examine it again.
 
-| Game zone | Dive depth | Encounters |
-| --- | --- | --- |
-| Open water | 3.4 m | Yellowfin tuna, wahoo, mahi-mahi and other fast swimmers |
-| Reef | 6.2 m | Clownfish, tangs, butterflyfish, moray eels, octopuses, stonefish, stingrays, puffers, crabs, lobsters and shrimp |
-| Slope | 15 m | Lionfish, groupers, wrasses and emperor angelfish |
-| Trench | 30–31 m | Electric eel, coelacanth, orange roughy, pinecone fish and oarfish |
-| Abyss | 44–65 m | Lanternfish, marine hatchetfish and viperfish |
-| Abyss | 76–100 m | Humpback anglerfish, gulper eel and black dragonfish |
+| Game zone  | Dive depth | Encounters                                                                                                        |
+| ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| Open water | 3.4 m      | Yellowfin tuna, wahoo, mahi-mahi and other fast swimmers                                                          |
+| Reef       | 6.2 m      | Clownfish, tangs, butterflyfish, moray eels, octopuses, stonefish, stingrays, puffers, crabs, lobsters and shrimp |
+| Slope      | 15 m       | Lionfish, groupers, wrasses and emperor angelfish                                                                 |
+| Trench     | 30–31 m    | Electric eel, coelacanth, orange roughy, pinecone fish and oarfish                                                |
+| Abyss      | 44–65 m    | Lanternfish, marine hatchetfish and viperfish                                                                     |
+| Abyss      | 76–100 m   | Humpback anglerfish, gulper eel and black dragonfish                                                              |
 
 Free-swimming fish normally found deeper than 40 m can travel up to 20 m above or below their usual depth. Other fish make shorter trips of 1–2 m. Each trip has a 99% chance of returning to the usual depth and a 1% chance of settling at the new depth. Sardines follow their school leader. Bottom dwellers stay near the sand.
 
@@ -21,18 +21,45 @@ Depths, specimen measurements, rarity and swimming styles are gameplay settings.
 
 ## Playing
 
-- Drag to aim. Swim with WASD. Hold Shift + W or the on-screen Fast swim button to reach 10 m/s. Fish appear ahead as you travel. Slow down before you get close or they will flee. E rises, C descends, and the scroll wheel changes depth. You stop above the sand at 7.25 m. Gold sonar circles mark caves and long outlines mark trenches. Swim straight ahead for 10 m to reach the first cave or 34 m to reach the first trench. Trenches run east–west for 32 m. Hold C inside either outline to descend through the shelf. Daylight gradually fades from the entrance to about 18 m. Below 13 m you can swim freely through Midnight Trench and down to 100 m. Look for the black dragonfish near 97 m. Hold E under an opening to return.
+- Drag to aim. Swim with WASD. Hold Shift + W or the on-screen Fast swim button to reach 10 m/s. Fish appear ahead as you travel. Slow down before you get close or they will flee. E rises, C descends, and the scroll wheel changes depth. You stop above the sand at 7.25 m. Gold sonar circles mark caves and long outlines mark trenches. Swim straight ahead for 10 m to reach the first cave or 34 m to reach the first trench. Trenches run east–west for 32 m. Hold C inside either outline to descend through the shelf. The water is light blue down to 10 m, then daylight gradually fades until about 18 m. Below 13 m you can swim freely through Midnight Trench and down to 100 m. Look for the black dragonfish near 97 m. Hold E under an opening to return.
 - Look northwest from the starting point for the first giant boulder. Small fish hide in the cracks for 3–6 seconds. Wait until they swim out to net them.
-- Swim forward to find more fish. Swimming unlocks additional individuals over the first 70 m, including three 18-fish sardine schools. New encounters continue beyond that. Aim the center dot at a single sardine to catch it.
+- Swim forward to find more fish. Swimming unlocks additional individuals over the first 70 m, including three sardine schools of 10 to 100 fish. New encounters continue beyond that. Aim the center dot at a single sardine to catch it.
 - You start with 100 HP and recover 1 HP per second of gameplay up to 100, even during attacks. Red sonar dots mark great barracudas, viperfish and sharks. After each bite, barracudas circle you before charging from a new angle. Sharks and viperfish back away before charging again. Sharks deal 40 damage per bite, barracudas 20 and viperfish 11. Sprint more than 11 m away to escape. Press Shift during a shot to drop the net. Fire the net at charging or retreating barracudas and viperfish to catch them and stop the attack. Sharks cannot be caught. Returning to the boat restores full health. At zero HP you return automatically with your journal intact. The sanctuary is safe.
 - Yellowfin tuna, wahoo and other fast open-water fish can burst sideways at 9 m/s. Approach slowly and lead the shot.
 - Barracudas and viperfish normally appear after 60–110 m of forward swimming. One in five dives can have an early viperfish in the deep. After an escape or catch, the same species needs another 175–255 m to reappear. Standard sharks stay at 50 m or shallower. Below 50 m the [bluntnose sixgill shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bluntnose-sixgill-shark/) patrols instead. Both are uncatchable. Shark patrols start after 145–195 m and recur after another 245–335 m.
-- Q pings sonar. Aim with the center dot. Click anywhere in the water, press Space or select Fire net to shoot straight ahead up to 20 m. Lead fast swimmers. The net travels at 15 m/s and retrieves the first catch automatically. A miss briefly retracts the net before you can shoot again.
+- Q pings sonar. Aim with the center dot. Click anywhere in the water, press Space or select Fire net to shoot straight ahead. The starting net reaches 15 m. Lead fast swimmers. The net travels at 15 m/s and retrieves the first catch automatically. A miss briefly retracts the net before you can shoot again.
+- Clams lie in clusters about every 20 m across the sand. Mussels and barnacles grow on the ledges and giant boulders and can be netted there. Each ledge has one common starfish and both brittle stars. The starfish climbs onto a mussel and takes 10 minutes to eat it. Mussels grow back after 20 minutes.
+- The day octopus sprays a cloud of ink when your net gets close. The ink clears after 4 seconds.
 - Look for crabs and spiny lobsters walking on the sand and cleaner shrimp hovering above it. Six of each live on the reef. Use the journal to track an undiscovered species.
 - B switches between boat and dive. On the boat, open Net sight with Q or the action button to aim below the water.
-- J opens the journal. Select an undiscovered species to travel to its habitat and track it briefly. Look for the oarfish in Midnight Trench.
+- J opens the journal, except while a goal is open. Close the goal first. Select an undiscovered species to travel to its habitat and track it briefly. Look for the oarfish in Midnight Trench and the blobfish at 90 m.
 - Drag a catch to examine it. Both release and save record discoveries in this browser. Saved fish have a separate journal label. All discovered species swim in the sanctuary.
 - Click the sun to change the light. Settings also offers automatic cycling. Sound starts muted.
+
+## Seagrass plains
+
+Now and then the reef gives way to a seagrass plain of 100 by 100 m, without coral or giant boulders. The nearest one begins 90 m west of the start. Others lie roughly 400 m apart. The Seagrass plain button in Settings takes you to the closest one.
+
+## Surface and islands
+
+Hold E to rise to the surface. To dive again, hold C, scroll down, or look down and swim forward. Small islands with one or two palm trees stand about 1000 m apart. The first is about 80 m southeast of the start. The arrow under the compass points to the nearest one, and Settings has a button that takes you there. Drive up the beach to go ashore. Nothing in the water can hurt you at the surface or on land.
+
+Each island has a 40% chance of a pond with golden koi, green frogs and tadpoles. The first island always has one. Koi no longer live in the ocean. Rocks stand along the shore, except on the south beach where you land. Blue crabs and reef crabs run under them when you come within 3 m and come out again after a few seconds. Atlantic horseshoe crabs crawl in the shallow water around the beach. The 15 m net holds all of these.
+
+Tropical flyingfish swim just below the surface with their wings folded. When mahi-mahi (dolphinfish) chase them, they leap out, open their wings and glide. Red-footed boobies and a great frigatebird fly ahead of the chase and eat flyingfish and other small fish. A chase starts every 25 to 45 seconds while you are near the surface.
+
+Each island has brown noddies and ruddy turnstones (Common), white terns, red-footed boobies and red-tailed tropicbirds (Rare) and a great frigatebird (Legendary). Birds can be caught, shot and picked as goals. They fly off when you come within 3.4 m, circle the island and land again.
+
+## Goals, money and the shop
+
+You pilot a small submarine that can also go on land, and you are trying to survive. Select Story or press I to read the introduction.
+
+- Select Net goal for a random fish to catch, or Gun goal for one to shoot. Only one goal is active, and only its own method completes it. A net goal pays $1 (Common), $3 (Rare), $4 (Precious) or $5 (Legendary). A gun goal pays half, including $2.50 for a shark. Dying, switching or selecting Close goal costs $1, $3, $4 or $6. Your balance never goes below zero.
+- The 15 m net holds Common and Rare species up to 30 cm. The 20 m net holds every Common and Rare species. Both also hold the mandarinfish, golden koi, Achilles tang and cleaner shrimp. The 30 m net holds everything except sharks. Net goals only ask for what your net can hold. Gun goals need a gun and can be any fish, any bird or either shark.
+- Press P for the shop. 20 m and 30 m nets replace the net in your first slot. The second slot holds one gun. Guns you own can be swapped in the shop, and bullets are sold separately.
+- Press 1 for the net and 2 for the gun. A click fires one pistol or rifle bullet. For the machine gun, a click starts firing and another click stops.
+- Animals have health and recover 1 HP every 2 seconds. Sharks can be shot but not caught. A shot animal returns later and is not added to the journal.
+- Every price, reward, range, damage and health number is in balance.js.
 
 ## Build and checks
 
@@ -42,7 +69,7 @@ Runtime textures are included in public. assets.mjs and pack-fish.mjs are option
 
 ## Scope
 
-Distant reef and trench scenery uses generated imagery projected by viewing direction. The sand and nearby textured coral patches stay fixed in world space. The sand fades out when diving into the trench. The boat uses a separate surface view. The fish have textured, curved body meshes, shader-driven swimming, a PBR material and a thin-fin lighting approximation. Gear, foreground plants and particles use separate geometry. The scenery has no terrain collision. The atoll combines species from different habitats, including a freshwater koi. Fish sizes are adjusted for visibility. Catch statistics, behavior, light scattering and water forces are simulated for gameplay.
+The distance is open water with sunbeams, light blue down to 10 m. The sand and nearby textured coral patches stay fixed in world space. The sand fades out when diving into the trench. The boat uses a separate surface view. The fish have textured, curved body meshes, shader-driven swimming, a PBR material and a thin-fin lighting approximation. Gear, foreground plants and particles use separate geometry. The atoll combines species from different habitats, including freshwater koi in the island ponds. Fish sizes are adjusted for visibility. Catch statistics, behavior, light scattering and water forces are simulated for gameplay.
 
 ## Species references
 

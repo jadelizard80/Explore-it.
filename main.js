@@ -1,10 +1,52 @@
 import { SIXGILL } from "./sharkDepth.js";
-import { goalFish, pickGoal } from "./goals.js";
-import { isBottomInvertebrate, isBivalve, moveBivalve } from "./bivalves.js";
+import { balance, HORSESHOE_CRAB } from "./balance.js";
+import {
+  createWallet,
+  dollars,
+  goalPenalty,
+  goalReward,
+  heal,
+  hurt,
+  maxHealth,
+  netNeeded,
+} from "./wallet.js";
+import { clearInk, moveInk, sprayInk } from "./ink.js";
+import { shotEffect, showGun } from "./guns.js";
+import { SHARK, goalChoices, goalInfo, pickGoal } from "./goals.js";
+import {
+  BARNACLE,
+  MUSSEL,
+  isBottomInvertebrate,
+  isBivalve,
+  moveBivalve,
+} from "./bivalves.js";
+import { makeBarnacle } from "./barnacleModel.js";
+import { settle } from "./colonies.js";
 import { makeShell } from "./shellModel.js";
 import { isStar, creep, FIRST_STAR } from "./stars.js";
 import { makeStar } from "./starModel.js";
 import { hideInCrack, skirtRock } from "./boulders.js";
+import { birds, moveBird, settleBird, standAt, startle } from "./birds.js";
+import { makeBird } from "./birdModel.js";
+import {
+  SHORE,
+  groundAt,
+  islandLimit,
+  nearestIsland,
+  nearestPond,
+} from "./islands.js";
+import { insideMeadow, nearestMeadow } from "./meadows.js";
+import { movePond, settleInPond, startlePond, waitInPond } from "./pondLife.js";
+import {
+  makeBlobfish,
+  makeBlueCrab,
+  makeHorseshoeCrab,
+  makeFlyingfish,
+  makeFrog,
+  makeTadpole,
+} from "./softModels.js";
+import { hideCrab, moveCrab, settleCrab, waitOnShore } from "./shoreCrabs.js";
+import { createChase, moveChase, release } from "./chase.js";
 import { fieldFacts } from "./fieldFacts.js";
 import { canBurrow, burrow, sandCover, leaveSand } from "./burrowing.js";
 import { takeCover } from "./shelters.js";
@@ -57,7 +99,15 @@ import {
   placeAhead,
   swimInSchool,
 } from "./encounters.js";
-import { crab, reefLife, dangerDots, resetReef, scatter } from "./reefLife.js";
+import {
+  activeShark,
+  crab,
+  dangerDots,
+  killShark,
+  reefLife,
+  resetReef,
+  scatter,
+} from "./reefLife.js";
 import { moveFish, flee, leftBehind, depthRange } from "./behaviors.js";
 import * as T from "three";
 import {
@@ -76,6 +126,9 @@ import {
   MousePointer2,
   X,
   ChevronRight,
+  ShoppingBag,
+  Crosshair,
+  Info,
 } from "lucide";
 import {
   scene,
@@ -100,7 +153,17 @@ import {
   depths,
   additionalSpawns,
   FIRST_NEW,
+  FIRST_BIRD,
+  FROG,
+  TADPOLE,
+  BLOBFISH,
+  FLYINGFISH,
+  BLUE_CRAB,
   habitatDepth,
+  isAshore,
+  isBird,
+  isPondAnimal,
+  isShoreCrab,
 } from "./catalog.js";
 const icons = () =>
   createIcons({
@@ -119,6 +182,9 @@ const icons = () =>
       MousePointer2,
       X,
       ChevronRight,
+      ShoppingBag,
+      Crosshair,
+      Info,
     },
   });
 const $ = (id) => document.getElementById(id),
@@ -132,27 +198,79 @@ const clamp = T.MathUtils.clamp,
 const player = new V(0, -6.2, 0),
   keys = new Set();
 const record = JSON.parse(localStorage.aquaLog || "{}");
-let goal = Number(localStorage.aquaGoal);
-if (!goalFish.includes(goal)) goal = null;
+const wallet = createWallet(localStorage);
+// A goal is finished only by its own method: "net" to catch or "gun" to shoot.
+let goalMethod = localStorage.aquaGoalMethod === "gun" ? "gun" : "net";
+// Drop a saved goal that this gear can no longer bring in, without a penalty.
+let goal =
+  goalChoices(wallet, goalMethod).find(
+    (id) => String(id) === localStorage.aquaGoal,
+  ) ?? null;
+const goalPay = () => goalReward(goal, goalMethod === "gun");
+const goalVerb = () => (goalMethod === "gun" ? "Shoot" : "Catch");
 function showGoal() {
   const card = $("goal");
   card.hidden = goal === null;
+  $("book").setAttribute("aria-disabled", goal !== null);
+  for (const method of ["net", "gun"])
+    $("goal-" + method).classList.toggle(
+      "active",
+      goal !== null && goalMethod === method,
+    );
   if (card.hidden) return;
-  card.querySelector("img").src = "/" + goal + ".webp";
+  const { name, image, where } = goalInfo(goal);
+  card.querySelector("img").src = "/" + image + ".webp";
   card.querySelector("small").textContent =
-    "Catch · " + zones[goal] + " · " + Math.round(habitatDepth(goal)) + " m";
-  card.querySelector("strong").textContent = species[goal][0];
+    goalVerb() + " · " + dollars(goalPay()) + " · " + where;
+  card.title =
+    goalVerb() +
+    " it for " +
+    dollars(goalPay()) +
+    ". Dying, switching or closing costs " +
+    dollars(goalPenalty(goal)) +
+    ".";
+  card.querySelector("strong").textContent = name;
 }
-function setGoal(id) {
+function setGoal(id, method = goalMethod) {
   goal = id;
+  goalMethod = method;
   if (goal === null) localStorage.removeItem("aquaGoal");
   else localStorage.aquaGoal = String(goal);
+  localStorage.aquaGoalMethod = method;
   showGoal();
 }
-$("goals").onclick = () => {
-  if (stage === "idle") setGoal(pickGoal(goal));
-};
+function newGoal(method) {
+  if (stage !== "idle") return;
+  const choices = goalChoices(wallet, method);
+  if (!choices.length) {
+    toast("Buy a gun in the shop to get gun goals");
+    return;
+  }
+  const lost = loseGoal();
+  setGoal(pickGoal(goal, choices), method);
+  if (lost) toast("Goal switched · −" + dollars(lost));
+}
+// Give up the goal, which also opens the journal again.
+function closeGoal() {
+  if (stage !== "idle" || goal === null) return;
+  const lost = balance.closingCosts ? loseGoal() : 0;
+  setGoal(null);
+  toast("Goal closed" + (lost ? " · −" + dollars(lost) : ""));
+}
+$("goal-close").onclick = closeGoal;
+$("goal-net").onclick = () => newGoal("net");
+$("goal-gun").onclick = () => newGoal("gun");
+// Giving up a goal costs money, but never more than the player has.
+function loseGoal() {
+  const lost = goal === null ? 0 : wallet.lose(goalPenalty(goal));
+  showMoney();
+  return lost;
+}
+function showMoney() {
+  $("money").textContent = dollars(wallet.money);
+}
 showGoal();
+showMoney();
 let tracked = -1;
 let cycle = false,
   cycleTime = 0;
@@ -173,6 +291,15 @@ let t = 0,
   muted = true,
   toastTime = 0,
   spin = 0;
+let weapon = "net",
+  trigger = false,
+  nextBullet = 0,
+  castRange = wallet.range();
+// Each gun keeps refilling while another one is in the slot.
+const refills = Object.fromEntries(
+  Object.keys(balance.guns).map((id) => [id, 0]),
+);
+const shotRay = new V();
 let sight = false,
   distance = 0;
 const ray = new V(),
@@ -181,7 +308,7 @@ const ray = new V(),
   contact = new V();
 const positions = [
   [-1.23, -6.58, -2.7, 0.69],
-  [3.3, -5.3, -7, 1.12],
+  [0, 0, 0, 1.12],
   [1.23, -5.92, -3.45, 1.02],
   [-2.6, -7.45, -4.6, 0.54],
   [-0.2, -7.45, -5.6, 1.15],
@@ -193,9 +320,31 @@ const positions = [
   ...additionalSpawns(),
 ];
 let school = population(positions);
+const softModels = {
+  [FROG]: makeFrog,
+  [TADPOLE]: makeTadpole,
+  [BLOBFISH]: makeBlobfish,
+  [FLYINGFISH]: makeFlyingfish,
+  [BLUE_CRAB]: makeBlueCrab,
+  [HORSESHOE_CRAB]: makeHorseshoeCrab,
+};
 const animals = school.map((f, i) => {
+  if (softModels[f.i]) {
+    const model = softModels[f.i](i);
+    scene.add(model);
+    return model;
+  }
+  if (isBird(f.i)) {
+    const model = makeBird(f.i - FIRST_BIRD);
+    scene.add(model);
+    return model;
+  }
   if (isBottomInvertebrate(f.i)) {
-    const model = isStar(f.i) ? makeStar(f.i) : makeShell(f.i);
+    const model = isStar(f.i)
+      ? makeStar(f.i)
+      : f.i === BARNACLE
+        ? makeBarnacle()
+        : makeShell(f.i);
     scene.add(model);
     return model;
   }
@@ -249,6 +398,12 @@ function takeDamage(id, damage = BITE[id]) {
 }
 let travelDistance = 0,
   danger = false;
+const islandBird = (f) => isBird(f.i) && !f.seabird;
+const flock = school.filter(islandBird);
+let chase = createChase();
+const birdStyle = (f) => birds[f.i - FIRST_BIRD];
+// Afloat at the surface or driving on an island.
+const isAbove = () => !boat && player.y > 0;
 
 const days = ["Golden hour", "High sun", "Sunset", "Night"];
 function changeDay(d) {
@@ -266,7 +421,7 @@ function toast(text, duration = 2) {
   $("toast").textContent = text;
   toastTime = duration;
 }
-function showDeath(id, failedGoal) {
+function showDeath(id, failedGoal, lost) {
   const name = attackerName(id).toLowerCase();
   const animal = (/^[aeiou]/.test(name) ? "an " : "a ") + name;
   const cause = hazards[id] ? "touching " + animal : "a bite from " + animal;
@@ -279,9 +434,12 @@ function showDeath(id, failedGoal) {
   message.replaceChildren(title, "You ran out of health after " + cause + ".");
   if (failedGoal !== null) {
     const result = document.createElement("small");
-    result.textContent = "Goal failed · " + species[failedGoal][0];
+    result.textContent =
+      "Goal failed · " +
+      goalInfo(failedGoal).name +
+      (lost ? " · −" + dollars(lost) : "");
     const next = document.createElement("div");
-    next.textContent = "New goal · Catch " + species[goal][0];
+    next.textContent = "New goal · " + goalVerb() + " " + goalInfo(goal).name;
     message.append(result, next);
   }
   message.append(recovery);
@@ -328,14 +486,19 @@ function tone(freq, d = 0.25) {
   o.start();
   o.stop(now + d);
 }
+function fireLabel() {
+  if (weapon === "net") return "Fire net";
+  return trigger ? "Stop firing" : "Fire " + gunInSlot().name.toLowerCase();
+}
 function state(next) {
   stage = next;
+  trigger = false;
   age = 0;
   held = false;
   $("action").innerHTML =
     '<i data-lucide="mouse"></i>' +
     {
-      idle: park ? "Swim forward" : boat && !sight ? "Net sight" : "Fire net",
+      idle: park ? "Swim forward" : boat && !sight ? "Net sight" : fireLabel(),
       firing: "Net away",
       capture: "Retrieving",
       reload: "Reloading",
@@ -344,14 +507,59 @@ function state(next) {
   $("boost").hidden = boat || stage !== "idle";
   swimSpeed = 0;
   boosting = false;
-  $("goals").disabled = stage !== "idle";
+  $("goal-net").disabled =
+    $("goal-gun").disabled =
+    $("goal-close").disabled =
+    $("shop").disabled =
+      stage !== "idle";
+  showSlots();
   $("action").disabled = stage !== "idle";
   $("boat").innerHTML =
     "<kbd>B</kbd> " + (park ? "Leave" : boat ? "Dive" : "Boat");
   icons();
   $("place").textContent = locationName();
 }
+const gunInSlot = () => balance.guns[wallet.gun];
+function weaponRange() {
+  return weapon === "net" ? wallet.range() : gunInSlot().range;
+}
+let slotText;
+function showSlots() {
+  const gun = gunInSlot();
+  const wait = gun ? refills[wallet.gun] : 0;
+  const status = !gun
+    ? "Gun slot"
+    : wait > 0
+      ? "Refill " + wait.toFixed(1) + " s"
+      : wallet.ammo[wallet.gun] +
+        (wallet.ammo[wallet.gun] === 1 ? " bullet" : " bullets");
+  const text = [weapon, wallet.range(), gun?.name, status].join();
+  if (text === slotText) return;
+  slotText = text;
+  $("slot-net").innerHTML =
+    `<kbd>1</kbd><span>Net<small>${wallet.range()} m range</small></span>`;
+  $("slot-gun").innerHTML =
+    `<kbd>2</kbd><span>${gun?.name ?? "Empty"}<small>${status}</small></span>`;
+  $("slot-net").classList.toggle("active", weapon === "net");
+  $("slot-gun").classList.toggle("active", weapon === "gun");
+  $("slot-gun").classList.toggle("empty", !gun);
+}
+function choose(next) {
+  if (stage !== "idle" || modal.open) return;
+  if (next === "gun" && !wallet.gun) {
+    toast("Your gun slot is empty · Visit the shop");
+    return;
+  }
+  weapon = next;
+  state("idle");
+}
+$("slot-net").onclick = () => choose("net");
+$("slot-gun").onclick = () => choose("gun");
 function locationName() {
+  if (isAbove())
+    return groundAt(player.x, player.z) > -0.5
+      ? "Island"
+      : "Open sea · C to dive";
   if (!park && player.y <= -39) return "Abyss";
   if (
     !boat &&
@@ -367,18 +575,23 @@ function locationName() {
     ? "Sanctuary"
     : player.y < -19
       ? "Midnight Trench"
-      : "Azure Atoll";
+      : insideMeadow(player.x, player.z) > 0
+        ? "Seagrass Plain"
+        : "Azure Atoll";
 }
 function reset(depth = 6.2) {
   toastTime = 0;
   $("tag").hidden = true;
   $("toast").style.opacity = 0;
   school = population(positions, park);
+  flock.splice(0, Infinity, ...school.filter(islandBird));
+  chase = createChase();
   travelDistance = 0;
   danger = false;
   hunter = null;
   if (boat) setHealth(MAX_HP);
   resetReef();
+  clearInk();
   $("warning").hidden = true;
   tracked = -1;
   player.set(0, -depth, 0);
@@ -406,11 +619,135 @@ function scan() {
   toast("Sonar active · Aim at a fish", 1.5);
 }
 $("scan").onclick = $("radar").onclick = scan;
-function panel(journal) {
-  if (stage === "examine") return;
+function releaseControls() {
   held = false;
   keys.clear();
   boosting = false;
+  if (trigger) state("idle");
+}
+function netDetail({ maxLength, rarities, always = [] }) {
+  // The sardine and the crab have rarity labels of their own.
+  const kinds = rarities?.filter((r) => r !== "Schooling" && !/ /.test(r));
+  if (!kinds && !maxLength) return "Catches everything except sharks";
+  return (
+    "Catches " +
+    (kinds ? kinds.join(" and ") + " species" : "all species") +
+    (maxLength ? " up to " + maxLength + " cm" : "") +
+    (always.length
+      ? ", plus " +
+        new Intl.ListFormat("en-GB").format(always.map((id) => species[id][0]))
+      : "")
+  );
+}
+function shop() {
+  if (stage !== "idle") return;
+  releaseControls();
+  modal.classList.remove("journal");
+  modal.classList.add("shop");
+  function item(name, detail, key, label, usable) {
+    return `<div class="item"><div>${name}<small>${detail}</small></div>${[key]
+      .flat()
+      .map(
+        (k, i) =>
+          `<button class="pill" data-buy="${k}" ${[usable].flat()[i] ? "" : "disabled"}>${[label].flat()[i]}</button>`,
+      )
+      .join("")}</div>`;
+  }
+  function draw() {
+    const { money, net, owned, gun, ammo } = wallet;
+    modal.innerHTML =
+      '<div class="row"><h2>Shop</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>' +
+      `<p class="balance">You have ${dollars(money)}</p><h3>Nets</h3>` +
+      balance.nets
+        .map((n, i) =>
+          item(
+            n.range + " m net",
+            netDetail(n) +
+              (i > net ? " · Replaces your " + wallet.range() + " m net" : ""),
+            "net:" + i,
+            i === net ? "In use" : i < net ? "Upgraded" : dollars(n.price),
+            i > net && money >= n.price,
+          ),
+        )
+        .join("") +
+      "<h3>Underwater guns</h3>" +
+      Object.entries(balance.guns)
+        .map(([id, g]) => {
+          const has = owned.includes(id);
+          const pack = g.ammoPack === 1 ? "1 bullet" : g.ammoPack + " bullets";
+          const detail = `${g.damage} damage per bullet · ${g.refill} s refill${g.round > 1 ? " every " + g.round + " bullets" : ""} · ${pack} for ${dollars(g.ammoPrice)}${has ? " · You have " + ammo[id] : ""}`;
+          return has
+            ? item(
+                g.name,
+                detail,
+                ["ammo:" + id, "equip:" + id],
+                [
+                  "+" + pack + " · " + dollars(g.ammoPrice),
+                  gun === id ? "In slot" : "Use",
+                ],
+                [money >= g.ammoPrice, gun !== id],
+              )
+            : item(
+                g.name,
+                detail,
+                "gun:" + id,
+                dollars(g.price),
+                money >= g.price,
+              );
+        })
+        .join("") +
+      `<p>Earn money with goals. Catch a net goal for the full reward, or shoot a gun goal for ${balance.killShare * 100}% of it. Better nets bring rarer net goals. Gun goals can be any fish${balance.islands.birdGoals ? ", any bird" : ""} or either shark.</p>`;
+    $("close").onclick = () => modal.close();
+    for (const el of modal.querySelectorAll("[data-buy]"))
+      el.onclick = () => {
+        const [kind, id] = el.dataset.buy.split(":");
+        const done = {
+          net: () => wallet.buyNet(Number(id)),
+          gun: () => wallet.buyGun(id),
+          ammo: () => wallet.buyAmmo(id),
+          equip: () => wallet.equip(id),
+        }[kind]();
+        if (!done) return;
+        tone(660, 0.3);
+        showMoney();
+        showGoal();
+        // Refresh the action button and slots behind the dialog.
+        state("idle");
+        const { scrollTop } = modal;
+        draw();
+        modal.scrollTop = scrollTop;
+        modal.querySelector(`[data-buy="${el.dataset.buy}"]`)?.focus();
+      };
+    icons();
+  }
+  draw();
+  modal.showModal();
+}
+$("shop").onclick = shop;
+function story() {
+  if (stage === "examine") return;
+  releaseControls();
+  modal.classList.remove("journal", "shop");
+  modal.innerHTML = `<div class="row"><h2>Your story</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>
+    <p>You are alone in a small submarine, deep in the waters of the Azure Atoll, and you are trying to survive. Your submarine can also go on land. Rise to the surface and look for small islands, where palm trees grow, seabirds roost and golden koi swim in ponds.</p>
+    <p>Sharks, barracudas and venomous fish are all around you. If your health runs out, you are pulled back to the boat and lose money on your goal.</p>
+    <p>Catch or shoot goal fish to earn money. Spend it on longer nets, underwater guns and bullets, then dive deeper. The strangest and most dangerous animals live in the dark, 100 m down.</p>
+    <p><strong>How long can you survive?</strong></p>
+    <button class="pill primary" id="dive">Keep exploring</button>`;
+  $("close").onclick = $("dive").onclick = () => modal.close();
+  icons();
+  modal.showModal();
+}
+$("story").onclick = story;
+function panel(journal) {
+  if (stage === "examine") return;
+  // The journal travels straight to any species, which would give goals away.
+  if (journal && goal !== null) {
+    toast("Close your goal to open the journal", 2.5);
+    return;
+  }
+  releaseControls();
+  modal.classList.remove("shop");
   modal.classList.toggle("journal", journal);
   modal.innerHTML =
     '<div class="row"><h2>' +
@@ -433,10 +770,10 @@ function panel(journal) {
           )
           .join("") +
         `<p id="empty" hidden>No matching species</p></div><button class="pill primary" id="park">${park ? "Return to atoll" : "Enter sanctuary"}</button>`
-      : `<h3>Travel</h3><div class="row"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button></div>
+      : `<h3>Travel</h3><div class="row"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge. Below 50 m, look out for bluntnose sixgill sharks. Neither shark can be caught. Sprint more than 11 m away to escape. You heal 1 HP per second. Board the boat to restore full health. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Press B to board or dive, Q for sonar and J for your journal.</p><p>Drag to aim the center dot within ${LINE_METRES} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically. On the boat, open Net sight first.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Neither shark can be caught, but both can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second. Board the boat to restore full health. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Nothing in the water can hurt you up there. To dive again, leave the beach, then hold C or look down and swim forward. Press B to board or dive, Q for sonar and J for your journal.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically. On the boat, open Net sight first.</p>`);
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -446,6 +783,14 @@ function panel(journal) {
     if (s && !Object.keys(record).length)
       toast("Catch a fish at the atoll to populate your sanctuary.", 4);
   };
+  // Land on the open south beach, looking across the island.
+  function visitIsland(island = nearestIsland(player.x, player.z)) {
+    travel(0);
+    const z = island.z + SHORE - 2.5;
+    player.set(island.x, 0, z);
+    moveDiver(player, 0, 1, 0);
+    return island;
+  }
   if (journal) {
     function filter() {
       const q = $("searchFish").value.trim().toLowerCase();
@@ -477,10 +822,34 @@ function panel(journal) {
             target = i;
             examine(true);
           } else {
-            travel(habitatDepth(i));
+            if (isBird(i)) {
+              const island = visitIsland();
+              standAt(school[i], island, island.x + 0.5, player.z - 4.8);
+            } else if (isShoreCrab(i)) {
+              const island = visitIsland();
+              player.z = island.z + (i === HORSESHOE_CRAB ? 9.4 : 7.6);
+              moveDiver(player, 0, 0, 0);
+              waitOnShore(school[i], island);
+            } else if (isPondAnimal(i)) {
+              const island = nearestPond(player.x, player.z);
+              if (!island) {
+                modal.close();
+                toast("No island has a pond");
+                return;
+              }
+              visitIsland(island);
+              player.z = island.z + 4.6;
+              moveDiver(player, 0, 0, 0);
+              waitInPond(school[i], island, i === FROG);
+            } else travel(habitatDepth(i));
             const f = school[i];
             if (isPredator(i) || hazards[i]) f.unlock = 0;
-            if (i >= FIRST_NEW && !shellfish(i) && !isBottomInvertebrate(i)) {
+            if (
+              i >= FIRST_NEW &&
+              !shellfish(i) &&
+              !isBottomInvertebrate(i) &&
+              !isAshore(i)
+            ) {
               const onSand = canBurrow(i);
               f.position.set(
                 onSand
@@ -504,9 +873,9 @@ function panel(journal) {
               f.goal.copy(f.position).add(new V(-2, 0, 0));
               f.decision = 3;
             }
-            const { x, y, z } = f.position;
+            const { x, y, z } = f.position.clone().sub(player);
             yaw = Math.atan2(x, -z);
-            pitch = Math.atan2(y - player.y, Math.hypot(x, z));
+            pitch = Math.atan2(y, Math.hypot(x, z));
             scan();
             tracked = i;
             toast(species[i][0] + " · " + species[i][2]);
@@ -516,6 +885,30 @@ function panel(journal) {
   } else {
     $("reef").onclick = () => travel(6.2);
     $("trench").onclick = () => travel(31);
+    $("island").onclick = () => visitIsland();
+    $("seagrass").onclick = () => {
+      const { x, z } = nearestMeadow(player.x, player.z);
+      travel(6.2);
+      // Arrive near the middle, over grass and away from any opening.
+      let clear = -1;
+      const spot = player.clone();
+      for (let k = 0; k < 40; k++) {
+        const a = x + 14 * Math.sin(k * 2.4),
+          b = z + 14 * Math.cos(k * 2.4);
+        const d = caveDistance(a, b);
+        if (d > clear) {
+          clear = d;
+          spot.set(a, player.y, b);
+        }
+      }
+      player.copy(spot);
+      moveDiver(player, 0, 0, 0);
+      // Bring the free swimmers along, so the plain is not empty.
+      const move = new V(player.x, 0, player.z);
+      for (const f of school)
+        if (!isAshore(f.i) && !isBottomInvertebrate(f.i))
+          for (const p of [f.home, f.position, f.goal]) p.add(move);
+    };
     $("cycle").onchange = (e) => {
       cycle = e.target.checked;
       cycleTime = 0;
@@ -535,8 +928,12 @@ $("book").onclick = () => panel(true);
 $("settings").onclick = () => panel(false);
 function examine(review = false) {
   const kind = school[target].i;
-  const completed = !review && kind === goal;
-  if (completed) setGoal(null);
+  const completed = !review && kind === goal && goalMethod === "net";
+  const reward = completed ? wallet.earn(goalReward(kind)) : 0;
+  if (completed) {
+    setGoal(null);
+    showMoney();
+  }
   spin = 0;
   state("examine");
   toastTime = 0;
@@ -551,7 +948,7 @@ function examine(review = false) {
   page.hidden = false;
   const [diet, predators, size] = fieldFacts[latin];
   page.innerHTML = `<section class="catch-notes" aria-label="Catch details" tabindex="0">
-    <h3>✦ &nbsp; ${rarity} &nbsp; / &nbsp; ${completed ? "Goal complete!" : review ? "Field journal" : "Your catch"}</h3>
+    <h3>✦ &nbsp; ${rarity} &nbsp; / &nbsp; ${completed ? "Goal complete! +" + dollars(reward) : review ? "Field journal" : "Your catch"}</h3>
     <h1>${name}</h1><em>${latin}</em>
     <div class="row"><div><h3>${isStar(kind) ? "Span" : "Length"}</h3>${cm.toFixed(1)} cm</div><div><h3>Weight</h3>${grams > 999 ? (grams / 1000).toFixed(2) + " kg" : grams + " g"}</div></div>
     <table class="facts">
@@ -567,7 +964,10 @@ function examine(review = false) {
   <footer>${review ? '<button id="release">Back to journal</button>' : '<button id="release">Release</button><button class="primary" id="save">Save to sanctuary</button>'}</footer>`;
   function leave(saved) {
     if (!review) {
+      school[target].hp = undefined;
       if (isPredator(kind)) delayPredator(school[target], travelDistance);
+      if (isBird(kind) && !school[target].seabird)
+        startle(school[target], player);
       if (hazards[kind])
         school[target].unlock = travelDistance + (kind === PUFFER ? 90 : 30);
       record[kind] = { factor, saved: saved || !!record[kind]?.saved };
@@ -581,7 +981,7 @@ function examine(review = false) {
     else
       toast(
         completed
-          ? "Goal complete! · " + name
+          ? "Goal complete! · " + name + " · +" + dollars(reward)
           : saved
             ? "Saved to sanctuary"
             : "Released · Recorded in your journal",
@@ -598,7 +998,7 @@ function nearest(x = 0, y = 0) {
       !a.visible ||
       school[i].meal ||
       school[i].arrival < 0.35 ||
-      !inRange(player, a.position)
+      !inRange(player, a.position, weaponRange())
     )
       return;
     const p = a.position.clone().project(camera);
@@ -625,13 +1025,176 @@ function press() {
     scan();
     return;
   }
+  if (weapon === "gun") {
+    pullTrigger();
+    return;
+  }
+  castRange = wallet.range();
   // Keep the sight and collision ray on the exact view used to aim.
   camera.getWorldDirection(ray);
   distance = 0;
+  inked = false;
   net.copy(player);
   toastTime = 0;
   state("firing");
   tone(132, 0.18);
+}
+// One press fires a single bullet, or starts and stops an automatic gun.
+function pullTrigger() {
+  const gun = gunInSlot();
+  if (!trigger && !wallet.ammo[wallet.gun]) {
+    toast("No bullets · Buy more in the shop");
+    return;
+  }
+  if (!trigger && refills[wallet.gun] > 0) return;
+  trigger = !trigger;
+  nextBullet = 0;
+  if (gun.round > 1) $("action").lastChild.textContent = fireLabel();
+}
+function fireGun(dt) {
+  for (const id in refills) refills[id] = Math.max(0, refills[id] - dt);
+  if (trigger && stage === "idle") {
+    const gun = gunInSlot();
+    nextBullet -= dt;
+    while (trigger && nextBullet <= 0) {
+      nextBullet += 1 / gun.bulletsPerSecond;
+      wallet.useBullet();
+      const left = wallet.ammo[wallet.gun];
+      const roundOver = left % gun.round === 0;
+      if (roundOver) refills[wallet.gun] = gun.refill;
+      if (roundOver || !left || gun.round === 1) trigger = false;
+      shootBullet(gun);
+    }
+    if (!trigger && gun.round > 1)
+      $("action").lastChild.textContent = fireLabel();
+  }
+  showSlots();
+}
+// Rock and islands stop nets and bullets.
+function castLimit(ray, range) {
+  return Math.min(
+    boulders.netLimit(player, ray, range),
+    islandLimit(player, ray, range),
+  );
+}
+// Animals on a surface count as just in front of it.
+const onGround = (f) =>
+  f.pose || f.shore || isPondAnimal(f.i) || (isBird(f.i) && !f.flying);
+function shootBullet(gun) {
+  camera.getWorldDirection(shotRay);
+  tone(gun.round > 1 ? 210 : 120, 0.12);
+  let end = castLimit(shotRay, gun.range),
+    hit = null,
+    index = -1;
+  const reach = (f, previous) =>
+    hitDistance(
+      player,
+      shotRay,
+      0,
+      onGround(f) ? end + 0.6 : end,
+      f,
+      previous,
+      gun.range,
+      balance.bulletRadius,
+    );
+  school.forEach((f, i) => {
+    if (!canHit(i)) return;
+    // Something on the rock counts as just in front of its surface.
+    const d = reach(f);
+    if (d < end || (onGround(f) && !hit && d < end + 0.6)) {
+      end = Math.min(end, d);
+      hit = f;
+      index = i;
+    }
+  });
+  const shark = activeShark();
+  if (shark) {
+    const d = reach({ ...shark, incline: shark.pitch ?? 0 });
+    if (d < end) {
+      end = d;
+      hit = shark;
+      index = -1;
+    }
+  }
+  shotEffect(wallet.gun, player.clone().addScaledVector(shotRay, end));
+  if (!hit) return;
+  const name =
+    index < 0
+      ? attackerName(hit.sixgill ? SIXGILL : "shark")
+      : species[hit.i][0];
+  if (!hurt(hit, gun.damage)) {
+    toast(name + " · " + Math.ceil(hit.hp) + " / " + maxHealth(hit) + " HP");
+    if (index >= 0) scare(hit);
+    return;
+  }
+  if (index < 0) {
+    killShark(travelDistance);
+    finishKill(hit.sixgill ? SIXGILL : SHARK, name);
+  } else killFish(hit, index, name);
+}
+function scare(f) {
+  if (f.chase || f.seabird) return;
+  if (f.shore) {
+    hideCrab(f);
+    return;
+  }
+  if (isBird(f.i)) startle(f, player);
+  else if (isPondAnimal(f.i)) startlePond(f, f.i === FROG, player);
+  else if (!isPredator(f.i) && !isBottomInvertebrate(f.i)) flee(f, player);
+}
+// Reuse the eaten-fish animation and recovery, so a shot animal also keeps
+// its slot and comes back later somewhere else.
+function killFish(f, i, name) {
+  if (f.dig) leaveSand(f);
+  if (hunter === f) {
+    stopHunt(f);
+    hunter = null;
+  }
+  if (tracked === i) tracked = -1;
+  f.hp = undefined;
+  f.prey = null;
+  const mouth = f.position.clone();
+  // A shot bird drops to the ground or the sea.
+  if (isBird(f.i)) mouth.y = Math.max(0, groundAt(mouth.x, mouth.z));
+  else mouth.y -= 0.35;
+  f.meal = { mouth, elapsed: 0, shot: true };
+  finishKill(f.i, name);
+}
+function finishKill(id, name) {
+  if (id !== goal || goalMethod !== "gun") {
+    toast("Killed · " + name);
+    return;
+  }
+  const reward = wallet.earn(goalReward(goal, true));
+  setGoal(null);
+  showMoney();
+  toast("Goal complete! · Shot " + name + " · +" + dollars(reward), 3);
+}
+function respawn(f) {
+  if (f.meal) return;
+  if (isPredator(f.i)) delayPredator(f, travelDistance);
+  else if (f.seabird) f.position.y = 6;
+  else if (f.shore) settleCrab(f, f.island);
+  else if (isBird(f.i)) settleBird(f, birdStyle(f), f.island, flock);
+  else if (isPondAnimal(f.i)) settleInPond(f, f.island, f.i === FROG);
+  else if (f.i === STONEFISH) restOnSand(f, player, yaw, true);
+  else if (isBottomInvertebrate(f.i)) {
+    f.position.copy(f.home);
+    f.hop = null;
+    f.clap = 0;
+  } else placeAhead(f, player, yaw);
+  f.panic = 0;
+}
+function canHit(i) {
+  const f = school[i],
+    a = animals[i];
+  return (
+    a.visible &&
+    !f.meal &&
+    !f.sheltered &&
+    (!f.buried || f.i === STONEFISH) &&
+    a.userData.mat.opacity >= 0.35
+  );
 }
 let pointer = null;
 canvas.onpointerdown = (e) => {
@@ -679,6 +1242,7 @@ window.onblur = () => {
   boosting = false;
   pointer = null;
   held = false;
+  if (trigger) state("idle");
 };
 window.onkeydown = (e) => {
   if (modal.open || e.repeat) return;
@@ -694,6 +1258,10 @@ window.onkeydown = (e) => {
   if (e.code === "KeyQ") scan();
   if (e.code === "KeyB") switchBoat();
   if (e.code === "KeyJ") panel(true);
+  if (e.code === "KeyP") shop();
+  if (e.code === "KeyI") story();
+  if (e.code === "Digit1") choose("net");
+  if (e.code === "Digit2") choose("gun");
   if (e.code === "Escape" && stage !== "examine") panel(false);
 };
 window.onkeyup = (e) => {
@@ -701,9 +1269,11 @@ window.onkeyup = (e) => {
   if (e.code.startsWith("Shift")) boosting = false;
   if (e.code === "Space") held = false;
 };
+let scrollDive = 0; // Keep sinking for a moment after scrolling down.
 window.onwheel = (e) => {
-  if (!modal.open && stage === "idle" && !boat)
-    moveDiver(player, 0, -e.deltaY * 0.013, 0);
+  if (modal.open || stage !== "idle" || boat) return;
+  if (e.deltaY > 0 && isAbove()) scrollDive = t + 0.5;
+  else moveDiver(player, 0, -e.deltaY * 0.013, 0);
 };
 function resize() {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -720,6 +1290,16 @@ for (let i = -36; i <= 36; i++)
     "beforeend",
     `<span style="left:${i * 16}px">${i % 6 ? "" : headings[(i / 6 + 8) % 8]}</span>`,
   );
+function pointToIsland() {
+  const { x, z } = nearestIsland(player.x, player.z);
+  const away = Math.hypot(x - player.x, z - player.z) - SHORE;
+  const sign = $("isle");
+  sign.hidden = away < 1 || player.y < SAND_Y || (boat && !sight);
+  if (sign.hidden) return;
+  const turn = Math.atan2(x - player.x, player.z - z) - yaw;
+  sign.firstElementChild.style.transform = "rotate(" + turn + "rad)";
+  sign.lastElementChild.textContent = "Island " + Math.round(away) + " m";
+}
 function radar() {
   $("tape").style.transform =
     "translateX(" +
@@ -807,10 +1387,17 @@ function swim(dt) {
     const forward = boosting || k("W") || (park && held);
     const sprint =
       forward && (boosting || keys.has("ShiftLeft") || keys.has("ShiftRight"));
-    const step = new V(k("D") - k("A"), 0, k("S") - Number(forward)).applyEuler(
-      camera.rotation,
-    );
+    const above = isAbove();
+    const step = new V(k("D") - k("A"), 0, k("S") - Number(forward));
+    // Drive level at the surface. Over open water, looking down while moving
+    // forward dives, and so does C or the scroll wheel.
+    const canDive = above && groundAt(player.x, player.z) < -0.5;
+    const dive =
+      canDive && (k("C") || t < scrollDive || (forward && pitch < -0.2));
+    if (above && !dive) step.applyAxisAngle(new V(0, 1, 0), -yaw);
+    else step.applyEuler(camera.rotation);
     step.y += k("E") - k("C");
+    if (dive) step.y = Math.min(step.y, -1);
     swimSpeed = T.MathUtils.damp(
       swimSpeed,
       step.lengthSq() ? (sprint ? 10 : 2.6) : 0,
@@ -820,6 +1407,7 @@ function swim(dt) {
     step.normalize().multiplyScalar(swimSpeed * dt);
     const { x, z } = player;
     moveDiver(player, step.x, step.y, step.z);
+    if (above && !dive) moveDiver(player, 0, 3 * dt, 0);
     if (forward) travelDistance += Math.hypot(player.x - x, player.z - z);
     $("boost").classList.toggle("active", !!sprint);
     $("pace").textContent =
@@ -837,23 +1425,34 @@ function wildlife(inspect, surface, dt) {
     ),
   );
   let attacker = null;
+  const above = isAbove() && !inspect,
+    island = nearestIsland(player.x, player.z);
   animals.forEach((a, i) => {
     const f = school[i];
     covers[i]?.(f, false);
+    heal(f, dt);
     if (a.userData.inShade) {
       a.userData.mat.color.setScalar(1);
       a.userData.inShade = false;
     }
     if (f.meal && !inspect) {
       if (f.dig) leaveSand(f);
+      if (f.chase) release(f);
       if (digest(f, dt)) {
-        placeAhead(f, player, yaw);
-        f.panic = 0;
+        respawn(f);
       } else {
-        const { elapsed, mouth, by } = f.meal;
-        a.visible = !surface && elapsed < swallowTime;
+        const { elapsed, mouth, by, shot } = f.meal;
+        a.visible =
+          !surface &&
+          elapsed < swallowTime &&
+          (isPondAnimal(f.i) || f.shore ? above : above === mouth.y > 0);
         if (a.visible) {
-          if (elapsed === dt && toastTime <= 0 && player.distanceTo(mouth) < 16)
+          if (
+            !shot &&
+            elapsed === dt &&
+            toastTime <= 0 &&
+            player.distanceTo(mouth) < 16
+          )
             toast(by + " ate " + species[f.i][0], 1.9);
           const u = T.MathUtils.smoothstep(elapsed, 0, swallowTime);
           a.position.lerpVectors(f.position, mouth, u);
@@ -863,7 +1462,66 @@ function wildlife(inspect, surface, dt) {
         return;
       }
     }
-    a.userData.follower = f.leader !== undefined;
+    if ((f.chase || f.seabird) && !inspect) {
+      const caught = i === target && stage === "capture";
+      a.visible =
+        caught ||
+        (f.chase &&
+          above === f.position.y > 0 &&
+          f.position.distanceTo(player) < 70 &&
+          (above || player.y > SAND_Y));
+      if (!a.visible) return;
+      a.scale.setScalar(f.size);
+      if (!caught) {
+        a.position.copy(f.position);
+        a.rotation.set(0, f.heading, -f.incline, "YXZ");
+      }
+      const { setFlight, setWings, beat, speed, mat } = a.userData;
+      if (f.seabird) {
+        // Wings stay half folded while the bird stoops.
+        setFlight(true, f.dive ? 0.12 : beat < 3 ? 0.35 : 0.8);
+        speed.value = beat;
+      } else {
+        // Wings open on take-off and fold again before the fish swims.
+        setWings?.(T.MathUtils.smoothstep(f.position.y, 0, 0.3));
+        speed.value = f.position.y > 0 && setWings ? 1 : 11;
+        mat.opacity = 1;
+      }
+      return;
+    }
+    a.userData.setWings?.(inspect ? 1 : 0);
+    if (isBird(f.i)) {
+      const caught = i === target && stage === "capture";
+      a.visible = inspect
+        ? target === i
+        : caught || (above && (!park || !!record[f.i]));
+      if (a.visible) showBird(a, f, dt, island, inspect, caught, tracked === i);
+      return;
+    }
+    if (f.shore && !inspect) {
+      const caught = i === target && stage === "capture";
+      a.visible = caught || (above && (!park || !!record[f.i]));
+      if (!a.visible || caught) return;
+      moveCrab(f, dt, player, island, tracked === i);
+      a.visible = !f.sheltered;
+      a.scale.setScalar(f.size);
+      pose(a, f);
+      a.userData.mat.opacity = 1;
+      if (a.userData.shadow) a.userData.shadow.visible = true;
+      return;
+    }
+    if (isPondAnimal(f.i) && !inspect) {
+      const caught = i === target && stage === "capture";
+      a.visible = caught || (above && island.pond && (!park || !!record[f.i]));
+      if (!a.visible || caught) return;
+      movePond(f, dt, player, island, f.i === FROG, tracked === i);
+      a.scale.setScalar(f.size);
+      pose(a, f);
+      if (f.i === TADPOLE) a.userData.speed.value = 4 + 14 * f.speed;
+      return;
+    }
+    // One sonar dot stands for a whole school or colony.
+    a.userData.follower = f.leader !== undefined || f.colony?.member > 0;
     a.userData.predator = isPredator(f.i) && !park;
     a.userData.hazard = hazards[f.i] && !park;
     const ready = !f.unlock || travelDistance >= f.unlock;
@@ -877,7 +1535,9 @@ function wildlife(inspect, surface, dt) {
     a.visible = inspect
       ? target === i
       : !surface &&
+        !above &&
         ready &&
+        (!f.absent || (i === target && stage === "capture")) &&
         (park ||
           player.y > SAND_Y ||
           f.home.y < CEILING_Y ||
@@ -901,15 +1561,20 @@ function wildlife(inspect, surface, dt) {
       f.touching = false;
       return;
     }
-    a.scale.setScalar(park && f.i === 7 ? 2.3 : f.size);
+    a.scale.setScalar(park && f.i === 7 ? 2.3 : f.size * (f.fade ?? 1));
     if (isBottomInvertebrate(f.i)) {
       if (!inspect && !caught) {
-        if (isBivalve(f.i)) moveBivalve(f, dt, player);
+        if (f.pose) f.speed = 0;
+        else if (isBivalve(f.i)) moveBivalve(f, dt, player);
         else creep(f, dt);
       }
       a.position.copy(f.position);
       a.rotation.set(0, 0, 0);
-      if (isBivalve(f.i)) {
+      if (f.pose && !inspect) a.quaternion.copy(f.pose);
+      a.userData.setFine?.(inspect);
+      if (f.pose) {
+        // Mussels and barnacles hold on to their rock.
+      } else if (isBivalve(f.i)) {
         a.rotation.y = i * 2.4;
         a.userData.lid.rotation.x = inspect || caught ? 0 : f.clap || 0;
       } else a.userData.speed.value = f.i === FIRST_STAR ? 0 : f.cruise * 37;
@@ -926,7 +1591,11 @@ function wildlife(inspect, surface, dt) {
             narrow ? 0.48 : 1.05,
           ),
         );
-        a.rotation.set(1.23, spin + 0.1 * sin(t * 0.65), 0);
+        a.rotation.set(
+          f.i === BARNACLE ? 0.6 : 1.23,
+          spin + 0.1 * sin(t * 0.65),
+          0,
+        );
       }
       return;
     }
@@ -1048,13 +1717,14 @@ function wildlife(inspect, surface, dt) {
             ? narrow
               ? 0.47
               : 0.95
-            : shellfish(f.i)
+            : shellfish(f.i) || a.userData.soft
               ? 1.04
               : (narrow ? 0.41 : 0.89) /
                 a.children[0].geometry.parameters.height,
         ),
       );
       if (f.i === CRAB) a.scale.multiplyScalar(1.43);
+      if (a.userData.soft) a.scale.multiplyScalar(0.86);
       if (shellfish(f.i)) {
         a.scale.multiplyScalar(0.76);
         a.position.x += 0.116 * a.scale.x;
@@ -1068,6 +1738,13 @@ function wildlife(inspect, surface, dt) {
         a.position.x -= 0.225 * a.scale.x;
         a.rotation.set(1.04, spin * 0.52, 0.04, "XYZ");
       }
+      if (a.userData.soft) a.rotation.set(0.24, spin + 0.55, 0);
+      if (f.i === HORSESHOE_CRAB) a.rotation.x = 0.65;
+      if (f.i === BLUE_CRAB) {
+        // Its legs reach far to both sides, so face the viewer and shrink.
+        a.scale.multiplyScalar(0.68);
+        a.rotation.set(0.6, spin + 1.15, 0, "XYZ");
+      }
       a.userData.speed.value = 2.2;
     }
     if (f.i === RAY) {
@@ -1080,6 +1757,33 @@ function wildlife(inspect, surface, dt) {
     if (digging) covers[i](f, true);
   });
   return attacker;
+}
+function showBird(a, f, dt, island, inspect, caught, held) {
+  const { setFlight, beat, speed } = a.userData;
+  if (inspect) {
+    const narrow = innerWidth <= 650;
+    a.position.set(
+      narrow ? 0 : 0.195 * camera.aspect,
+      narrow ? 0.278 : 0.03,
+      -1.1,
+    );
+    a.scale.setScalar(
+      Math.min(narrow ? 0.8 * camera.aspect : 0.52 * camera.aspect, 0.95),
+    );
+    a.rotation.set(0.12, spin + 0.35 + 0.1 * sin(t * 0.65), 0);
+    setFlight(false);
+    speed.value = 0;
+    return;
+  }
+  a.scale.setScalar(f.size);
+  if (!caught) {
+    moveBird(f, birdStyle(f), dt, player, island, flock, held);
+    a.position.copy(f.position);
+    a.rotation.set(0, f.heading, -f.incline, "YXZ");
+  }
+  const flying = f.flying || caught;
+  speed.value = flying ? beat * (f.panic || caught ? 1.6 : 1) : 0;
+  setFlight(flying, beat < 3 && !f.panic ? 0.35 : 1);
 }
 function pose(a, f) {
   a.position.copy(f.position);
@@ -1099,38 +1803,55 @@ function pose(a, f) {
   }
   a.userData.speed.value = (f.i === 7 ? 1.65 : 2.2) + Math.min(11, 5 * f.speed);
 }
+let inked = false; // One cloud per net.
+function startleOctopus() {
+  const { position } = school[OCTOPUS];
+  if (
+    inked ||
+    !canHit(OCTOPUS) ||
+    net.distanceTo(position) > balance.ink.distance ||
+    shotRay.copy(position).sub(player).dot(ray) < 0
+  )
+    return;
+  inked = true;
+  sprayInk(position);
+}
 function shoot(dt) {
   if (stage === "firing") {
     const previous = distance;
-    const limit = boulders.netLimit(player, ray, LINE_METRES);
+    const limit = castLimit(ray, castRange);
     distance = Math.min(limit, distance + dt * 15);
     net.copy(player).addScaledVector(ray, distance);
+    startleOctopus();
     let first = Infinity;
-    for (const [i, a] of animals.entries()) {
-      if (
-        !a.visible ||
-        school[i].meal ||
-        school[i].sheltered ||
-        (school[i].buried && school[i].i !== STONEFISH) ||
-        a.userData.mat.opacity < 0.35
-      )
-        continue;
+    for (let i = 0; i < animals.length; i++) {
+      if (!canHit(i)) continue;
       // Only journal animals are net targets. Sharks patrol separately.
       const fish = school[i];
       const hit = hitDistance(
         player,
         ray,
         previous,
-        distance,
+        // The rock stops the net at its surface, where these animals live.
+        distance + (onGround(fish) && distance >= limit ? 0.6 : 0),
         fish,
         hunter === fish ? fish.beforeCharge : undefined,
+        castRange,
+        // Neighbours sit close together, so aim decides which one is caught.
+        fish.colony && fish.size < 0.5 ? 0.1 : undefined,
       );
       if (hit < first) {
         first = hit;
         target = i;
       }
     }
-    if (first < Infinity) {
+    if (first < Infinity && !wallet.canNet(school[target].i)) {
+      // The net slips off. A predator keeps coming and other fish bolt.
+      const f = school[target];
+      scare(f);
+      state("reload");
+      toast(species[f.i][0] + " " + netAdvice(f.i), 2.5);
+    } else if (first < Infinity) {
       if (hunter === school[target]) {
         stopHunt(hunter);
         hunter = null;
@@ -1143,17 +1864,23 @@ function shoot(dt) {
     } else if (distance >= limit) {
       state("reload");
       toast(
-        limit < LINE_METRES ? "Net hit rock" : "Miss · Lead moving fish",
+        limit < castRange
+          ? "Net hit " + (isAbove() ? "the ground" : "rock")
+          : "Miss · Lead moving " + (isAbove() ? "birds" : "fish"),
         1.25,
       );
     }
   }
 }
+function netAdvice(id) {
+  const range = netNeeded(id);
+  return range ? "needs a " + range + " m net" : "cannot be netted";
+}
 function retrieveNet() {
   if (stage === "reload") {
     net
       .copy(player)
-      .addScaledVector(ray, LINE_METRES * (1 - clamp(age / 0.46, 0, 1)));
+      .addScaledVector(ray, castRange * (1 - clamp(age / 0.46, 0, 1)));
     if (age >= 0.46) state("idle");
   }
   if (stage === "capture") {
@@ -1190,6 +1917,21 @@ function labelFish() {
     " · " +
     point.distanceTo(player).toFixed(1) +
     " m" +
+    (school[selected].hp === undefined
+      ? ""
+      : " · " +
+        Math.ceil(school[selected].hp) +
+        " / " +
+        maxHealth(school[selected]) +
+        " HP") +
+    (weapon === "gun" || wallet.canNet(school[selected].i)
+      ? ""
+      : " · " + netAdvice(school[selected].i)) +
+    (school[selected].eating
+      ? " · Eating a mussel, " +
+        Math.ceil(school[selected].eating / 60) +
+        " min left"
+      : "") +
     (school[selected].buried ? " · Buried" : "") +
     (hazards[school[selected].i] && !park
       ? " · " + hazards[school[selected].i].damage + " damage"
@@ -1202,7 +1944,8 @@ function labelFish() {
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.08, (now - last) / 1000);
+  // The first frame's timestamp can be slightly older than the script's.
+  const dt = clamp((now - last) / 1000, 0, 0.08);
   last = now;
   if (modal.open) return;
   if (cycle && (cycleTime += dt) > 120) {
@@ -1221,7 +1964,12 @@ function loop(now) {
   $("toast").style.opacity = toastTime > 0 ? 1 : 0;
   const inspect = stage === "examine";
   const surface = boat && !sight && !inspect;
-  currents(t, inspect || surface || -player.y > 11, -1, -LINE_METRES);
+  currents(
+    t,
+    inspect || surface || isAbove() || -player.y > 11,
+    -1,
+    -LINE_METRES,
+  );
   if (!ping) tracked = -1;
   if (stage === "idle") swim(dt);
   camera.position.copy(inspect ? new V() : player);
@@ -1237,6 +1985,8 @@ function loop(now) {
   school.forEach((f, i) => {
     f.available =
       animals[i].visible &&
+      !isAshore(f.i) &&
+      !f.shore &&
       !boat &&
       !inspect &&
       !park &&
@@ -1249,19 +1999,39 @@ function loop(now) {
     dt,
     player,
     yaw,
-    boat || inspect,
+    boat || inspect || isAbove(),
     park,
     travelDistance,
     school,
   );
+  if (stage === "idle") {
+    const fed = settle(school, player, dt);
+    if (fed && toastTime <= 0 && fed.position.distanceTo(player) < 16)
+      toast(species[fed.i][0] + " ate " + species[MUSSEL][0], 2.5);
+  }
+  school.forEach((f, i) => {
+    f.held = tracked === i || (i === target && stage === "capture");
+    if (f.held && f.chase) release(f);
+  });
+  moveChase(
+    chase,
+    school,
+    player,
+    yaw,
+    dt,
+    !boat && !park && !inspect && player.y > SAND_Y,
+  );
   const attacker = wildlife(inspect, surface, dt);
   // A net intercept on the bite frame stops the attack.
   shoot(dt);
+  fireGun(dt);
+  moveInk(dt, inspect || surface || isAbove());
   if (attacker && attacker === hunter) takeDamage(attacker.i);
-  if (threat.hit)
+  if (threat.hit && activeShark())
     takeDamage(threat.name === SIXGILL ? SIXGILL : "shark", BITE.shark);
   if (!boat && !park && !inspect) {
     for (const id of hazardIds) {
+      if (school[id].meal) continue;
       if (!animals[id].visible || (stage === "capture" && target === id))
         continue;
       const damage = contactDamage(school[id], player);
@@ -1270,10 +2040,12 @@ function loop(now) {
   }
   if (!hp) {
     const failedGoal = goal;
-    if (failedGoal !== null) setGoal(pickGoal(failedGoal));
+    const lost = loseGoal();
+    if (failedGoal !== null)
+      setGoal(pickGoal(failedGoal, goalChoices(wallet, goalMethod)));
     boat = true;
     reset();
-    showDeath(fatalHit, failedGoal);
+    showDeath(fatalHit, failedGoal, lost);
     return;
   }
   const warning = $("warning");
@@ -1281,6 +2053,12 @@ function loop(now) {
   const closest = Math.min(fishDistance, threat.closest);
   warning.hidden = !Number.isFinite(closest);
   if (!warning.hidden) {
+    const fire =
+      weapon === "gun"
+        ? "Shoot"
+        : hunter && !wallet.canNet(hunter.i)
+          ? "Swim away"
+          : "Fire net";
     if (!danger) tone(164, 0.68);
     const fishFirst = fishDistance < threat.closest;
     const name = fishFirst ? species[hunter.i][0] : threat.name;
@@ -1290,11 +2068,11 @@ function loop(now) {
         : (fishFirst ? hunter.retreat : threat.retreat)
           ? fishFirst
             ? hunter.i === BARRACUDA
-              ? "Circling · Fire net"
-              : "Backing off · Fire net"
+              ? "Circling · " + fire
+              : "Backing off · " + fire
             : "Backing off · Swim away"
           : fishFirst
-            ? "Charging · Fire net or flee"
+            ? "Charging · " + fire + (fire === "Swim away" ? "" : " or flee")
             : "Charging · Swim away";
     const damage = fishFirst ? BITE[hunter.i] : BITE.shark;
     warning.textContent =
@@ -1320,6 +2098,7 @@ function loop(now) {
     inspect,
     Math.min(1, ping),
     stage !== "idle",
+    isAbove() && !inspect,
   );
   gear(
     t,
@@ -1330,12 +2109,17 @@ function loop(now) {
     ray,
     NET_RADIUS,
     school[target].size,
+    weapon === "net",
   );
+  showGun(wallet.gun, weapon === "gun" && !inspect && !park, t, dt);
   if (!inspect) {
-    $("depth").textContent = surface ? "0.0" : (-player.y).toFixed(1);
+    $("depth").textContent = surface
+      ? "0.0"
+      : Math.max(0, -player.y).toFixed(1);
     $("aim").classList.toggle("lock", nearest()[1] < 0.19);
     labelFish();
     radar();
+    pointToIsland();
   }
   for (const a of animals)
     a.userData.phase.value += dt * a.userData.speed.value;

@@ -31,7 +31,7 @@ export const stars = [
     entry: [
       "Black Brittle Star",
       "Ophiocomina nigra",
-      "Rare",
+      "Common",
       "On gravel and rocks in the northeast Atlantic. Watch how it rows across the seabed with its dark, flexible arms.",
       21,
       16,

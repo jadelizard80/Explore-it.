@@ -1,5 +1,7 @@
 import { patchAt, spacing, coralColumns } from "./coral.js";
 import * as T from "three";
+import { avoidIsland, onIsland, surfaceHeight } from "./islands.js";
+import { insideMeadow } from "./meadows.js";
 
 export const MAX_DEPTH = 100,
   SAND_Y = -8.05,
@@ -123,6 +125,8 @@ export function boulderAt(i, j) {
   const height = 5.95 + 0.85 * Math.sin(seed * 6.1);
   const ledge = localLedge(x, z);
   if (
+    onIsland(x, z, radius + 1.1) ||
+    insideMeadow(x, z) > -radius ||
     caveDistance(x, z) < MOUTH + radius + 1.1 ||
     Math.hypot(ledge.x - x, ledge.z - z) < radius + 2
   )
@@ -166,7 +170,11 @@ function avoidBoulder(startY, p) {
   p.z = rock.z + (dz * r) / distance;
 }
 export function hasCoral(patch) {
-  return caveDistance(patch.x, patch.z) > MOUTH + patch.width * 0.5;
+  return (
+    caveDistance(patch.x, patch.z) > MOUTH + patch.width * 0.5 &&
+    !onIsland(patch.x, patch.z, patch.width * 0.5) &&
+    insideMeadow(patch.x, patch.z) < -patch.width * 0.5
+  );
 }
 
 const coralCache = new Map();
@@ -214,7 +222,10 @@ function moveStep(p, dx, dy, dz) {
     bottom = CEILING_Y - clearance;
   let x = p.x + dx,
     z = p.z + dz;
-  let y = T.MathUtils.clamp(p.y + dy, -MAX_DEPTH, -1);
+  const ceiling = surfaceHeight(x, z);
+  // Afloat or on land, the submarine follows the ground until it dives.
+  const surfaced = dy >= 0 && p.y > surfaceHeight(p.x, p.z) - 0.01;
+  let y = surfaced ? ceiling : T.MathUtils.clamp(p.y + dy, -MAX_DEPTH, ceiling);
   // Resolve horizontal motion first so a diver can slide along the wall
   // without being snapped to either end of the shaft.
   if (p.y < top && p.y > bottom) {
@@ -231,6 +242,7 @@ function moveStep(p, dx, dy, dz) {
   avoidLedge(p, x, y, z);
   avoidBoulder(startY, p);
   avoidCoral(p, startY);
+  avoidIsland(p, SAND_Y);
 }
 
 // Build a faceted rock lining with flared lips on both sides of the shelf.
@@ -324,7 +336,7 @@ export function createCaves(scene, common, water, sand, openings) {
         vec3 color=rock*mix(vec3(.05,.16,.27),vec3(.39,.69,.75),sun)*facet;
         color+=vec3(.01,.28,.31)*sun*caustic(uv);
         color+=vec3(.0,.33,.36)*smoothstep(.72,.9,rock.g)*(1.-sun);
-        vec3 lit=mix(color,vec3(.01,.46,.64),smoothstep(10.,15.,d));
+        vec3 lit=mix(color,waterHaze(vec3(.01,.46,.64)),smoothstep(10.,15.,d));
         vec3 dim=vec3(.005,.051,.145)+rock*vec3(.014,.065,.108)*facet;
         gl_FragColor=vec4(mix(lit,dim,deep)*light,1.-smoothstep(10.,15.,d));
       }`,

@@ -30,7 +30,7 @@ export function createTerrain(scene, atlas, common, water) {
     float visibility=(1.-smoothstep(11.,20.,d))*smoothstep(-8.06,-7.94,world.y);
     float haze=1.-exp(-.004*d*d);
     vec3 color=texel.rgb*(.89+.38*caustic(world.xz+world.y*.42));
-    color=mix(color,vec3(.015,.39,.61),haze)*light;
+    color=mix(color,waterHaze(vec3(.015,.39,.61)),haze)*light;
     gl_FragColor=vec4(color,visibility*texel.a*smoothstep(-8.,-7.2,cameraPosition.y));
   }`,
   });

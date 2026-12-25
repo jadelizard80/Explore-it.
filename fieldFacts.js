@@ -316,6 +316,71 @@ export const fieldFacts = {
     "Octopuses, groupers and snappers",
     "Up to about 60 cm",
   ],
+  "Homarus americanus": [
+    "Crabs, mussels, clams, sea urchins and starfish",
+    "Cod, other large fish and seals",
+    "Usually 20–60 cm",
+  ],
+  "Lithobates clamitans": [
+    "Insects, spiders, slugs and smaller frogs",
+    "Herons, snakes, turtles and raccoons",
+    "6–10 cm long",
+  ],
+  "Lithobates clamitans, larva": [
+    "Algae and bits of dead plants",
+    "Dragonfly larvae, fish and wading birds",
+    "Up to about 10 cm with the tail",
+  ],
+  "Psychrolutes marcidus": [
+    "Crabs, sea snails and other food that drifts within reach",
+    "Poorly known. Many die in deep trawl nets.",
+    "Usually under 30 cm",
+  ],
+  "Exocoetus volitans": [
+    "Small crustaceans and other plankton",
+    "Dolphinfish, tuna, squid and seabirds",
+    "Usually about 20 cm",
+  ],
+  "Callinectes sapidus": [
+    "Clams, snails, fish and plants",
+    "Herons, large fish, turtles and octopuses",
+    "Shell up to about 23 cm wide",
+  ],
+  "Limulus polyphemus": [
+    "Worms, small clams and algae",
+    "Shorebirds eat the eggs. Sea turtles and sharks eat adults",
+    "Up to about 60 cm with the tail",
+  ],
+  "Anous stolidus": [
+    "Small fish and squid picked from the surface",
+    "Rats and cats take eggs and chicks",
+    "38–45 cm long",
+  ],
+  "Arenaria interpres": [
+    "Insects, crustaceans and molluscs found under stones",
+    "Falcons and other birds of prey",
+    "21–26 cm long",
+  ],
+  "Gygis alba": [
+    "Small fish caught by dipping to the surface",
+    "Rats, cats and larger birds take eggs and chicks",
+    "25–30 cm long",
+  ],
+  "Sula sula": [
+    "Flying fish and squid caught by plunge diving",
+    "Frigatebirds steal its food",
+    "69–76 cm long, the smallest booby",
+  ],
+  "Phaethon rubricauda": [
+    "Flying fish and squid caught by plunge diving",
+    "Rats and cats take eggs and chicks",
+    "About 45 cm, plus tail streamers of a similar length",
+  ],
+  "Fregata minor": [
+    "Flying fish, squid and food stolen from other seabirds",
+    "Few as adults. Rats and cats take eggs and chicks.",
+    "85–105 cm long, with wings up to 2.3 m across",
+  ],
   "Lysmata amboinensis": [
     "Parasites and dead tissue from fish",
     "Shrimp-eating fish such as wrasses",
@@ -385,6 +450,11 @@ export const fieldFacts = {
     "Suspended particles, detritus and carrion",
     "Fish and sea stars",
     "Arms about five times the disc width",
+  ],
+  "Semibalanus balanoides": [
+    "Plankton combed from the water with feathery legs",
+    "Dog whelks, sea stars and some fish",
+    "Usually 0.5–1.5 cm across",
   ],
   "Octopus cyanea": [
     "Crabs, shellfish and small fish",
