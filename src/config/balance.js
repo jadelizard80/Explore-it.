@@ -258,6 +258,8 @@ export const balance = {
   },
 
   health: {
+    // The player starts to heal this many seconds after the last damage.
+    healDelay: 6,
     rarity: {
       Common: 15,
       Schooling: 15,

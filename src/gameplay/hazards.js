@@ -12,7 +12,7 @@ export const PUFFER = 36,
 export const hazards = {
   [PUFFER]: { damage: 7, radius: 0.93 },
   [LIONFISH]: { damage: 20, radius: 1.08 },
-  [STONEFISH]: { damage: 60, radius: 0.99 },
+  [STONEFISH]: { damage: 60, radius: 0.99, perSecond: 4, duration: 5 },
   [EEL]: { damage: 30, radius: 2.1 },
   [RAY]: { damage: 10, radius: 1.22 },
 };
@@ -123,4 +123,22 @@ export function restOnSand(f, player, yaw, relocate = false) {
     f.touching = false;
     return;
   }
+}
+
+// Debuffs run on whole seconds of active play, independent of the render rate.
+export function stingEffect(id, { duration, perSecond } = hazards[id]) {
+  return { id, duration, perSecond, elapsed: 0, ticks: 0 };
+}
+// Damage still to come, so a weaker sting never cuts a stronger one short.
+export function stingLeft(effect) {
+  if (!effect) return 0;
+  return (effect.duration - effect.ticks) * effect.perSecond;
+}
+export function tickSting(effect, elapsed) {
+  const { duration, perSecond } = effect;
+  effect.elapsed += elapsed;
+  const ticks = Math.min(duration, Math.floor(effect.elapsed + 1e-9));
+  const damage = (ticks - effect.ticks) * perSecond;
+  effect.ticks = ticks;
+  return damage;
 }

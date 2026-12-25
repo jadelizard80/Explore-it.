@@ -1,3 +1,4 @@
+import { stingEffect, stingLeft, tickSting } from "./gameplay/hazards.js";
 import { crawlOnCoral } from "./animals/frogfish.js";
 import { reactToDanger } from "./animals/lobsterEscape.js";
 import { FROGFISH } from "./data/catalog.js";
@@ -420,6 +421,7 @@ const hazardIds = Object.keys(hazards).map(Number);
 let hp = MAX_HP,
   maxHp = MAX_HP;
 let fatalHit;
+let stingStatus = null;
 let nextHeal = Infinity;
 let hunter = null;
 function setHealth(value, max = maxHp) {
@@ -442,6 +444,8 @@ function takeDamage(id, damage = BITE[id]) {
   if (!hp) return; // Keep the first lethal hit if two animals strike together.
   const name = attackerName(id);
   setHealth(hp - damage);
+  // Bites follow each other faster than this, so nobody heals in an attack.
+  if (hp) nextHeal = t + balance.health.healDelay;
   if (!hp) fatalHit = id;
   else toast(name + " · −" + damage + " HP", 1.1);
   $("hud").animate(
@@ -452,6 +456,11 @@ function takeDamage(id, damage = BITE[id]) {
     { duration: 480 },
   );
 }
+// A weaker sting never replaces a stronger one.
+function startSting(sting) {
+  if (!hp || stingLeft(sting) < stingLeft(stingStatus)) return;
+  stingStatus = sting;
+}
 let travelDistance = 0,
   danger = false;
 const islandBird = (f) => isBird(f.i) && !f.seabird;
@@ -460,6 +469,12 @@ let chase = createChase();
 const birdStyle = (f) => birds[f.i - FIRST_BIRD];
 // Afloat at the surface or driving on an island.
 const isAbove = () => player.y > 0;
+// Floating over deep enough water for predators to reach the hull. Beaches and
+// islands are safe.
+const isAfloat = () => isAbove() && groundAt(player.x, player.z) < -1.2;
+const hull = new V();
+// Where animals bite and sting: the diver, or the hull below the waterline.
+const exposedPoint = () => hull.copy(player).setY(Math.min(player.y, -0.35));
 
 const days = ["Golden hour", "High sun", "Sunset", "Night"];
 function changeDay(d) {
@@ -487,7 +502,7 @@ function showDeath(id, failedGoal, lost) {
   const title = document.createElement("strong");
   title.textContent = "You died";
   const recovery = document.createElement("small");
-  recovery.textContent = "Back at Azure Atoll with 100 HP";
+  recovery.textContent = "Back at Azure Atoll with " + MAX_HP + " HP";
   const message = $("toast");
   message.classList.add("death");
   message.replaceChildren(title, "You ran out of health after " + cause + ".");
@@ -833,7 +848,7 @@ function panel(journal) {
       : `<h3>Travel</h3><div class="row"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Nothing in the water can hurt you up there. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second, but only after ${balance.health.healDelay} seconds without taking damage. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Predators can still bite you while you float. You are only safe on land. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -1347,6 +1362,7 @@ function become({ fish: f, index }, saved = false, news = "") {
     speeds: speedsOf(f),
     from: f.position.clone(),
     diverHp: hp,
+    diverSting: stingStatus,
     saved,
     wait: 0,
     dart: 0,
@@ -1357,6 +1373,8 @@ function become({ fish: f, index }, saved = false, news = "") {
     detach(f, index);
     f.meal = { mouth: form.from, elapsed: -Infinity, saved: true, controlled: true };
   }
+  // The sting is the diver's, so it waits until the player switches back.
+  stingStatus = null;
   setHealth(Math.ceil(health), maxHealth(f));
   showForm();
   state("idle");
@@ -1375,7 +1393,7 @@ function become({ fish: f, index }, saved = false, news = "") {
 // Become the diver again. The animal returns to the reef, unless it died.
 function leaveForm(died = false) {
   if (!form) return;
-  const { fish: f, index, from, diverHp, saved } = form;
+  const { fish: f, index, from, diverHp, diverSting, saved } = form;
   if (index >= 0) {
     if (saved) moveToSanctuary(f);
     else if (died) {
@@ -1407,6 +1425,7 @@ function leaveForm(died = false) {
     }
   }
   form = null;
+  stingStatus = diverSting;
   setHealth(diverHp, MAX_HP);
   showForm();
 }
@@ -1802,6 +1821,7 @@ function wildlife(inspect, dt) {
   );
   let attacker = null;
   const above = isAbove() && !inspect,
+    afloat = above && isAfloat(),
     island = nearestIsland(player.x, player.z);
   animals.forEach((a, i) => {
     const f = school[i];
@@ -1918,7 +1938,7 @@ function wildlife(inspect, dt) {
     a.visible = inspect
       ? target === i
       : // Dolphins and whales can be seen from above while they breathe.
-        (!above || (inPod(f.i) && f.position.y > -0.11 * f.size - 0.2)) &&
+        (!above || (afloat && isPredator(f.i)) || (inPod(f.i) && f.position.y > -0.11 * f.size - 0.2)) &&
         ready &&
         (!f.absent || (i === target && stage === "capture")) &&
         (park ||
@@ -2080,7 +2100,9 @@ function wildlife(inspect, dt) {
               f.beforeCharge.copy(f.position);
             }
             const chasing = hunter === f;
-            attack = pursue(f, player, dt);
+            attack = pursue(f, exposedPoint(), dt);
+            // Fish stay below the waves while they attack a floating diver.
+            f.position.y = Math.min(f.position.y, -0.15 * f.size);
             if (!attack && (chasing || leftBehind(f, player, yaw, swimSpeed))) {
               delayPredator(f, travelDistance);
               hunter = null;
@@ -2420,10 +2442,15 @@ function labelFish() {
           : "");
 }
 let last = performance.now();
+document.addEventListener("visibilitychange", () => {
+  // A suspended tab may otherwise add the entire pause to the next frame.
+  last = performance.now();
+});
 function loop(now) {
   requestAnimationFrame(loop);
   // The first frame's timestamp can be slightly older than the script's.
-  const dt = clamp((now - last) / 1000, 0, 0.08);
+  const elapsed = Math.max(0, (now - last) / 1000);
+  const dt = Math.min(elapsed, 0.08);
   last = now;
   setPlaying(!modal.open);
   if (modal.open) return;
@@ -2432,8 +2459,14 @@ function loop(now) {
     changeDay((day + 1) % 4);
   }
   t += dt;
-  // Keep the same one-second cadence even when another bite lands.
-  if (t >= nextHeal) {
+  if (stingStatus) {
+    nextHeal = Math.max(nextHeal, t + 1);
+    if (stage !== "examine") {
+      const damage = tickSting(stingStatus, elapsed);
+      if (damage) takeDamage(stingStatus.id, damage);
+      if (stingStatus.ticks >= stingStatus.duration) stingStatus = null;
+    }
+  } else if (t >= nextHeal) {
     nextHeal += 1;
     setHealth(hp + 1);
   }
@@ -2475,9 +2508,9 @@ function loop(now) {
   const threat = reefLife(
     t,
     dt,
-    player,
+    exposedPoint(),
     yaw,
-    inspect || isAbove(),
+    inspect || (isAbove() && !isAfloat()),
     park,
     travelDistance,
     school,
@@ -2529,10 +2562,14 @@ function loop(now) {
       if (school[id].meal || form?.fish.i === id) continue;
       if (!animals[id].visible || (stage === "capture" && target === id))
         continue;
-      const damage = contactDamage(school[id], player);
-      if (damage) takeDamage(id, damage);
+      const damage = contactDamage(school[id], exposedPoint());
+      if (damage) {
+        takeDamage(id, damage);
+        if (hazards[id].perSecond) startSting(stingEffect(id));
+      }
     }
   }
+  if (!hp) stingStatus = null;
   if (!hp && form) {
     const { name } = form;
     leaveForm(true);
@@ -2595,6 +2632,11 @@ function loop(now) {
       damage +
       " HP per bite · " +
       action;
+  }
+  if (stingStatus) {
+    warning.hidden = false;
+    const { perSecond, duration } = stingStatus;
+    warning.textContent = attackerName(stingStatus.id) + " sting · −" + perSecond + " HP/s · " + (duration - stingStatus.ticks) + " s left";
   }
   danger = !warning.hidden;
   $("boost").hidden = inspect || (stage !== "idle" && !danger);

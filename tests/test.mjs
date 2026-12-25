@@ -54,14 +54,25 @@ try {
   await snap("stonefish-sand");
   await p.keyboard.down("w");
   await p.waitForFunction(
-    () => document.querySelector("#hp").textContent === "40",
+    () => document.querySelector("#hp").textContent === "42",
     null,
     { timeout: 10000 },
   );
   await p.keyboard.up("w");
   assert.match(await p.innerText("#toast"), /Stonefish.*60 HP/);
   await wait(600);
-  assert.equal(await p.innerText("#hp"), "40");
+  assert.equal(await p.innerText("#hp"), "42");
+  assert.match(
+    await p.innerText("#warning"),
+    /Reef Stonefish sting · −4 HP\/s · \d s left/,
+  );
+  // Five ticks of venom, then healing resumes after a pause.
+  for (const hp of ["22", "23"])
+    await p.waitForFunction(
+      (hp) => document.querySelector("#hp").textContent === hp,
+      hp,
+      { timeout: 10000 },
+    );
   await p.reload();
   await p.waitForSelector("#action");
   await p.click("#book");
@@ -87,27 +98,30 @@ try {
   await p.click("#close");
   // The last catch became the player. Its health is not the diver's.
   await p.keyboard.press("j");
-  assert.equal(await p.innerText("#hp"), "100");
+  assert.equal(await p.innerText("#hp"), "102");
   await p.click("#book");
   await p.click('[data-id="24"]');
   await p.click("#teleport");
   await p.waitForSelector("#warning");
   assert.match(await p.innerText("#warning"), /Barracuda.*20 HP per bite/);
   await p.waitForFunction(
-    () => document.querySelector("#hp").textContent === "80",
-  );
-  assert.match(await p.innerText("#warning"), /Circling/);
-  await snap("barracuda-80");
-  await p.waitForFunction(
-    () => document.querySelector("#hp").textContent === "81",
-  );
-  await p.waitForFunction(
     () => document.querySelector("#hp").textContent === "82",
   );
-  await p.waitForFunction(
-    () => Number(document.querySelector("#hp").textContent) < 80,
+  assert.match(await p.innerText("#warning"), /Circling/);
+  // Nobody heals between the bites of an attack.
+  const nextBite = p.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const hp = document.querySelector("#hp");
+        new MutationObserver((_, observer) => {
+          if (hp.textContent === "82") return;
+          observer.disconnect();
+          resolve(hp.textContent);
+        }).observe(hp, { childList: true, characterData: true, subtree: true });
+      }),
   );
-  assert.ok(Number(await p.innerText("#hp")) >= 62);
+  await snap("barracuda-80");
+  assert.equal(await nextBite, "62");
   assert.match(await p.innerText("#warning"), /Circling/);
   await p.click("#goal-net");
   const activeGoal = await p.innerText("#goal strong");
@@ -128,7 +142,7 @@ try {
   await p.waitForFunction(() =>
     document.querySelector("#toast").textContent.includes("You died"),
   );
-  assert.equal(await p.innerText("#hp"), "100");
+  assert.equal(await p.innerText("#hp"), "102");
   assert.match(
     await p.innerText("#toast"),
     /You died\s+You ran out of health after a bite from a great barracuda\./,
@@ -339,7 +353,7 @@ try {
     await p.keyboard.press("Space");
     await p.waitForSelector("#examine", { timeout: 10000 });
     assert.equal(await p.innerText("#examine h1"), name);
-    assert.equal(await p.locator("#hp").textContent(), "100");
+    assert.equal(await p.locator("#hp").textContent(), "102");
     await p.click("#release");
     await p.click("#book");
   }

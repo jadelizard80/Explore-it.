@@ -292,7 +292,7 @@ test("Predators hit once per charge and retreat before attacking again", () => {
       const action = pursue(f, player, 0.06, id === "shark");
       if (action === "hit") {
         assert.ok(i - lastHit > 30);
-        if (hp < 100) assert.ok(farthest > 5);
+        if (hp < MAX_HP) assert.ok(farthest > 5);
         lastHit = i;
         farthest = 0;
         hp = Math.max(0, hp - BITE[id]);
@@ -2244,5 +2244,20 @@ test("A pod stays with a member that the journal tracks, then swims on clear of 
       movePods(pods, player, 0, 0, 1 / 30);
       if (id === HUMPBACK) assert.ok(f.position.distanceTo(player) > 8);
     }
+  }
+});
+
+test("Every predator bites again before the diver starts to heal", () => {
+  for (const [i, size, shark] of [[24, 1.2, false], [62, 0.6, false], [undefined, 3.4, true]]) {
+    const f = {
+      i, size, position: new Vector3(4, -5, 0), heading: 0, incline: 0,
+      speed: 1, alert: 0, cooldown: 0,
+    };
+    const bites = [], diver = new Vector3(0, -5, 0);
+    for (let time = 0; time < 40; time += 1 / 60)
+      if (pursue(f, diver, 1 / 60, shark) === "hit") bites.push(time);
+    assert.ok(bites.length > 4);
+    for (let n = 1; n < bites.length; n++)
+      assert.ok(bites[n] - bites[n - 1] < balance.health.healDelay, i + ": " + (bites[n] - bites[n - 1]));
   }
 });

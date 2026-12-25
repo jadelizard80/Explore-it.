@@ -62,8 +62,8 @@ try {
   async function back() {
     await p.keyboard.press("j");
     await toast("You are the diver again");
-    assert.equal(await text("#hp"), "100");
-    assert.equal(await text("#max-hp"), "100");
+    assert.equal(await text("#hp"), "102");
+    assert.equal(await text("#max-hp"), "102");
     assert.equal(await p.isVisible("#ability"), false);
     assert.equal(await p.isVisible("#switch-back"), false);
   }
@@ -135,7 +135,7 @@ try {
   await p.click("#settings");
   await p.click("#trench");
   await p.waitForFunction(
-    () => document.querySelector("#max-hp").textContent === "100",
+    () => document.querySelector("#max-hp").textContent === "102",
   );
 
   await become(LIONFISH);

@@ -34,6 +34,8 @@ export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   const hit = patrol(s, player, yaw, dt);
   if (!s.alert && !s.cooldown && s.remaining > 1.5) hunt(s, school, dt, true);
   skirtRock(s);
+  // Its fin breaks the surface, but the shark stays in the water.
+  s.position.y = Math.min(s.position.y, -0.13 * s.size);
   shark.position.copy(s.position);
   shark.scale.setScalar(s.size);
   shark.rotation.set(0, s.heading, -s.pitch, "YXZ");

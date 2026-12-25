@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from "three";
 
-export const MAX_HP = 100;
+export const MAX_HP = 102;
 export const BARRACUDA = 24,
   VIPERFISH = 62;
 export const BITE = Object.freeze({
