@@ -2,7 +2,9 @@ import { makeBloomJelly, makeBloomLife, makeJelly, moveStreams } from "./models/
 import { drift, isJelly, journey, jellies } from "./animals/jellies.js";
 import { pinchDamage } from "./animals/crabReaction.js";
 import { BLUE_CRAB } from "./data/catalog.js";
-import { BOX, MANOWAR } from "./config/balance.js";
+import { BOX, MANOWAR, SHARKSUCKER, WHALESUCKER } from "./config/balance.js";
+import { createSuckers, isSucker, letGo, moveSuckers } from "./animals/suckers.js";
+import { makeSucker } from "./models/suckerModel.js";
 import { stingEffect, stingLeft, tickSting } from "./gameplay/hazards.js";
 import { crawlOnCoral } from "./animals/frogfish.js";
 import {
@@ -168,6 +170,7 @@ import {
   reefLife,
   resetReef,
   scatter,
+  sharkModels,
 } from "./animals/reefLife.js";
 import { moveFish, flee, leftBehind, depthRange } from "./animals/behaviors.js";
 import * as T from "three";
@@ -419,6 +422,8 @@ const softModels = {
   [SAILFISH]: makeSailfish,
   [DOLPHIN]: makeDolphin,
   [HUMPBACK]: makeHumpback,
+  [SHARKSUCKER]: () => makeSucker(SHARKSUCKER),
+  [WHALESUCKER]: () => makeSucker(WHALESUCKER),
   [FROG]: makeFrog,
   [TADPOLE]: makeTadpole,
   [BLOBFISH]: makeBlobfish,
@@ -467,6 +472,9 @@ const animals = school.map((f, i) => {
   scene.add(a);
   return a;
 });
+// Everything that suckerfish can hold on to.
+const hostModels = { ...sharkModels, whale: animals[HUMPBACK] };
+let suckers = createSuckers(school, hostModels);
 const covers = animals.map((a, i) =>
   canBurrow(school[i].i) && !school[i].shore
     ? sandCover(scene, a, school[i].i, sand, common, water)
@@ -729,6 +737,7 @@ function reset(depth = -spawn.y) {
   sailfishHunt = createSailfishHunt(school);
   pods = createPods(school);
   bloom = createBloom(school);
+  suckers = createSuckers(school, hostModels);
   flock.splice(0, Infinity, ...school.filter(islandBird));
   chase = createChase();
   travelDistance = 0;
@@ -991,6 +1000,15 @@ function panel(journal) {
         cling(school[i], site, t, player);
         player.copy(school[i].position);
         player.z += 3;
+      } else if (i === WHALESUCKER) {
+        travel(habitatDepth(i));
+        // Bring a whale that surely carries some.
+        const whale = school[HUMPBACK];
+        whale.position.set(1, player.y + 0.5, -6.2);
+        whale.heading = PI;
+        whale.absent = false;
+        whale.riders = 3;
+        moveSuckers(suckers, null, whale, player, 0);
       } else if (isBird(i)) {
         const island = visitIsland();
         standAt(school[i], island, island.x + 0.5, player.z - 4.8);
@@ -1012,9 +1030,14 @@ function panel(journal) {
         waitInPond(school[i], island, i === FROG);
       } else travel(habitatDepth(i));
       const f = school[i];
+      if (i === SHARKSUCKER) {
+        f.free = true;
+        f.absent = false;
+      }
       if (isPredator(i) || hazards[i]) f.unlock = 0;
       if (
         i >= FIRST_NEW &&
+        !f.host &&
         !shellfish(i) &&
         !isCrab(i) &&
         !isJelly(i) &&
@@ -1294,6 +1317,8 @@ function castLimit(ray, range) {
 // Animals on a surface count as just in front of it.
 const onGround = (f) =>
   f.pose || f.shore || isPondAnimal(f.i) || (isBird(f.i) && !f.flying);
+// A shot that touches a suckerfish hits it before the host under it.
+const lead = (f) => (f.host ? 0.12 * f.host.size : 0);
 function shootBullet(gun) {
   camera.getWorldDirection(shotRay);
   tone(gun.round > 1 ? 210 : 120, 0.12);
@@ -1314,7 +1339,7 @@ function shootBullet(gun) {
   school.forEach((f, i) => {
     if (!canHit(i)) return;
     // Something on the rock counts as just in front of its surface.
-    const d = reach(f);
+    const d = reach(f) - lead(f);
     if (d < end || (onGround(f) && !hit && d < end + 0.6)) {
       end = Math.min(end, d);
       hit = f;
@@ -1376,6 +1401,7 @@ function killFish(f, i, name) {
 // End whatever an animal is doing before it leaves the reef.
 function detach(f, i) {
   f.display = null;
+  letGo(f);
   if (f.dig) leaveSand(f);
   if (hunter === f) {
     stopHunt(f);
@@ -1415,6 +1441,11 @@ function respawn(f) {
   if (isPredator(f.i)) delayPredator(f, travelDistance);
   // It comes back with the next pod.
   else if (isJelly(f.i) || inPod(f.i)) f.absent = true;
+  // It comes back with the next shark or whale.
+  else if (isSucker(f.i)) {
+    f.free = false;
+    f.absent = true;
+  }
   else if (f.seabird) f.position.y = 6;
   else if (f.shore) settleCrab(f, f.island);
   else if (isBird(f.i)) settleBird(f, birdStyle(f), f.island, flock);
@@ -1453,7 +1484,7 @@ function animalAt(x, y) {
   let end = castLimit(aim, balance.forms.range),
     found = null;
   const check = (f, index) => {
-    const d = hitDistance(
+    const d = -lead(f) + hitDistance(
       player,
       aim,
       0,
@@ -2089,6 +2120,19 @@ function wildlife(inspect, dt, still) {
         return;
       }
     }
+    if (isSucker(f.i)) a.userData.mat.opacity = 1;
+    if (f.host && !inspect) {
+      const host = suckers.models[f.i === WHALESUCKER ? "whale" : f.host.sixgill ? "sixgill" : "shark"];
+      a.visible = host.visible;
+      a.position.copy(f.position);
+      a.quaternion.copy(f.grip);
+      a.scale.setScalar(f.size);
+      a.userData.mat.opacity = host.userData.mat?.opacity ?? 1;
+      a.userData.speed.value = f.sliding ? 9 : 3 + 2 * (f.host.speed ?? 0);
+      // The host already has a sonar dot.
+      a.userData.follower = f.rider > 0;
+      return;
+    }
     if (f.snare && !inspect) {
       a.visible = !above && f.position.distanceTo(player) < LINE_METRES;
       a.scale.setScalar(f.size);
@@ -2632,7 +2676,8 @@ function shoot(dt) {
     distance = Math.min(limit, distance + dt * 15);
     net.copy(player).addScaledVector(ray, distance);
     startleOctopus();
-    let first = Infinity;
+    let first = Infinity,
+      touch = Infinity;
     for (let i = 0; i < animals.length; i++) {
       if (!canHit(i)) continue;
       // Only journal animals are net targets. Sharks patrol separately.
@@ -2642,15 +2687,16 @@ function shoot(dt) {
         ray,
         previous,
         // The rock stops the net at its surface, where these animals live.
-        distance + (onGround(fish) && distance >= limit ? 0.6 : 0),
+        distance + (onGround(fish) && distance >= limit ? 0.6 : lead(fish)),
         fish,
         hunter === fish ? fish.beforeCharge : undefined,
         castRange,
         // Neighbours sit close together, so aim decides which one is caught.
         isPartner(fish.i) ? 0.14 : fish.colony && fish.size < 0.5 ? 0.1 : undefined,
       );
-      if (hit < first) {
-        first = hit;
+      if (hit - lead(fish) < first) {
+        first = hit - lead(fish);
+        touch = hit;
         target = i;
       }
     }
@@ -2667,7 +2713,8 @@ function shoot(dt) {
       }
       origin.copy(animals[target].position);
       if (school[target].dig) leaveSand(school[target]);
-      contact.copy(player).addScaledVector(ray, first);
+      contact.copy(player).addScaledVector(ray, touch);
+      letGo(school[target]);
       state("capture");
       tone(520, 0.32);
       const snap = !park && snapBack(school[target].i);
@@ -2812,6 +2859,7 @@ function loop(now) {
       animals[i].visible &&
       !isAshore(f.i) &&
       !f.shore &&
+      !f.host &&
       !inspect &&
       !park &&
       tracked !== i &&
@@ -2840,7 +2888,9 @@ function loop(now) {
       toast(species[fed.i][0] + " ate " + species[MUSSEL][0], 2.5);
   }
   school.forEach((f, i) => {
-    f.held = tracked === i || (i === target && stage === "capture");
+    f.held = tracked === i || (i === target && stage === "capture") ||
+      // The whale waits while the journal points at a suckerfish on it.
+      (isWhale(f.i) && school[tracked]?.host === f);
     if (f.held && f.chase) release(f);
   });
   moveChase(
@@ -2866,6 +2916,10 @@ function loop(now) {
     }
   }
   moveForm(dt, inspect);
+  if (!inspect) {
+    const whale = school[HUMPBACK];
+    moveSuckers(suckers, activeShark(), whale.absent || whale.meal || park ? null : whale, player, dt);
+  }
   const still = checkStillness(inspect || document.hidden ? 0 : elapsed);
   const attacker = wildlife(inspect, dt, still);
   // A net intercept on the bite frame stops the attack.

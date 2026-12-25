@@ -10,6 +10,7 @@ import { SIXGILL } from "./sharkDepth.js";
 const shallow = fish(9),
   deepShark = sixgillModel();
 scene.add(deepShark);
+export const sharkModels = { shark: shallow, sixgill: deepShark };
 let shark = shallow;
 // Only the timed shark patrol fades in and out.
 shark.userData.mat.transparent = true;

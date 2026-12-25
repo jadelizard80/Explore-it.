@@ -2,6 +2,7 @@
 export const URCHIN = 99, PISTOL = 100, WATCHMAN = 101, MANTIS = 102;
 export const TIGER_PISTOL = 103, YELLOW_WATCHMAN = 104;
 export const MOON = 105, CRYSTAL = 106, BOX = 107, MANOWAR = 108;
+export const SHARKSUCKER = 109, WHALESUCKER = 110;
 export const isPistolShrimp = id => id === PISTOL || id === TIGER_PISTOL;
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
@@ -197,6 +198,11 @@ export const balance = {
     every: [150, 250],
     circle: [15, 35],
   },
+
+  // Suckerfish ride on each new shark or whale with a chance of "chance".
+  // "shark" and "whale" give how many hold on. They slide to another place
+  // after "rest" seconds.
+  suckers: { chance: 0.9, shark: [1, 3], whale: [2, 4], rest: [7, 18] },
 
   // Seagrass plains in metres: length of each side, distance from the start to
   // the edge of the nearest one, and the usual gap between their centres.

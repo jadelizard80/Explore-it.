@@ -206,7 +206,7 @@ import {
 import { existsSync } from "node:fs";
 import shapesData from "../src/data/fishShapes.json" with { type: "json" };
 test("All additions have a unique catch record, image and real movement profile", () => {
-  assert.equal(species.length, 109);
+  assert.equal(species.length, 111);
   assert.equal(species[HORSESHOE_CRAB][1], "Limulus polyphemus");
   assert.equal(species[CRAB][0], "Reef Crab");
   assert.equal(new Set(species.map((s) => s[1])).size, species.length);
@@ -936,9 +936,9 @@ test("Starfish creep 3 cm per minute while both brittle stars row faster on the 
 });
 
 import { goalFish, pickGoal } from "../src/gameplay/goals.js";
-test("Goals pick a different catchable fish and exclude invertebrates", () => {
-  assert.equal(goalFish.filter((id) => !isBird(id)).length, 74);
-  assert.equal(goalFish.length, 74 + birds.length);
+test("Fish goals pick a different catchable fish and exclude invertebrates", () => {
+  assert.equal(goalFish.filter((id) => !isBird(id)).length, 76);
+  assert.equal(goalFish.length, 76 + birds.length);
   for (const id of [
     CRAB,
     LOBSTER,

@@ -341,7 +341,7 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 109);
+  assert.equal(await p.locator("#entries .item").count(), 111);
   for (const [id, name] of [
     [24, "Great Barracuda"],
     [62, "Viperfish"],
@@ -357,8 +357,10 @@ try {
     await p.click("#release");
     await p.click("#book");
   }
+  // Sharks have no entry of their own, only the fish that rides on them.
   await p.fill("#searchFish", "Shark");
-  assert.equal(await p.locator("#entries .item:visible").count(), 0);
+  assert.equal(await p.locator("#entries .item:visible").count(), 1);
+  assert.ok(await p.locator('[data-id="109"]').isVisible());
   await p.fill("#searchFish", "");
   await p.locator("#area").selectOption("Abyss");
   assert.equal(await p.locator("#entries .item:visible").count(), 7);

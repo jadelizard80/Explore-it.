@@ -8,6 +8,8 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 - [Crystal jelly at Monterey Bay Aquarium](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/crystal-jelly)
 - [Box jellyfish at the Australian Museum](https://australian.museum/learn/animals/jellyfish/boxjellyfish/)
 - [Portuguese man o’ war at NOAA](https://oceanservice.noaa.gov/facts/portuguese-man-o-war.html)
+- [Live Sharksucker](https://www.fishbase.se/summary/Echeneis-naucrates.html) · [Florida Museum](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sharksucker/)
+- [Whalesucker](https://www.fishbase.se/summary/Remora-australis.html)
 - [Yellow Watchman Goby and its shrimp partner](https://sustainableaquatics.com/sustainable-islands-fish/gobies/yellow-watchman-goby/)
 - [Tiger Pistol Shrimp](https://www.aboutfishonline.com/articles/tiger-pistol-shrimp.html)
 - [Wheeler’s Shrimp Goby](https://fishesofaustralia.net.au/home/species/71)

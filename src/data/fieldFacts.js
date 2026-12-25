@@ -6,6 +6,8 @@ export const fieldFacts = {
   "Aequorea victoria": ["Plankton and other jellies", "Larger jellies", "Bell about 10 cm across"],
   "Chironex fleckeri": ["Prawns and small fish", "Sea turtles", "Bell up to 30 cm, tentacles up to 3 m"],
   "Physalia physalis": ["Fish and small crustaceans", "Sea turtles and blue sea dragons", "Float up to about 30 cm long"],
+  "Echeneis naucrates": ["Parasites, scraps of its host’s meals and small fish", "Larger fish", "Often about 66 cm, up to 110 cm"],
+  "Remora australis": ["Parasites, loose skin and other scraps from its host", "Larger fish", "Up to 76 cm long"],
   "Alpheus bellulus": ["Small invertebrates and scraps", "Larger reef fish", "About 5 cm long"],
   "Cryptocentrus cinctus": ["Tiny crustaceans and plankton", "Larger reef fish", "About 9 cm long"],
   "Alpheus randalli": ["Food scraps and tiny invertebrates", "Larger reef fish", "About 4 cm long"],

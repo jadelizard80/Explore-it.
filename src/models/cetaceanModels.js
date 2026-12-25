@@ -7,7 +7,7 @@ const { sin, cos, abs, PI } = Math;
 const { smoothstep, lerp } = T.MathUtils;
 const tint = (hex) => new T.Color(hex);
 
-function builder() {
+export function builder() {
   const parts = [];
   function surface(m, n, point) {
     const positions = [],

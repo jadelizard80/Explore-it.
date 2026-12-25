@@ -1,4 +1,5 @@
 import { jellies, jellyDepth, isJelly } from "../animals/jellies.js";
+import { suckers } from "../animals/suckers.js";
 import { snails } from "../animals/snails.js";
 import { barnacles, bivalves } from "./bivalves.js";
 import { birds } from "../animals/birds.js";
@@ -174,6 +175,7 @@ export function additionalSpawns() {
       [24, -7.98, 7.2, 0.45],
       [23.7, -7.96, 6.84, 0.62],
       ...jellies.map(j => j.spawn),
+      ...suckers.map((s) => s.spawn),
     ]);
 }
 
@@ -346,6 +348,10 @@ for (const jelly of jellies) {
   species.push(jelly.entry);
   zones.push("Reef");
 }
+for (const { entry } of suckers) {
+  species.push(entry);
+  zones.push("Open water");
+}
 // Species that some net can hold. Only these count towards the journal.
 export const isCatchable = (id) => balance.minimumNetRange[id] !== Infinity;
 export const MAHI = species.findIndex(([name]) => name === "Mahi-mahi");
@@ -368,6 +374,8 @@ export function habitatDepth(id) {
   if (id === SAILFISH) return balance.sailfish.depth;
   if (id === DOLPHIN) return balance.dolphins.depth;
   if (id === HUMPBACK) return balance.whales.depth;
+  const sucker = suckers.find((s) => s.id === id);
+  if (sucker) return -sucker.spawn[1];
   if (id === BLOBFISH) return blobfish.depth;
   if (id === FLYINGFISH) return flyingFish.depth;
   if (id >= STONEFISH && zones[id] !== "Reef")
