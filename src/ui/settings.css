@@ -26,6 +26,15 @@ dialog.settings {
   border-color: transparent;
   color: #052f39;
 }
+.tiles b:before {
+  content: "Off";
+}
+.tiles [aria-pressed="true"] b:before {
+  content: "On";
+}
+.tiles button:has(b) {
+  gap: 0.3em;
+}
 .check {
   display: inline-flex;
   align-items: center;

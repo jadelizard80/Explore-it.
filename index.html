@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, user-scalable=no"
+      content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
     <title>AQUA · Azure Atoll</title>
@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/src/ui/journal.css" />
     <link rel="stylesheet" href="/src/ui/settings.css" />
     <link rel="stylesheet" href="/src/ui/shop.css" />
+    <link rel="stylesheet" href="/src/ui/touch.css" />
   </head>
   <body>
     <div id="hud">
@@ -41,6 +42,7 @@
         <button
           id="goal-net"
           class="goal-button"
+          aria-label="Net goal"
           title="Pick a random fish to catch for the full reward"
           aria-controls="goal"
         >
@@ -49,6 +51,7 @@
         <button
           id="goal-gun"
           class="goal-button"
+          aria-label="Gun goal"
           title="Pick a random fish or shark to shoot"
           aria-controls="goal"
         >
@@ -112,6 +115,17 @@
           <i data-lucide="info"></i> Story
         </button>
       </section>
+      <div id="swim-pad">
+        <button class="lift" data-swim="up">
+          <i data-lucide="arrow-up"></i>Up</button
+        ><button class="lift" data-swim="down">
+          <i data-lucide="arrow-down"></i>Down</button
+        ><button id="swim" data-swim="swim">
+          <i data-lucide="chevron-up"></i>Swim</button
+        ><button id="swim-fast" data-swim="fast">
+          <i data-lucide="chevrons-up"></i>Fast swim
+        </button>
+      </div>
       <div id="controls">
         <button id="action" class="primary"></button
         ><button id="scan"><kbd>Q</kbd> <span>Sonar</span></button

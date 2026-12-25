@@ -40,6 +40,23 @@ const keyboard = {
     ["Esc", "These settings"],
   ],
 };
+// Keep this query the same as the one in touch.css.
+export const TOUCH = "(pointer: coarse), (max-width: 650px)";
+const touch = {
+  Move: [
+    ["Drag", "Look around and aim"],
+    ["Swim", "Hold to swim forward"],
+    ["Fast_swim", "Hold to swim fast. Slide your thumb to switch"],
+    ["Up", "Go up"],
+    ["Down", "Go down"],
+  ],
+  Act: [
+    ["Fire", "Fire the net or gun. You can also tap the water"],
+    ["Net", "Use the net"],
+    ["Gun", "Use the gun"],
+    ["Radar", "Tap for sonar"],
+  ],
+};
 const guide = (range) => ({
   "Sonar colors": `<ul class="legend">
       <li><i style="background:#7dffde"></i>Harmless animal</li>
@@ -54,7 +71,7 @@ const guide = (range) => ({
     "Small fish hide in rock cracks. Wait until they swim out.",
     "Crabs, lobsters, octopuses and stingrays can hide under the sand.",
     "Sharks and whales are too big for any net, but you can shoot them.",
-    "One click starts the machine gun and another click stops it.",
+    "One press starts the machine gun and another press stops it.",
   ],
   "Danger and health": [
     `One bite costs ${BITE.shark} HP from a shark, ${BITE[BARRACUDA]} from a barracuda and ${BITE[VIPERFISH]} from a viperfish.`,
@@ -75,13 +92,15 @@ const guide = (range) => ({
     "To dive again, leave the beach and go down, or look down and swim forward.",
   ],
   "Becoming an animal": [
-    "Turn Morph on, then catch a sea animal or right-click it.",
+    matchMedia(TOUCH).matches
+      ? "Turn Morph on in the options above, then catch a sea animal."
+      : "Turn Morph on, then catch a sea animal or right-click it.",
     "You get its health, speed and ability. Your net and gun still work.",
     "If the animal dies, you are the diver again.",
   ],
 });
 
-export function settingsPage({ days, day, cycle, range }) {
+export function settingsPage({ days, day, cycle, range, morph, sound }) {
   const table = (groups) =>
     `<div class="keys">${Object.entries(groups)
       .map(
@@ -104,8 +123,14 @@ export function settingsPage({ days, day, cycle, range }) {
       )
       .join("")}</div>
     <label class="check"><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Change the time every two minutes</label>
+    <h3>Options</h3>
+    <div class="tiles">
+      <button id="option-morph" aria-pressed="${morph}">Morph · <b></b></button>
+      <button id="option-sound" aria-pressed="${sound}">Sound · <b></b></button>
+      <button id="option-story">Your story</button>
+    </div>
     <h3>Controls</h3>
-    ${table(keyboard)}
+    ${table(matchMedia(TOUCH).matches ? touch : keyboard)}
     <h3>How to play</h3>
     <div class="guide">${Object.entries(guide(range))
       .map(

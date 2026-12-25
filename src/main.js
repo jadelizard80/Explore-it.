@@ -1,5 +1,5 @@
 import { journalPage, wireFilters } from "./ui/journal.js";
-import { settingsPage } from "./ui/settings.js";
+import { settingsPage, TOUCH } from "./ui/settings.js";
 import { shopPage } from "./ui/shop.js";
 import { makeBloomJelly, makeBloomLife, makeJelly, moveStreams } from "./models/jellies.js";
 import { drift, isJelly, journey, jellies } from "./animals/jellies.js";
@@ -198,7 +198,7 @@ import {
   ChevronRight,
   ShoppingBag,
   Crosshair,
-  Info,
+  Info, ArrowUp, ArrowDown, ChevronUp, ChevronsUp
 } from "lucide";
 import {
   scene,
@@ -269,6 +269,10 @@ const icons = () =>
       ShoppingBag,
       Crosshair,
       Info,
+      ArrowUp,
+      ArrowDown,
+      ChevronUp,
+      ChevronsUp,
     },
   });
 const $ = (id) => document.getElementById(id),
@@ -778,6 +782,7 @@ function releaseControls() {
   held = false;
   keys.clear();
   boosting = false;
+  setPad(null);
   if (trigger) state("idle");
 }
 let product = "net-1"; // The one on the shop's counter.
@@ -851,7 +856,7 @@ function panel(journal) {
   modal.className = journal ? "journal" : "settings";
   modal.innerHTML = journal
     ? journalPage(record, park)
-    : settingsPage({ days, day, cycle, range: wallet.range() });
+    : settingsPage({ days, day, cycle, range: wallet.range(), morph: morphEnabled, sound: !muted });
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -1027,6 +1032,17 @@ function panel(journal) {
         if (f.i !== FROGFISH && f.i !== MANTIS && !isPartner(f.i) && !isAshore(f.i) && !isBottomInvertebrate(f.i))
           for (const p of [f.home, f.position, f.goal]) p.add(move);
     }
+    // The same buttons as on a large screen, which has room for them.
+    for (const id of ["morph", "sound"])
+      $("option-" + id).onclick = () => {
+        $(id).click();
+        const on = id === "morph" ? morphEnabled : !muted;
+        $("option-" + id).setAttribute("aria-pressed", String(on));
+      };
+    $("option-story").onclick = () => {
+      modal.close();
+      story();
+    };
     $("cycle").onchange = (e) => {
       cycle = e.target.checked;
       cycleTime = 0;
@@ -1445,9 +1461,9 @@ function become({ fish: f, index }, saved = false, news = "") {
     news +
       "Now you are: " +
       form.name +
-      " · F " +
-      form.ability.name +
-      " · J switches back",
+      (matchMedia(TOUCH).matches
+        ? ""
+        : " · F " + form.ability.name + " · J switches back"),
     4,
   );
 }
@@ -1639,28 +1655,37 @@ window.oncontextmenu = (e) => {
     return toast("You cannot become a " + species[found.fish.i][0]);
   become(found);
 };
-let pointer = null;
+// The finger or mouse that looks around, and the one that holds the button to
+// swim in the sanctuary. Other fingers can use the swim pad meanwhile.
+let pointer = null,
+  holder = null;
 canvas.onpointerdown = (e) => {
   // Other buttons, and Control-click on a Mac, open the context menu.
-  if (e.button || e.ctrlKey) return;
-  pointer = { x: e.clientX, y: e.clientY, moved: false, stage };
-  if (park && stage === "idle") held = true;
+  if (e.button || e.ctrlKey || pointer) return;
+  pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, stage };
+  if (park && stage === "idle") {
+    held = true;
+    holder = e.pointerId;
+  }
 };
 window.onpointermove = (e) => {
-  if (!pointer) return;
+  if (e.pointerId !== pointer?.id) return;
   let dx = e.clientX - pointer.x,
     dy = e.clientY - pointer.y;
-  if (!pointer.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
-  pointer = { x: e.clientX, y: e.clientY, moved: true };
+  // A tap with a finger is less steady than a click.
+  const still = e.pointerType === "touch" ? 10 : 4;
+  if (!pointer.moved && Math.abs(dx) + Math.abs(dy) < still) return;
+  pointer = { id: pointer.id, x: e.clientX, y: e.clientY, moved: true };
   if (stage === "examine") spin = clamp(spin + dx * 0.006, -0.96, 0.96);
   else if (stage === "idle") {
     yaw -= dx * 0.003;
     pitch = clamp(pitch + dy * 0.002, -0.67, 0.67);
   }
 };
-window.onpointerup = () => {
+window.onpointerup = (e) => {
+  if (e.pointerId === holder) held = false;
+  if (e.pointerId !== pointer?.id) return;
   if (
-    pointer &&
     pointer.stage === stage &&
     !pointer.moved &&
     !park &&
@@ -1669,22 +1694,48 @@ window.onpointerup = () => {
     press();
   }
   pointer = null;
-  held = false;
 };
-$("action").onpointerdown = () => press();
+$("action").onpointerdown = (e) => {
+  holder = e.pointerId;
+  press();
+};
 $("boost").onpointerdown = (e) => {
   if (danger && stage !== "idle") state("idle");
   boosting = true;
   e.currentTarget.setPointerCapture(e.pointerId);
 };
 $("boost").onlostpointercapture = () => (boosting = false);
-window.onpointercancel = () => {
-  boosting = held = false;
-  pointer = null;
+window.onpointercancel = (e) => {
+  if (e.pointerId === holder) held = false;
+  if (e.pointerId === pointer?.id) pointer = null;
 };
+// Hold a swim button on a touch screen. The thumb can slide between them.
+let padMode = null;
+function setPad(mode) {
+  if (mode === padMode) return;
+  padMode = mode;
+  for (const el of $("swim-pad").children)
+    el.classList.toggle("active", el.dataset.swim === mode);
+  if (mode === "fast" && danger && stage !== "idle") state("idle");
+}
+$("swim-pad").onpointerdown = (e) => {
+  const button = e.target.closest("[data-swim]");
+  if (!button) return;
+  $("swim-pad").setPointerCapture(e.pointerId);
+  setPad(button.dataset.swim);
+};
+$("swim-pad").onpointermove = (e) => {
+  if (!padMode) return;
+  const under = document
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest("[data-swim]");
+  if (under) setPad(under.dataset.swim);
+};
+$("swim-pad").onlostpointercapture = () => setPad(null);
 window.onblur = () => {
   keys.clear();
   boosting = false;
+  setPad(null);
   pointer = null;
   held = false;
   if (trigger) state("idle");
@@ -1852,22 +1903,26 @@ function swim(dt) {
   if (tangled()) return;
   const k = (key) => +keys.has("Key" + key);
   const darting = !!form?.dart;
-  const forward = darting || boosting || k("W") || (park && held);
+  const fast = boosting || padMode === "fast";
+  const forward =
+    darting || fast || padMode === "swim" || k("W") || (park && held);
   const sprint =
     forward &&
-    (darting || boosting || keys.has("ShiftLeft") || keys.has("ShiftRight"));
+    (darting || fast || keys.has("ShiftLeft") || keys.has("ShiftRight"));
   const speeds = form?.speeds ?? { swim: 2.6, sprint: 10 };
   const fastest = speeds.sprint * (darting ? balance.forms.dart.boost : 1);
   const above = isAbove();
+  const up = k("E") || +(padMode === "up"),
+    down = k("C") || +(padMode === "down");
   const step = new V(k("D") - k("A"), 0, k("S") - Number(forward));
   // Drive level at the surface. Over open water, looking down while moving
   // forward dives, and so does C or the scroll wheel.
   const canDive = above && groundAt(player.x, player.z) < -0.5;
   const dive =
-    canDive && (k("C") || t < scrollDive || (forward && pitch < -0.2));
+    canDive && (down || t < scrollDive || (forward && pitch < -0.2));
   if (above && !dive) step.applyAxisAngle(new V(0, 1, 0), -yaw);
   else step.applyEuler(camera.rotation);
-  step.y += k("E") - k("C");
+  step.y += up - down;
   if (dive) step.y = Math.min(step.y, -1);
   swimSpeed = T.MathUtils.damp(
     swimSpeed,
@@ -2918,7 +2973,7 @@ function loop(now) {
     const name = fishFirst ? species[hunter.i][0] : threat.name;
     const action =
       stage !== "idle"
-        ? "Shift to escape"
+        ? (matchMedia(TOUCH).matches ? "Fast swim" : "Shift") + " to escape"
         : (fishFirst ? hunter.retreat : threat.retreat)
           ? fishFirst
             ? hunter.i === BARRACUDA

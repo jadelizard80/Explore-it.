@@ -1,6 +1,6 @@
 # AQUA
 
-A desktop WebGL 2 net fishing game built with Three.js. Run `npm ci` and `npm run dev`, then open the local address printed by Vite. The game starts in the water. A hardware-accelerated browser is recommended.
+A WebGL 2 net fishing game built with Three.js, for computers, phones and tablets. Run `npm ci` and `npm run dev`, then open the local address printed by Vite. The game starts in the water. A hardware-accelerated browser is recommended.
 
 ## Field journal
 
@@ -22,6 +22,7 @@ Depths, specimen measurements, rarity and swimming styles are gameplay settings.
 ## Playing
 
 - Drag to aim. Swim with WASD. Hold Shift + W or the on-screen Fast swim button to reach 10 m/s. Fish appear ahead as you travel. Slow down before you get close or they will flee. E rises, C descends, and the scroll wheel changes depth. You stop above the sand at 7.25 m. Gold sonar circles mark caves and long outlines mark trenches. Swim straight ahead for 10 m to reach the first cave or 34 m to reach the first trench. Trenches run east–west for 32 m. Hold C inside either outline to descend through the shelf. The water is light blue down to 10 m, then daylight gradually fades until about 18 m. Below 13 m you can swim freely through Midnight Trench and down to 100 m. Look for the black dragonfish near 97 m. Hold E under an opening to return.
+- On a phone or tablet, hold Swim, Fast swim, Up or Down with your left thumb and drag anywhere to look at the same time. Slide the thumb between the buttons to change speed. The large button on the right fires, and tapping the radar pings sonar. Morph, sound, the time of day and your story are in Settings.
 - Look northwest from the starting point for the first giant boulder. Small fish hide in the cracks for 3–6 seconds. Wait until they swim out to net them.
 - Psychedelic frogfish crawl along the tops of coral patches, turning around at the edges.
 - Common periwinkles and dog whelks crawl on the reef floor. Both snails have 8 HP and can be caught with the 15 m starter net.
