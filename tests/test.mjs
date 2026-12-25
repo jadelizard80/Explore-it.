@@ -49,6 +49,7 @@ try {
   await snap("reef-hunt");
   await p.click("#book");
   await p.click('[data-id="66"]');
+  await p.click("#teleport");
   await p.waitForSelector("#tag");
   await snap("stonefish-sand");
   await p.keyboard.down("w");
@@ -74,6 +75,7 @@ try {
     [42, "Red Lionfish"],
   ]) {
     await p.click('[data-id="' + id + '"]');
+    await p.click("#teleport");
     await p.waitForSelector("#tag");
     await p.keyboard.press("Space");
     await p.waitForSelector("#examine", { timeout: 10000 });
@@ -83,9 +85,12 @@ try {
     await p.click("#book");
   }
   await p.click("#close");
+  // The last catch became the player. Its health is not the diver's.
+  await p.keyboard.press("j");
   assert.equal(await p.innerText("#hp"), "100");
   await p.click("#book");
   await p.click('[data-id="24"]');
+  await p.click("#teleport");
   await p.waitForSelector("#warning");
   assert.match(await p.innerText("#warning"), /Barracuda.*20 HP per bite/);
   await p.waitForFunction(
@@ -328,6 +333,7 @@ try {
     [62, "Viperfish"],
   ]) {
     await p.click('[data-id="' + id + '"]');
+    await p.click("#teleport");
     await p.waitForSelector("#warning");
     assert.match(await p.innerText("#warning"), /Fire net/);
     await p.keyboard.press("Space");
@@ -343,6 +349,7 @@ try {
   await p.locator("#area").selectOption("Abyss");
   assert.equal(await p.locator("#entries .item:visible").count(), 7);
   await p.click('[data-id="64"]');
+  await p.click("#teleport");
   await p.waitForSelector("#tag");
   assert.equal(await p.innerText("#depth"), "97.0");
   await snap("dragonfish");
@@ -356,6 +363,7 @@ try {
   await p.fill("#searchFish", "Latimeria");
   assert.equal(await p.locator("#entries .item:visible").count(), 1);
   await p.click('[data-id="46"]');
+  await p.click("#teleport");
   await p.waitForSelector("#tag");
   assert.match(await p.innerText("#tag"), /Coelacanth/);
   await p.click("#book");
@@ -364,6 +372,7 @@ try {
   // Another fish can swim into the net's path, so aim again if it does.
   for (let attempt = 0; attempt < 6; attempt++) {
     await p.click('[data-id="10"]');
+    await p.click("#teleport");
     await p.waitForSelector("#tag");
     await p.waitForFunction(() =>
       document
@@ -403,10 +412,12 @@ try {
   assert.match(await p.innerText("dialog"), /Saved/);
   await snap("journal");
   await p.click('[data-id="10"]');
+  assert.equal(await p.innerText("#teleport"), "Teleport to Ocellaris Clownfish");
   assert.equal(await p.innerText("#examine table"), wildFacts);
   assert.equal(await p.innerText("#examine h1"), "Ocellaris Clownfish");
   await p.click("#release");
   await p.click('[data-id="9"]');
+  await p.click("#teleport");
   await p.waitForSelector("#tag");
   await p.keyboard.press("Space");
   await p.waitForSelector("#examine", { timeout: 10000 });
@@ -435,6 +446,7 @@ try {
     // Another animal can swim into the net's path, so aim again if it does.
     for (let attempt = 0; attempt < 6; attempt++) {
       await p.click('[data-id="' + id + '"]');
+      await p.click("#teleport");
       await p.waitForSelector("#tag");
       await p.keyboard.press("Space");
       await p.waitForSelector("#examine", { timeout: 10000 });
@@ -527,9 +539,22 @@ try {
     );
   }
 
-  await p.waitForFunction(() =>
-    document.querySelector("#toast").textContent.includes("Miss"),
-  );
+  // A fish may have swum into the last shot, so fire until one misses.
+  let missed = false;
+  for (let attempt = 0; attempt < 6 && !missed; attempt++) {
+    if (attempt) await p.keyboard.press("Space");
+    missed = await p
+      .waitForFunction(
+        () => {
+          document.querySelector("#examine:not([hidden]) #release")?.click();
+          return document.querySelector("#toast").textContent.includes("Miss");
+        },
+        null,
+        { timeout: 6000 },
+      )
+      .then(() => true, () => false);
+  }
+  assert.ok(missed);
   await p.waitForFunction(() => !document.querySelector("#action").disabled);
   // Isolate open water so moving fish cannot obscure the sampled pixel.
   // The previous background repeated its shafts every 120 degrees.

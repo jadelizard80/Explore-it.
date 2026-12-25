@@ -672,6 +672,18 @@ dialog.journal {
   width: 28%;
   white-space: nowrap;
 }
+#examine #teleport {
+  height: auto;
+  min-height: 42px;
+  padding-block: 8px;
+  text-wrap: balance;
+}
+#examine footer:has(#teleport) {
+  max-width: 100%;
+}
+#examine footer:has(#teleport) #release {
+  flex-shrink: 0;
+}
 #examine footer {
   display: flex;
   gap: 10px;
@@ -958,6 +970,18 @@ dialog.shop .item {
   }
 }
 
+#morph {
+  margin-left: 12px;
+  padding: 6px 10px;
+  border: 1px solid #ffffff56;
+  border-radius: 20px;
+  background: #03202e99;
+  font-size: 14px;
+  gap: 6px;
+}
+#morph[aria-pressed="true"] strong {
+  color: #91f5e4;
+}
 #story {
   display: flex;
   margin-top: 10px;

@@ -139,7 +139,6 @@ import {
 } from "./gameplay/encounters.js";
 import {
   activeShark,
-  sharkBody,
   dangerDots,
   killShark,
   reefLife,
@@ -678,8 +677,7 @@ function scan() {
   tone(890, 1.4);
   toast("Sonar active · Aim at a fish", 1.5);
 }
-$("scan").onclick = () => (form ? switchBack() : scan());
-$("radar").onclick = scan;
+$("scan").onclick = $("radar").onclick = scan;
 function releaseControls() {
   held = false;
   keys.clear();
@@ -835,7 +833,7 @@ function panel(journal) {
       : `<h3>Travel</h3><div class="row"><button class="pill" id="reef">Azure Atoll</button><button class="pill" id="trench">Midnight Trench</button><button class="pill" id="island">Nearest island</button><button class="pill" id="seagrass">Seagrass plain</button></div>
  <h3>Time of day</h3><div class="row">${days.map((d, i) => `<button data-day="${i}">${d}</button>`).join("")}</div>
  <p><label><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Cycle daylight every two minutes</label></p>
- <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Nothing in the water can hurt you up there. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>Right-click a sea animal to become it. You get its health, speed and ability. Press F to use the ability and Q to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
+ <h3>Controls</h3><p>Drag to look around. Swim with WASD. Hold Shift + W or the Fast swim button to surge forward. Slow down before approaching fish. Orange sonar dots mark catchable fish that hurt you up close. Small, harmless fish can shelter in giant rock cracks. Sardines stay out in the open. Wait for them to swim out before firing. Crabs, lobsters, octopuses and stingrays can hide under sand. Wait for them to surface. Buried stonefish still deal 60 damage and can be netted from a distance. Red sonar dots mark barracudas, viperfish and sharks. Sharks deal ${BITE.shark} damage per bite, barracudas ${BITE[BARRACUDA]}, and viperfish ${BITE[VIPERFISH]}. Net barracudas and viperfish even during a charge if your net can hold them. Below 50 m, look out for bluntnose sixgill sharks. Sharks and whales cannot be caught, but they can be shot. Sprint more than 11 m away to escape. You heal 1 HP per second. Fast fish dart sideways when startled, so aim ahead from a distance. Use E to rise and C to descend. Use the wheel to change depth. Gold sonar circles mark caves and long outlines mark trenches. Dive to 100 m to find glowing fish in the Abyss. Swim inside either outline and hold C to dive through the rock shelf or E to return. Hold E to reach the surface, then drive onto an island to look for birds. Birds fly off when you get close. Nothing in the water can hurt you up there. To dive again, leave the beach, then hold C or look down and swim forward. Press Q for sonar and J for your journal.</p><p>With Morph on, catch a sea animal or right-click it to become it. Turn Morph off to stay a diver. You get its health, speed and ability. Press F to use the ability and J to switch back. Your net and gun still work. If the animal dies, you are the diver again.</p><p>Press P for the shop, 1 for your net and 2 for your gun. A click starts the machine gun and another click stops it. Drag to aim the center dot. Your net reaches ${wallet.range()} m. Click anywhere in the water or press Space to fire straight ahead. The net travels through the water, so lead fast swimmers. A hit retrieves your catch automatically.</p>`);
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
     modal.close();
@@ -874,80 +872,79 @@ function panel(journal) {
     }
     $("searchFish").oninput = $("area").onchange = filter;
     $("park").onclick = () => travel(6.2, !park);
-    modal.querySelectorAll("[data-id]").forEach(
-      (el) =>
-        (el.onclick = () => {
-          let i = +el.dataset.id;
-          leaveForm();
-          if (record[i]) {
-            modal.close();
-            target = i;
-            examine(true);
-          } else {
-            if (isBird(i)) {
-              const island = visitIsland();
-              standAt(school[i], island, island.x + 0.5, player.z - 4.8);
-            } else if (school[i].shore) {
-              const island = visitIsland();
-              player.z = island.z + (i === HORSESHOE_CRAB ? 9.4 : 7.6);
-              moveDiver(player, 0, 0, 0);
-              waitOnShore(school[i], island);
-            } else if (isPondAnimal(i)) {
-              const island = nearestPond(player.x, player.z);
-              if (!island) {
-                modal.close();
-                toast("No island has a pond");
-                return;
-              }
-              visitIsland(island);
-              player.z = island.z + 4.6;
-              moveDiver(player, 0, 0, 0);
-              waitInPond(school[i], island, i === FROG);
-            } else travel(habitatDepth(i));
-            const f = school[i];
-            if (isPredator(i) || hazards[i]) f.unlock = 0;
-            if (
-              i >= FIRST_NEW &&
-              !shellfish(i) &&
-              !isCrab(i) &&
-              !isBottomInvertebrate(i) &&
-              !isAshore(i)
-            ) {
-              const onSand = canBurrow(i);
-              f.position.set(
-                onSand
-                  ? i === RAY
-                    ? 0.85
-                    : 1.45
-                  : hazards[i] || i === MORAY
-                    ? 2.7
-                    : 0.42,
-                i === OCTOPUS
-                  ? -7.74
-                  : i === STONEFISH
-                    ? sandHeight
-                    : i === RAY
-                      ? -7.2
-                      : player.y + 0.12,
-                onSand ? -3.95 : hazards[i] || i === MORAY ? -2.9 : -4.7,
-              );
-              // A whale needs more room.
-              if (isWhale(i)) f.position.set(1, player.y - 0.4, -12);
-              f.home.copy(f.position);
-              // It swims away from the giant rock beside the start.
-              f.heading = isWhale(i) ? PI : 0;
-              f.goal.copy(f.position).add(new V(-2, 0, 0));
-              f.decision = 3;
-            }
-            const { x, y, z } = f.position.clone().sub(player);
-            yaw = Math.atan2(x, -z);
-            pitch = Math.atan2(y, Math.hypot(x, z));
-            scan();
-            tracked = i;
-            toast(species[i][0] + " · " + species[i][2]);
-          }
-        }),
-    );
+    modal.querySelectorAll("[data-id]").forEach((el) => {
+      el.onclick = () => {
+        const i = Number(el.dataset.id);
+        leaveForm();
+        modal.close();
+        target = i;
+        examine(() => teleportTo(i));
+      };
+    });
+
+    function teleportTo(i) {
+      if (isBird(i)) {
+        const island = visitIsland();
+        standAt(school[i], island, island.x + 0.5, player.z - 4.8);
+      } else if (school[i].shore) {
+        const island = visitIsland();
+        player.z = island.z + (i === HORSESHOE_CRAB ? 9.4 : 7.6);
+        moveDiver(player, 0, 0, 0);
+        waitOnShore(school[i], island);
+      } else if (isPondAnimal(i)) {
+        const island = nearestPond(player.x, player.z);
+        if (!island) {
+          modal.close();
+          toast("No island has a pond");
+          return;
+        }
+        visitIsland(island);
+        player.z = island.z + 4.6;
+        moveDiver(player, 0, 0, 0);
+        waitInPond(school[i], island, i === FROG);
+      } else travel(habitatDepth(i));
+      const f = school[i];
+      if (isPredator(i) || hazards[i]) f.unlock = 0;
+      if (
+        i >= FIRST_NEW &&
+        !shellfish(i) &&
+        !isCrab(i) &&
+        !isBottomInvertebrate(i) &&
+        !isAshore(i)
+      ) {
+        const onSand = canBurrow(i);
+        f.position.set(
+          onSand
+            ? i === RAY
+              ? 0.85
+              : 1.45
+            : hazards[i] || i === MORAY
+              ? 2.7
+              : 0.42,
+          i === OCTOPUS
+            ? -7.74
+            : i === STONEFISH
+              ? sandHeight
+              : i === RAY
+                ? -7.2
+                : player.y + 0.12,
+          onSand ? -3.95 : hazards[i] || i === MORAY ? -2.9 : -4.7,
+        );
+        // A whale needs more room.
+        if (isWhale(i)) f.position.set(1, player.y - 0.4, -12);
+        f.home.copy(f.position);
+        // It swims away from the giant rock beside the start.
+        f.heading = isWhale(i) ? PI : 0;
+        f.goal.copy(f.position).add(new V(-2, 0, 0));
+        f.decision = 3;
+      }
+      const { x, y, z } = f.position.clone().sub(player);
+      yaw = Math.atan2(x, -z);
+      pitch = Math.atan2(y, Math.hypot(x, z));
+      scan();
+      tracked = i;
+      toast(species[i][0] + " · " + species[i][2]);
+    }
   } else {
     $("reef").onclick = () => travel(6.2);
     $("trench").onclick = () => travel(31);
@@ -992,7 +989,8 @@ function panel(journal) {
 }
 $("book").onclick = () => panel(true);
 $("settings").onclick = () => panel(false);
-function examine(review = false) {
+function examine(onTeleport = null) {
+  const review = !!onTeleport;
   const kind = school[target].i;
   const completed = !review && kind === goal && goalMethod === "net";
   const reward = completed ? wallet.earn(goalReward(kind)) : 0;
@@ -1006,17 +1004,20 @@ function examine(review = false) {
   flash();
   tone(660, 0.8);
   const [name, latin, rarity, habitat, length, weight] = species[kind],
-    factor = review ? record[kind].factor : 0.84 + Math.random() * 0.27;
+    factor = review ? record[kind]?.factor : 0.84 + Math.random() * 0.27;
   const grams = Math.round(weight * factor ** 3),
     cm = length * factor;
   $("hud").hidden = true;
+  const morphCatch = !review && morphEnabled && canBecome(school[target]);
   const page = $("examine");
   page.hidden = false;
   const [diet, predators, size] = fieldFacts[latin];
   page.innerHTML = `<section class="catch-notes" aria-label="Catch details" tabindex="0">
     <h3>✦ &nbsp; ${rarity} &nbsp; / &nbsp; ${completed ? "Goal complete! +" + dollars(reward) : review ? "Field journal" : "Your catch"}</h3>
     <h1>${name}</h1><em>${latin}</em>
-    <div class="row"><div><h3>${isStar(kind) ? "Span" : "Length"}</h3>${cm.toFixed(1)} cm</div><div><h3>Weight</h3>${grams > 999 ? (grams / 1000).toFixed(2) + " kg" : grams + " g"}</div></div>
+    ${factor == null
+      ? `<div class="row">${zones[kind]} · ${isCatchable(kind) ? "Undiscovered" : "Too big to net"}</div>`
+      : `<div class="row"><div><h3>${isStar(kind) ? "Span" : "Length"}</h3>${cm.toFixed(1)} cm</div><div><h3>Weight</h3>${grams > 999 ? (grams / 1000).toFixed(2) + " kg" : grams + " g"}</div></div>`}
     <table class="facts">
       <caption>In the wild</caption>
       <tbody>
@@ -1027,7 +1028,13 @@ function examine(review = false) {
     </table>
     <h3>Habitat</h3><p>${habitat}</p>
   </section>
-  <footer>${review ? '<button id="release">Back to journal</button>' : '<button id="release">Release</button><button class="primary" id="save">Save to sanctuary</button>'}</footer>`;
+  <footer>${
+    review
+      ? `<button id="release">Back to journal</button><button class="primary" id="teleport">Teleport to ${name}</button>`
+      : morphCatch
+        ? '<button id="release">Become it</button><button class="primary" id="save">Save and become it</button>'
+        : '<button id="release">Release</button><button class="primary" id="save">Save to sanctuary</button>'
+  }</footer>`;
   function leave(saved) {
     if (!review) {
       const f = school[target];
@@ -1049,7 +1056,13 @@ function examine(review = false) {
     $("hud").hidden = false;
     state("idle");
     flash();
-    if (review) panel(true);
+    if (review) modal.showModal();
+    else if (morphCatch)
+      become(
+        { fish: school[target], index: target },
+        saved,
+        completed ? "Goal complete! +" + dollars(reward) + " · " : "",
+      );
     else
       toast(
         completed
@@ -1060,7 +1073,14 @@ function examine(review = false) {
       );
   }
   $("release").onclick = () => leave(false);
-  if (!review) $("save").onclick = () => leave(true);
+  if (review) {
+    $("teleport").onclick = () => {
+      page.hidden = true;
+      $("hud").hidden = false;
+      state("idle");
+      onTeleport();
+    };
+  } else $("save").onclick = () => leave(true);
 }
 function nearest(x = 0, y = 0) {
   let best = Infinity,
@@ -1285,8 +1305,7 @@ function canHit(i) {
     a.userData.mat.opacity >= 0.35
   );
 }
-// Right-click an animal to become it. Its slot stays empty meanwhile, as if
-// something had eaten it, and its model becomes the player's body.
+// The animal leaves its school slot while the player controls it.
 let form = null,
   unseen = 0; // Seconds left in which predators do not notice the player.
 const hidden = () => unseen > 0 || (!!form && isFeared(form.fish));
@@ -1314,28 +1333,29 @@ function animalAt(x, y) {
   if (shark) check({ ...shark, incline: shark.pitch ?? 0 }, -1);
   return found;
 }
-function become({ fish: f, index }) {
+// "saved" sends it to the sanctuary afterwards. "news" comes first in the message.
+function become({ fish: f, index }, saved = false, news = "") {
   leaveForm();
   const shark = index < 0;
   const health = f.hp ?? maxHealth(f);
-  const body = shark ? sharkBody(f.sixgill) : animals[index];
   form = {
     fish: f,
     index,
-    body,
+    size: clamp(f.size, 0.35, 2.2),
     name: shark ? attackerName(f.sixgill ? SIXGILL : "shark") : species[f.i][0],
     ability: abilityOf(f),
     speeds: speedsOf(f),
     from: f.position.clone(),
     diverHp: hp,
-    age: 0,
+    saved,
     wait: 0,
     dart: 0,
   };
   if (shark) killShark(travelDistance);
   else {
+    animals[index].visible = false;
     detach(f, index);
-    f.meal = { mouth: form.from, elapsed: -Infinity, saved: true };
+    f.meal = { mouth: form.from, elapsed: -Infinity, saved: true, controlled: true };
   }
   setHealth(Math.ceil(health), maxHealth(f));
   showForm();
@@ -1343,22 +1363,25 @@ function become({ fish: f, index }) {
   flash();
   tone(520, 0.4);
   toast(
-    "Now you are: " +
+    news +
+      "Now you are: " +
       form.name +
       " · F " +
       form.ability.name +
-      " · Q switches back",
+      " · J switches back",
     4,
   );
 }
 // Become the diver again. The animal returns to the reef, unless it died.
 function leaveForm(died = false) {
   if (!form) return;
-  const { fish: f, index, body, from, diverHp } = form;
-  body.visible = false;
+  const { fish: f, index, from, diverHp, saved } = form;
   if (index >= 0) {
-    if (died) f.meal.elapsed = swallowTime;
-    else {
+    if (saved) moveToSanctuary(f);
+    else if (died) {
+      f.meal.controlled = false;
+      f.meal.elapsed = swallowTime;
+    } else {
       f.hp = hp < maxHp ? hp : undefined;
       f.meal = null;
       f.panic = 0;
@@ -1396,8 +1419,7 @@ function switchBack() {
   toast("You are the diver again");
 }
 function showForm() {
-  $("scan").lastElementChild.textContent = form ? "Switch back" : "Sonar";
-  $("ability").hidden = !form;
+  $("switch-back").hidden = $("ability").hidden = !form;
   $("ability").lastElementChild.textContent = form?.ability.name ?? "";
   $("ability").disabled = false;
   $("place").textContent = placeText();
@@ -1426,6 +1448,20 @@ function useAbility() {
   $("ability").disabled = true;
 }
 $("ability").onclick = useAbility;
+$("switch-back").onclick = switchBack;
+let morphEnabled = storage.aquaMorph !== "off";
+function showMorph() {
+  $("morph").setAttribute("aria-pressed", String(morphEnabled));
+  $("morph").lastElementChild.textContent = morphEnabled ? "On" : "Off";
+}
+showMorph();
+$("morph").onclick = () => {
+  if (form && stage !== "idle") return toast("Wait for the net to return");
+  if (form) switchBack();
+  morphEnabled = !morphEnabled;
+  storage.aquaMorph = morphEnabled ? "on" : "off";
+  showMorph();
+};
 // Animals that a bite or sting can reach, nearest first.
 function targetsWithin(range) {
   const list = [];
@@ -1444,7 +1480,7 @@ function strike({ f, index }, damage, eaten) {
   if (index < 0) killShark(travelDistance);
   else {
     detach(f, index);
-    const mouth = eaten ? form.body.position : f.position.clone();
+    const mouth = eaten ? player : f.position.clone();
     f.meal = { mouth, elapsed: 0, shot: true };
   }
   return true;
@@ -1484,46 +1520,22 @@ function sting(name, damage) {
 function stayInWater() {
   if (form) player.y = Math.min(player.y, -0.4);
 }
-// Keep the body below and ahead of the eyes, so the aim stays clear.
+// Player is the animal's eye position, shared by the camera, aim and abilities.
 function moveForm(dt, inspect) {
   unseen = Math.max(0, unseen - dt);
   if (!form) return;
-  const { fish: f, body, from } = form;
-  form.age += dt;
   form.dart = Math.max(0, form.dart - dt);
   if (form.wait > 0 && (form.wait -= dt) <= 0) $("ability").disabled = false;
-  body.visible = !inspect;
   if (inspect) return;
-  f.position.copy(player);
-  const size = (form.size = clamp(f.size, 0.35, 2.2)),
-    away = 1.1 + 0.9 * size;
-  const place = new V(-0.24 * away, -0.25 * away, -away).applyMatrix4(
-    camera.matrixWorld,
-  );
-  if (player.y > SAND_Y) place.y = Math.max(place.y, SAND_Y + 0.15 * size);
-  // It swims over from where it was.
-  const u = T.MathUtils.smoothstep(form.age, 0, 0.5);
-  body.position.lerpVectors(from, place, u);
-  body.scale.setScalar(T.MathUtils.lerp(f.size, size, u));
-  f.heading = -yaw - PI / 2;
-  // Turned a little, because a flat fish is only a thin line from behind.
-  body.rotation.set(0, f.heading - 0.75, -pitch, "YXZ");
-  const { speed, stride, flex, shadow, mat, setWings } = body.userData;
-  setWings?.(0);
-  const beat = 2.2 + Math.min(11, 1.5 * swimSpeed);
-  if (speed) speed.value = beat;
-  if (stride) stride.value = clamp(swimSpeed / 3, 0.2, 1);
-  if (flex) flex.value = 0;
-  if (shadow) shadow.visible = false;
-  if (mat) mat.opacity = 1;
-  // The other animals are moved along in the main loop.
-  if (form.index < 0) body.userData.phase.value += dt * beat;
+  form.fish.position.copy(player);
+  form.fish.heading = -yaw - PI / 2;
 }
 window.oncontextmenu = (e) => {
   e.preventDefault();
   if (e.target !== canvas || stage !== "idle" || modal.open) return;
   pointer = null;
   held = false;
+  if (!morphEnabled) return toast("Turn Morph on to become an animal");
   if (isAbove()) return toast("Dive to become a sea animal");
   const found = animalAt(
     (2 * e.clientX) / innerWidth - 1,
@@ -1597,10 +1609,10 @@ window.onkeydown = (e) => {
     e.preventDefault();
     press();
   }
-  if (e.code === "KeyQ") form ? switchBack() : scan();
+  if (e.code === "KeyQ") scan();
   if (e.code === "KeyF") useAbility();
   if (e.code === "KeyB") leaveSanctuary();
-  if (e.code === "KeyJ") panel(true);
+  if (e.code === "KeyJ") form ? switchBack() : panel(true);
   if (e.code === "KeyP") shop();
   if (e.code === "KeyI") story();
   if (e.code === "Digit1") choose("net");
@@ -1700,7 +1712,7 @@ function radar() {
   ctx.fill();
   for (const a of animals) {
     if (!a.visible) continue;
-    if (a.userData.follower || a === form?.body) continue;
+    if (a.userData.follower) continue;
     const p = a.position
       .clone()
       .sub(player)
@@ -1799,7 +1811,10 @@ function wildlife(inspect, dt) {
       a.userData.mat.color.setScalar(1);
       a.userData.inShade = false;
     }
-    if (f === form?.fish && !inspect) return; // See moveForm.
+    if (f === form?.fish && !inspect) {
+      a.visible = false;
+      return;
+    }
     if (f.meal && !inspect) {
       if (f.dig) leaveSand(f);
       if (f.chase) release(f);
@@ -2603,9 +2618,9 @@ function loop(now) {
     ray,
     NET_RADIUS,
     school[target].size,
-    weapon === "net",
+    weapon === "net" && !form,
   );
-  showGun(wallet.gun, weapon === "gun" && !inspect && !park, t, dt);
+  showGun(wallet.gun, weapon === "gun" && !inspect && !park && !form, t, dt);
   if (!inspect) {
     $("depth").textContent = Math.max(0, -player.y).toFixed(1);
     $("aim").classList.toggle("lock", nearest()[1] < 0.19);

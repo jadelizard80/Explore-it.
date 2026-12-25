@@ -169,7 +169,8 @@ export function gear(t, visible, stage, age, net, ray, radius, size, launcher) {
   );
   gun.rotation.set(0.176 + 0.073 * kick, 0.316 * wide, -0.075, "YXZ");
   light.color.setHex(stage === "idle" ? 0x6dfff1 : 0xffb343);
-  basket.visible = tether.visible = visible && stage !== "idle";
+  basket.visible = visible && stage !== "idle";
+  tether.visible = basket.visible && launcher;
   if (!basket.visible) return;
   basket.position.copy(net);
   // Only the tether follows the offset gun. Center the rim on the shot.
@@ -184,5 +185,5 @@ export function gear(t, visible, stage, age, net, ray, radius, size, launcher) {
           ? Math.max(0, 1 - age / 0.46)
           : Math.min(1, age * 7));
   basket.scale.set(r, r, stage === "capture" ? r * 0.84 : r * 0.46);
-  tether.geometry.setFromPoints([muzzle(), basket.position]);
+  if (tether.visible) tether.geometry.setFromPoints([muzzle(), basket.position]);
 }

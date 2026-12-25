@@ -6,7 +6,7 @@ import { balance } from "../src/config/balance.js";
 import { DOLPHIN, species } from "../src/data/catalog.js";
 import { maxHealth } from "../src/economy/wallet.js";
 import { BARRACUDA } from "../src/animals/predators.js";
-import { LIONFISH, OCTOPUS } from "../src/gameplay/hazards.js";
+import { LIONFISH, OCTOPUS, STONEFISH } from "../src/gameplay/hazards.js";
 
 const server = await createServer({
   server: { host: "127.0.0.1", port: 5184 },
@@ -38,6 +38,7 @@ try {
     for (let tries = 0; ; tries++) {
       await p.click("#book");
       await p.click(`[data-id="${id}"]`);
+      await p.click("#teleport");
       await p.waitForSelector("#tag");
       const at = await p.evaluate(() => {
         const { left, top } = document.querySelector("#tag").style;
@@ -59,13 +60,22 @@ try {
     });
   }
   async function back() {
-    await p.keyboard.press("q");
+    await p.keyboard.press("j");
     await toast("You are the diver again");
     assert.equal(await text("#hp"), "100");
     assert.equal(await text("#max-hp"), "100");
     assert.equal(await p.isVisible("#ability"), false);
-    assert.match(await text("#scan"), /Sonar/);
+    assert.equal(await p.isVisible("#switch-back"), false);
   }
+
+  assert.equal(await p.getAttribute("#morph", "aria-pressed"), "true");
+  await p.click("#morph");
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector("#depth").textContent);
+  assert.equal(await p.getAttribute("#morph", "aria-pressed"), "false");
+  await p.mouse.click(640, 380, { button: "right" });
+  await toast("Turn Morph on");
+  await p.click("#morph");
 
   // A right click on nothing does not fire the net.
   await p.mouse.click(640, 40, { button: "right" });
@@ -74,7 +84,11 @@ try {
   // The dart is faster than a normal swim, and needs a moment to recover.
   await become(4);
   assert.match(await text("#ability"), /Dart/);
-  assert.match(await text("#scan"), /Switch back/);
+  assert.equal(await p.isVisible("#switch-back"), true);
+  // Q is still sonar.
+  await p.keyboard.press("q");
+  await toast("Sonar active");
+  assert.equal(await p.isVisible("#ability"), true);
   await p.keyboard.press("f");
   await p.waitForFunction(
     () => parseFloat(document.querySelector("#pace").textContent) > 8,
@@ -104,7 +118,10 @@ try {
   await become(OCTOPUS);
   await p.keyboard.press("f");
   await toast("Predators lose you for " + balance.forms.hideTime + " s");
-  await back();
+  await p.click("#morph");
+  await toast("You are the diver again");
+  assert.equal(await p.isVisible("#ability"), false);
+  await p.click("#morph");
 
   await become(BARRACUDA);
   await p.keyboard.press("f");
@@ -125,6 +142,43 @@ try {
   await p.keyboard.press("f");
   await toast("Venom");
   await back();
+
+  // Catching an animal turns the player into it, saved or not.
+  for (const [button, id] of [
+    ["#release", LIONFISH],
+    ["#save", STONEFISH],
+  ]) {
+    await p.click("#book");
+    await p.click(`[data-id="${id}"]`);
+    await p.click("#teleport");
+    await p.waitForSelector("#tag");
+    await p.keyboard.press("Space");
+    await p.waitForSelector("#examine", { timeout: 10000 });
+    const name = await text("#examine h1");
+    assert.match(await text(button), /ecome it/);
+    await p.click(button);
+    assert.ok((await text("#place")).startsWith(name + " · "));
+    await toast("Now you are: " + name);
+    await back();
+    // Without a form, J opens the journal again.
+    await p.keyboard.press("j");
+    assert.equal(await p.isVisible("#searchFish"), true);
+    if (button === "#save")
+      assert.match(await text("#entries"), new RegExp(name + "[^]*?Saved"));
+    await p.click("#close");
+  }
+  await p.click("#morph");
+  await p.click("#book");
+  await p.click(`[data-id="${OCTOPUS}"]`);
+  await p.click("#teleport");
+  await p.waitForSelector("#tag");
+  await p.keyboard.press("Space");
+  await p.waitForSelector("#examine", { timeout: 10000 });
+  assert.equal(await text("#release"), "Release");
+  assert.equal(await text("#save"), "Save to sanctuary");
+  await p.click("#save");
+  await toast("Saved to sanctuary");
+  assert.equal(await p.isVisible("#switch-back"), false);
   assert.deepEqual(errors, []);
   console.log("Forms, abilities and switching back passed.");
 } finally {

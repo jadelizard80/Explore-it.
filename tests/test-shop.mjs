@@ -51,6 +51,7 @@ try {
   async function track(id) {
     await p.click("#book");
     await p.click(`[data-id="${id}"]`);
+    await p.click("#teleport");
     await p.waitForSelector("#tag");
   }
   // Goals are random, so load the dice for one press of the button.
