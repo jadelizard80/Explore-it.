@@ -101,7 +101,11 @@ export function settleCrab(f, island) {
 export function hideCrab(f) {
   if (wades(f)) {
     f.panic = 3;
-    wade(f.goal, f, f.along + (Math.random() < 0.5 ? -0.2 : 0.2));
+    // Start from where it is now, not from where it was heading. A longer way
+    // would cut across the beach.
+    const { x, z } = f.position;
+    const along = Math.atan2(z - f.island.z, x - f.island.x);
+    wade(f.goal, f, along + (Math.random() < 0.5 ? -0.2 : 0.2));
     return;
   }
   f.hiding = true;
