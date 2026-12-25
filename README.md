@@ -105,3 +105,7 @@ The water stays light blue down to 10 m. Sunbeams, reflections and the moving li
 ## Species references
 
 Selected identification references from Fishes of Australia include the [longnose hawkfish](https://fishesofaustralia.net.au/Home/species/2428), [harlequin tuskfish](https://fishesofaustralia.net.au/Home/species/1923), [Picasso triggerfish](https://fishesofaustralia.net.au/home/species/769), [pinecone fish](https://fishesofaustralia.net.au/home/species/3730) and [humpback grouper](https://fishesofaustralia.net.au/Home/species/4661). The [FishBase field guide](https://www.fishbase.se/Fieldguide/FieldGuideSummary.php?c_code=591&genusname=Holocentrus&speciesname=adscensionis) covers the squirrelfish.
+
+## License
+
+Copyright (c) 2026 jadelizard80. All rights reserved. See [LICENSE](LICENSE). Third-party software keeps its own licenses, listed in [THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt).
