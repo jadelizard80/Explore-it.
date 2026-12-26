@@ -14,8 +14,8 @@ import { walkSeabed } from "../animals/crabWalk.js";
 import { colonize, settle } from "../animals/colonies.js";
 import { pursue, loseInterest, outOfSight, sameWater, stopHunt, isPredator, VIPERFISH } from "../animals/predators.js";
 import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
-import { ledgeFade } from "../world/shelters.js";
-import { localLedge, prawnLedge, SAND_Y } from "../world/caves.js";
+import { SAND_Y } from "../world/caves.js";
+import { crawlPrawn } from "../animals/prawnCrawl.js";
 import { MUD_DEPTH } from "../world/deepTrench.js";
 import { LINE_METRES } from "./line.js";
 import { GOLDEN_KOI, URCHIN, balance, HORSESHOE_CRAB } from "../config/balance.js";
@@ -52,7 +52,7 @@ import {
 } from "../data/catalog.js";
 import { Vector3 as V, MathUtils } from "three";
 import { changeDepth, createSwimmer, flee, moveFish } from "../animals/behaviors.js";
-const { randFloat: random, clamp, damp, smoothstep } = MathUtils;
+const { randFloat: random, clamp, damp } = MathUtils;
 export { sardine };
 // Every dive and the sanctuary share these sizes, since each fish keeps its model.
 export const sailfishCount = MathUtils.randInt(...balance.sailfish.perSchool);
@@ -212,11 +212,14 @@ export function population(positions, park = false) {
     }
     if (i === PRAWN) {
       const start = new V(0, -depths.Reef, 0);
+      const mates = [];
       for (let slot = 0; slot < 6; slot++) {
         const member = slot ? createSwimmer(positions[i], i) : f;
+        mates.push(member);
+        member.mates = mates;
         member.prawnSlot = slot;
         member.size *= 1 - 0.035 * slot;
-        foragePrawn(member, 0, start, 0, false);
+        crawlPrawn(member, 0, start, 0, false);
         if (slot) list.push(member);
       }
       continue;
@@ -611,75 +614,6 @@ export function rareShark(schedule, travel, player, yaw, roll = Math.random) {
   return s;
 }
 
-// Three prawns face out of each end of the gap under a ledge. Their feeding
-// trips are staggered so most of the group stays under the stone.
-function foragePrawn(f, dt, player, time, tracked, moray, calm) {
-  const ledge = localLedge(player.x, player.z);
-  const relocating = f.home.x !== ledge.x || f.home.z !== ledge.z;
-  if (relocating) {
-    f.home.set(ledge.x, SAND_Y + 0.1, ledge.z);
-    f.crossing = 0;
-    f.fleeing = false;
-  }
-  const second = prawnLedge(ledge);
-  if (second && moray && !moray.meal) {
-    const p = moray.position;
-    const near = (rock) =>
-      Math.hypot(p.x - rock.x, p.y - SAND_Y, p.z - rock.z) < 1.9;
-    if (near(ledge)) f.fleeing = true;
-    else if (near(second)) f.fleeing = false;
-  }
-  // Stay at the new shelter during the eel's hunting trips.
-  f.crossing = clamp(f.crossing + (f.fleeing ? dt : -dt) * 0.52, 0, 1);
-  const u = f.crossing;
-  const moving = u > 0 && u < 1;
-  const rock = u > 0.5 ? second : ledge;
-  const slot = f.prawnSlot;
-  const side = slot % 2 ? -1 : 1;
-  const angle = rock.angle;
-  const phase = time * 0.46 + (slot * Math.PI) / 3;
-  const across =
-    (Math.floor(slot / 2) - 1) * 0.174 + 0.016 * Math.sin(phase * 4);
-  const startled =
-    !calm && !tracked && !relocating && player.distanceTo(f.position) < 1.8;
-  const feed = tracked
-    ? 1
-    : startled
-      ? 0
-      : smoothstep(Math.cos(phase), 0.54, 0.94);
-  // Slip out of the tunnel before crossing sideways around the supports.
-  const travel = smoothstep(u, 0.17, 0.83);
-  const clearance = smoothstep(Math.min(u, 1 - u), 0, 0.17);
-  const along =
-    side *
-    (0.43 + 0.045 * Math.sin(phase * 3) + 0.68 * Math.max(feed, clearance));
-  const centerX = ledge.x + travel * ((second?.x ?? ledge.x) - ledge.x);
-  const centerZ = ledge.z + travel * ((second?.z ?? ledge.z) - ledge.z);
-  const scale =
-    ledge.scale + travel * ((second?.scale ?? ledge.scale) - ledge.scale);
-  const x =
-    centerX + scale * (across * Math.cos(angle) + along * Math.sin(angle));
-  const z =
-    centerZ + scale * (along * Math.cos(angle) - across * Math.sin(angle));
-  const y =
-    SAND_Y +
-    0.102 +
-    0.023 * Math.sin(phase * 6) +
-    0.052 * feed +
-    0.22 * clearance;
-  const p = f.position;
-  if (relocating) p.set(x, y, z);
-  const { x: px, y: py, z: pz } = p;
-  const rate = moving || startled ? 12 : 4;
-  p.set(damp(p.x, x, rate, dt), damp(p.y, y, rate, dt), damp(p.z, z, rate, dt));
-  f.speed = dt ? Math.hypot(p.x - px, p.y - py, p.z - pz) / dt : 0;
-  f.flex = Math.min(1, f.speed * 0.8);
-  f.heading = angle + (side * Math.PI) / 2 + 0.14 * Math.sin(phase * 3);
-  if (moving && f.speed > 0.1) f.heading = Math.atan2(p.z - pz, px - p.x);
-  f.sheltered = Math.hypot(p.x - rock.x, p.z - rock.z) < 0.72 * rock.scale;
-  f.arrival = ledgeFade(Math.hypot(player.x - centerX, player.z - centerZ));
-}
-
 // Lobsters walk along the bottom like crabs. Cleaner shrimp hover and tail-flip.
 export function forage(
   f,
@@ -692,7 +626,7 @@ export function forage(
   tracked = false,
   moray,
 ) {
-  if (f.i === PRAWN) return foragePrawn(f, dt, player, time, tracked, moray, park);
+  if (f.i === PRAWN) return crawlPrawn(f, dt, player, time, tracked, moray, park);
   if (isLobster(f.i)) return crawl(f, dt, player, yaw, tracked);
   if (Math.hypot(f.home.x - player.x, f.home.z - player.z) > LINE_METRES + 3)
     placeAhead(f, player, yaw);

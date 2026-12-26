@@ -361,6 +361,13 @@ export const balance = {
   // otherwise ignores it for "calm" seconds. It never goes after other animals.
   hunters: { sharkChance: 0.2, shotAttack: 0.7, flee: 6, fleeSpeed: 6.5, loseInterest: 0.3, eatsYou: 0.5, again: 4, lost: 28, calm: [40, 70] },
 
+  // Common prawns walk on the inside of their rock at "walk" m/s, and stop for
+  // "pause" seconds here and there. After "trip" seconds one goes out for a few
+  // "bites" on the sand, with at most "outside" of them out at once. If the diver
+  // comes within "notice" metres, it runs back in at "run" m/s. They keep their
+  // middles "apart" metres from each other.
+  prawns: { walk: 0.07, run: 0.8, pause: [0.6, 3.5], trip: [8, 30], bites: [2, 5], outside: 2, notice: 3, apart: 0.17 },
+
   // At night, fish from the slope and trench swim up to between "reef" metres
   // deep. Fish from the abyss rise to "share" of their usual depth. Each one
   // sets off after "wait" seconds and swims at "speed" m/s.

@@ -59,6 +59,7 @@ import { settle } from "./animals/colonies.js";
 import { makeShell } from "./models/shellModel.js";
 import { isStar, creep, FIRST_STAR } from "./animals/stars.js";
 import { makeStar } from "./models/starModel.js";
+import { feedOutside, standOnWall } from "./animals/prawnCrawl.js";
 import { hideInCrack, skirtRock } from "./world/boulders.js";
 import {
   birds,
@@ -1089,6 +1090,7 @@ function panel(journal) {
         f.decision = 3;
       } else travel(depthNow(i, day === 3 && !park));
       const f = school[i];
+      if (i === PRAWN) feedOutside(f, player);
       if (i === SHARKSUCKER) {
         f.free = true;
         f.absent = false;
@@ -1132,7 +1134,8 @@ function panel(journal) {
         f.goal.copy(f.position).add(new V(-2, 0, 0));
         f.decision = 3;
       }
-      look(f.position);
+      // Aim a little above a prawn, so the net clears whatever lies on the sand.
+      look(i === PRAWN ? f.position.clone().setY(f.position.y + 0.15) : f.position);
       scan();
       tracked = i;
       toast(species[i][0] + " · " + species[i][2]);
@@ -2731,7 +2734,9 @@ function wildlife(inspect, dt, still) {
         if (!inspect && !caught && !f.arrival) a.visible = false;
         a.userData.mat.color.setScalar(!inspect && f.sheltered ? 0.54 : 1);
       }
-      shadow.visible = !inspect && !caught && player.y > -8;
+      // On a wall, the shadow on the sand is not below the body.
+      const walks = f.i === PRAWN && f.onFoot;
+      shadow.visible = !inspect && !caught && player.y > -8 && (f.i !== PRAWN || f.up.y > 0.95);
       if (!shrimp && !inspect && !caught)
         a.position.y =
           -8.045 + 0.166 * f.size + (f.escape ? f.position.y - f.home.y : 0);
@@ -2743,12 +2748,12 @@ function wildlife(inspect, dt, still) {
         ? 0.45
         : caught
           ? 0
-          : shrimp
+          : shrimp && !walks
             ? 0.5
             : clamp(pace * 5, 0, 1);
       flex.value = inspect ? 0 : f.flex || 0;
       if (!inspect)
-        speed.value = shrimp ? 6 + f.speed * 6 : Math.min(24, pace * 32);
+        speed.value = shrimp && !walks ? 6 + f.speed * 6 : Math.min(24, pace * 32);
     }
     if (isCrab(f.i) || shellfish(f.i)) {
       a.userData.mat.opacity = inspect ? 1 : f.arrival;
@@ -2896,6 +2901,7 @@ function pose(a, f) {
     a.rotation.set(0, f.heading, -rear, "YXZ");
     return;
   }
+  if (f.i === PRAWN) return standOnWall(a, f);
   a.rotation.set(0, f.heading, -f.incline, "YXZ");
   if (f.i === STONEFISH) {
     a.userData.speed.value = 0;

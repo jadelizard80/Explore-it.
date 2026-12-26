@@ -1937,32 +1937,83 @@ test("A moray hunts from a ledge and returns to the same gap after a meal or esc
   }
 });
 
-test("Prawns cluster in the ledge gap, take turns feeding and retreat together", () => {
-  const prawns = wholeSchool().filter((f) => f.i === PRAWN);
-  assert.equal(prawns.length, 6);
+import { innerWall } from "../src/animals/prawnCrawl.js";
+
+test("Prawns walk on the inside of the rock and take turns feeding outside", () => {
   const dt = 1 / 30;
+  // One of the usual rocks and the small one beside another.
   for (const rock of [ledgeAt(0, 0), ledgeAt(2, -1)]) {
-    const player = new Vector3(rock.x, -6.2, rock.z + 5);
-    const exposed = new Set();
-    for (let n = 0; n < 450; n++) {
-      for (const f of prawns) {
-        forage(f, dt, player, 0, n * dt, 0, false);
-        const dx = f.position.x - rock.x,
-          dz = f.position.z - rock.z;
-        const across = dx * Math.cos(rock.angle) - dz * Math.sin(rock.angle);
-        assert.ok(Math.abs(across) < 0.22 * rock.scale);
-        assert.ok(Math.hypot(dx, dz) < 1.2 * rock.scale);
-        assert.ok(f.position.y > SAND_Y && f.position.y < SAND_Y + 0.25);
-        if (!f.sheltered) exposed.add(f);
-      }
-      assert.ok(prawns.filter((f) => f.sheltered).length >= 4);
-    }
-    assert.equal(exposed.size, 6);
-    player.set(rock.x, SAND_Y + 0.35, rock.z);
-    for (let n = 0; n < 30; n++)
+    const prawns = wholeSchool().filter((f) => f.i === PRAWN);
+    assert.equal(prawns.length, 6);
+    const player = new Vector3(rock.x, -6.2, rock.z + 6);
+    const exposed = new Set(),
+      onWall = new Set();
+    let inside = 0,
+      upright = 0,
+      last;
+    for (let n = 0; n < 30 * 150; n++) {
+      last = prawns.map((f) => f.position.clone());
       for (const f of prawns) forage(f, dt, player, 0, n * dt, 0, false);
+      for (const [k, f] of prawns.entries()) {
+        assert.ok(Math.abs(f.up.dot(f.ahead)) < 1e-6);
+        const p = f.position;
+        assert.ok(p.y > SAND_Y && p.y < SAND_Y + 0.42);
+        assert.ok(Math.hypot(p.x - rock.x, p.z - rock.z) < 1.5 * rock.scale);
+        if (n) assert.ok(p.distanceTo(last[k]) < 0.01, "It walks and never jumps");
+        if (!f.sheltered) exposed.add(f);
+        if (f.crawl.out) continue;
+        // Its feet touch the stone.
+        const foot = innerWall(f.crawl.a, f.crawl.z, new Vector3());
+        const height = SAND_Y + 0.009 + 0.92 * foot.y;
+        assert.ok(Math.abs(p.y - 0.166 * f.size * f.up.y - height) < 0.002);
+        inside++;
+        if (f.up.y > 0.8) upright++;
+        else onWall.add(f);
+      }
+      assert.ok(prawns.filter((f) => !f.sheltered).length <= balance.prawns.outside);
+    }
+    assert.equal(onWall.size, 6);
+    assert.ok(exposed.size >= 4, exposed.size + " fed outside");
+    // They hang on the walls and the roof, and hardly ever stand on the sand.
+    assert.ok(upright < 0.15 * inside);
+  }
+});
+
+test("A feeding prawn runs back into the rock when it notices the diver", () => {
+  const dt = 1 / 30;
+  const rock = ledgeAt(0, 0);
+  const far = new Vector3(rock.x, -6.2, rock.z + 6);
+  function untilOneIsOut() {
+    const prawns = wholeSchool().filter((f) => f.i === PRAWN);
+    for (let n = 0; n < 30 * 200; n++) {
+      for (const f of prawns) forage(f, dt, far, 0, n * dt, 0, false);
+      const out = prawns.find((f) => !f.sheltered);
+      if (out) return [prawns, out];
+    }
+    assert.fail("None went out");
+  }
+  const [prawns, out] = untilOneIsOut();
+  const near = new Vector3(rock.x, SAND_Y + 1.6, rock.z);
+  const run = (seconds, player, calm = false) => {
+    for (let n = 0; n < seconds * 30; n++)
+      for (const f of prawns) forage(f, dt, player, 0, n * dt, 0, calm);
+  };
+  run(1.5, near);
+  assert.ok(out.sheltered && !out.crawl.out);
+  // They stay in, still crawling, while the diver is close.
+  const places = prawns.map((f) => f.position.clone());
+  for (let n = 0; n < 60; n++) {
+    run(1, near);
     assert.ok(prawns.every((f) => f.sheltered));
   }
+  assert.ok(prawns.every((f, k) => f.position.distanceTo(places[k]) > 0.001));
+  // An animal does not scare them.
+  let fed = false;
+  for (let n = 0; n < 120 && !fed; n++) {
+    run(1, near, true);
+    fed = prawns.some((f) => !f.sheltered);
+  }
+  assert.ok(fed);
 });
 
 test("The whole prawn group swims clear when a moray takes its ledge", () => {
