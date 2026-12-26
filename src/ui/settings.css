@@ -35,17 +35,14 @@ dialog.settings {
 .tiles button:has(b) {
   gap: 0.3em;
 }
-.check {
-  display: inline-flex;
+.cycle {
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  margin-top: 4px;
-  color: #d1e3e7;
+  margin-top: 8px;
 }
-.check input {
-  width: 20px;
-  height: 20px;
+.cycle p {
+  margin: 0;
+  color: #d1e3e7;
+  font-size: 14px;
 }
 .keys {
   display: grid;
@@ -162,5 +159,8 @@ dialog.settings {
   }
   .tiles {
     grid-template-columns: 1fr 1fr;
+  }
+  .tiles.cycle {
+    grid-template-columns: 1fr;
   }
 }

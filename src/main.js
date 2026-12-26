@@ -1,5 +1,6 @@
 import { openAccount, splitSave } from "./platform/accounts.js";
 import { besideNest, bodyOf, isLevel, moveAs, nearNest, usesNest, wayOf } from "./gameplay/formMoves.js";
+import { dayPart, HOURS } from "./world/daylight.js";
 import { depthNow, riseAndSink, settleNight } from "./animals/nightRise.js";
 import { journalPage, wireFilters } from "./ui/journal.js";
 import { settingsPage, TOUCH } from "./ui/settings.js";
@@ -224,6 +225,7 @@ import {
   Waves,
   Sun,
   Moon,
+  SunMoon,
   Sunrise,
   Sunset,
   Mouse,
@@ -296,6 +298,7 @@ const icons = () =>
       Waves,
       Sun,
       Moon,
+      SunMoon,
       Sunrise,
       Sunset,
       Mouse,
@@ -407,8 +410,8 @@ let day = 1;
 showGoal();
 showMoney();
 let tracked = -1;
-let cycle = false,
-  cycleTime = 0;
+let cycle = storage.aquaCycle === "on",
+  hour = HOURS[day]; // It moves on by itself while the cycle is on.
 let t = 0,
   yaw = 0,
   pitch = 0,
@@ -643,7 +646,9 @@ const exposedPoint = () =>
   form ? player : hull.copy(player).setY(Math.min(player.y, -0.35));
 
 const days = ["Golden hour", "High sun", "Sunset", "Night"];
-function changeDay(d) {
+// Without an hour, the time jumps to the usual one for that part of the day.
+function changeDay(d, at = HOURS[d]) {
+  hour = at;
   const wasNight = day === 3;
   day = d;
   showGoal();
@@ -1197,9 +1202,10 @@ function panel(journal) {
       modal.close();
       story();
     };
-    $("cycle").onchange = (e) => {
-      cycle = e.target.checked;
-      cycleTime = 0;
+    $("cycle").onclick = () => {
+      cycle = !cycle;
+      storage.aquaCycle = cycle ? "on" : "off";
+      $("cycle").setAttribute("aria-pressed", String(cycle));
     };
     modal.querySelectorAll("[data-day]").forEach(
       (el) =>
@@ -3078,9 +3084,9 @@ function loop(now) {
   last = now;
   setPlaying(!modal.open);
   if (modal.open) return;
-  if (cycle && (cycleTime += dt) > 120) {
-    cycleTime = 0;
-    changeDay((day + 1) % 4);
+  if (cycle) {
+    hour = (hour + (dt * 24) / (60 * balance.dayMinutes)) % 24;
+    if (dayPart(hour) !== day) changeDay(dayPart(hour), hour);
   }
   t += dt;
   if (stingStatus) {
@@ -3287,7 +3293,7 @@ function loop(now) {
   ocean(
     t,
     -player.y,
-    day,
+    hour,
     inspect,
     Math.min(1, ping),
     stage !== "idle",

@@ -20,6 +20,7 @@ import { createDeep } from "./deepScene.js";
 import { createTerrain } from "./terrain.js";
 import { createSeagrass } from "./seagrass.js";
 import { createKelp } from "./kelp.js";
+import { daylight } from "./daylight.js";
 import { HORIZON, createIslands, skyShader } from "./islandScene.js";
 import * as T from "three";
 export { T };
@@ -40,18 +41,19 @@ const uni = (x) => ({ value: x }),
   deep = uni(0),
   light = uni(new V(1, 1, 1)),
   scan = uni(0),
-  showcase = uni(0);
+  showcase = uni(0),
+  dark = uni(0); // 0 by day and 1 at night.
 const waterSun = uni(new V(0, 1, 0));
-export const common = { time, deep, light, scan, showcase, waterSun };
+export const common = { time, deep, light, dark, scan, showcase, waterSun };
 export const water = `
-uniform float time,deep,scan,showcase;
+uniform float time,deep,dark,scan,showcase;
 uniform vec3 light,waterSun;
 // Project points along the refracted sunlight to the waves at sea level.
 vec2 surfaceUV(vec3 world){return world.xz-world.y*waterSun.xz/waterSun.y;}
 // Open water is light blue down to 10 m, then returns to its deeper colour.
 float shallows(){return 1.-smoothstep(10.,14.,-cameraPosition.y);}
 // Sunset and golden hour only hint at their colour in the water. Night stays dark.
-vec3 waterLight(){return mix(light,mix(vec3(1.),light,.22),smoothstep(.4,.52,light.b));}
+vec3 waterLight(){return mix(mix(vec3(1.),light,.22),light,dark);}
 // Every caller multiplies by light afterwards, so divide it out here.
 vec3 waterHaze(vec3 deeper){return mix(deeper,vec3(.50,.80,.95)*waterLight()/light,shallows());}
 float caustic(vec2 p){
@@ -77,32 +79,9 @@ const skyColors = {
   skyTop: uni(new T.Color()),
   skyLow: uni(new T.Color()),
   sunDir: uni(new V()),
+  sunGlow: uni(1),
 };
 const islands = createIslands(scene, sand, common, water, skyColors);
-// Colour overhead, colour at the horizon and the sun, for each time of day.
-// In the equirectangular reef reflection, the bright opening is 29.5%
-// of the way across. Rotate around Y only so the horizon stays level.
-const reefBearing = (0.295 - 0.5) * 2 * Math.PI;
-const skies = [
-  [0x5b93cc, 0xffdcae, [-0.5, 0.24, -0.83]],
-  [0x2b84d8, 0xc6eafb, [-0.44, 0.78, -0.44]],
-  [0x4b4f93, 0xff9d6b, [0.55, 0.11, -0.83]],
-  [0x050a1c, 0x14284a, [0.42, 0.5, -0.75]],
-].map(([top, low, direction]) => {
-  const sun = new V(...direction).normalize();
-  // Snell's law preserves the compass bearing and bends the light toward
-  // the vertical in water. Neither direction depends on the camera.
-  const x = sun.x / 1.333,
-    z = sun.z / 1.333;
-  return {
-    top: new T.Color().setHex(top, T.LinearSRGBColorSpace),
-    low: new T.Color().setHex(low, T.LinearSRGBColorSpace),
-    haze: low,
-    sun,
-    refracted: new V(x, Math.sqrt(1 - x * x - z * z), z),
-    reflectionYaw: reefBearing - Math.atan2(sun.z, sun.x),
-  };
-});
 export const denCenters = Array.from({length: 9}, () => new T.Vector2(1e6, 1e6));
 export const deepGround = createDeep(scene, common, water, sand);
 const updateCaves = createCaves(scene, common, water, sand, openings, denCenters);
@@ -136,14 +115,16 @@ void main(){
  vec3 ray=normalize(basis*vec3((2.*v-1.)*viewScale,-1.));
  if(above>.5){
    vec3 c=openSky(ray);
-   float up=max(.0,ray.y),night=1.-smoothstep(.2,.6,light.b);
+   float up=max(.0,ray.y),night=smoothstep(.45,1.,dark);
    vec2 wind=ray.xz/(up+.16)*1.6+time*.012;
    float cloud=.5*skyNoise(wind)+.27*skyNoise(wind*2.1+7.)+.15*skyNoise(wind*4.3)+.08*skyNoise(wind*9.);
    cloud=smoothstep(.5,.78,cloud)*smoothstep(.02,.2,ray.y);
    vec2 star=ray.xz/(up+.4)*90.;
    c+=night*step(.988,skyHash(floor(star)))*(1.-smoothstep(.1,.45,length(fract(star)-.5)))*smoothstep(.05,.3,ray.y);
    float toSun=max(0.,dot(ray,sunDir));
-   c+=light*(.3*pow(toSun,24.)+.9*smoothstep(.9992,.9996,toSun));
+   // Low in the sky, the sun and the moon sink behind the horizon.
+   c+=light*.3*sunGlow*pow(toSun,24.);
+   c+=mix(light*.9,vec3(.72,.77,.8),night)*smoothstep(.9992,.9996,toSun)*smoothstep(-.004,.004,ray.y);
    c=mix(c,mix(vec3(1.),skyLow,.35)*mix(vec3(1.),light,.8),cloud*.8);
    gl_FragColor=vec4(c,1.);
    return;
@@ -440,7 +421,9 @@ void main(){
 snow.frustumCulled = false;
 scene.add(snow);
 let diveShade = 0;
-export function ocean(t, depth, day, inspect, ping, angling, above) {
+const nightFog = new T.Color(0x00162e);
+// The hour goes from 0 to 24. See daylight.js.
+export function ocean(t, depth, hour, inspect, ping, angling, above) {
   const dt = Math.max(0, t - time.value);
   time.value = t;
   scan.value = inspect ? 0 : ping;
@@ -479,11 +462,14 @@ export function ocean(t, depth, day, inspect, ping, angling, above) {
   shelters(camera, hideReef);
   boulders.update(camera, hideReef);
   islands(camera, inspect, above);
-  const { top, low, haze, sun: sunDir, refracted, reflectionYaw } = skies[day];
+  const now = daylight(hour);
+  const { sun: sunDir, refracted, strength } = now;
+  dark.value = now.dark;
   u.above.value = +above;
-  skyColors.skyTop.value.copy(top);
-  skyColors.skyLow.value.copy(low);
+  skyColors.skyTop.value.copy(now.top);
+  skyColors.skyLow.value.copy(now.low);
   skyColors.sunDir.value.copy(sunDir);
+  skyColors.sunGlow.value = strength;
   // Keep the journal's studio light independent of the time of day.
   if (inspect) {
     sun.position.set(-4, 7, 4);
@@ -492,20 +478,13 @@ export function ocean(t, depth, day, inspect, ping, angling, above) {
     waterSun.value.copy(refracted);
     sun.position.copy(above ? sunDir : refracted).multiplyScalar(9);
   }
-  scene.environmentRotation.y = inspect ? 0 : reflectionYaw;
-  light.value.fromArray(
-    [
-      [1.23, 0.89, 0.68],
-      [1, 1, 1],
-      [1.18, 0.63, 0.53],
-      [0.09, 0.22, 0.39],
-    ][day],
-  );
-  const night = day === 3 && !inspect;
-  sun.intensity = inspect ? 2.4 : night ? 0.15 : 2.1 - deep.value;
+  scene.environmentRotation.y = inspect ? 0 : now.reflectionYaw;
+  light.value.setFromColor(now.light);
+  const { lerp } = T.MathUtils;
+  sun.intensity = inspect ? 2.4 : lerp(2.1 - deep.value, 0.15, now.dark) * strength;
   sun.color.setRGB(...light.value.toArray().map((a) => (inspect ? 1 : a)));
-  fill.intensity = inspect ? 1.6 : night ? 0.28 : 1.55;
-  scene.environmentIntensity = inspect ? 0.7 : night ? 0.1 : 0.45;
+  fill.intensity = inspect ? 1.6 : lerp(1.55, 0.28, now.dark);
+  scene.environmentIntensity = inspect ? 0.7 : lerp(0.45, 0.1, now.dark);
   if (deep.value) {
     sun.intensity *= (1 - 0.44 * deep.value) * (1 - 0.91 * descent);
     fill.intensity *= (1 - 0.49 * deep.value) * (1 - 0.78 * descent);
@@ -513,12 +492,13 @@ export function ocean(t, depth, day, inspect, ping, angling, above) {
       (1 - 0.65 * deep.value) * (1 - 0.84 * descent);
   }
   scene.fog.color
-    .set(night ? 0x00162e : 0x80ccf2)
+    .set(0x80ccf2)
+    .lerp(nightFog, inspect ? 0 : now.dark)
     .lerp(caveFog, deep.value)
     .lerp(abyssFog, descent);
   scene.fog.density = inspect ? 0 : ping || angling ? 0.033 : 0.061;
   if (above) {
-    scene.fog.color.setHex(haze);
+    scene.fog.color.copy(now.haze);
     scene.fog.density = 0.0019;
   }
   snow.visible = !above;

@@ -131,7 +131,10 @@ export function settingsPage({ days, day, cycle, range, morph, sound }) {
           `<button data-day="${i}" aria-pressed="${i === day}"><i data-lucide="${["sunrise", "sun", "sunset", "moon"][i]}"></i>${name}</button>`,
       )
       .join("")}</div>
-    <label class="check"><input type="checkbox" id="cycle" ${cycle ? "checked" : ""}> Change the time every two minutes</label>
+    <div class="tiles cycle">
+      <button id="cycle" aria-pressed="${cycle}"><i data-lucide="sun-moon"></i>Day and night cycle · <b></b></button>
+      <p>The sun and moon cross the sky on their own. A whole day takes ${balance.dayMinutes} minutes.</p>
+    </div>
     <h3>Options</h3>
     <div class="tiles">
       <button id="option-morph" aria-pressed="${morph}">Morph · <b></b></button>

@@ -293,7 +293,7 @@ function plants(island) {
 
 // Shared by the sky behind everything and the reflections in the sea.
 export const skyShader = `
-uniform vec3 skyTop,skyLow,sunDir;
+uniform vec3 skyTop,skyLow,sunDir;uniform float sunGlow;
 float skyHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float skyNoise(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -351,7 +351,7 @@ export function createIslands(scene, sand, common, water, sky) {
         vec3 view=normalize(world-cameraPosition);
         float mirror=.05+.75*pow(1.-max(0.,-dot(view,n)),4.);
         vec3 c=mix(vec3(.13,.36,.33)*light,openSky(reflect(view,n)),mirror);
-        c+=light*pow(max(0.,dot(reflect(view,n),sunDir)),220.);
+        c+=light*sunGlow*pow(max(0.,dot(reflect(view,n),sunDir)),220.);
         gl_FragColor=vec4(c,mix(.34,.92,mirror));
       }`,
     }),
@@ -406,10 +406,10 @@ export function createIslands(scene, sand, common, water, sky) {
         float r=length(off)/(1.+.05*sin(3.*a+isle.z)+.03*sin(5.*a+2.*isle.z));
         float depth=smoothstep(${SHORE.toFixed(1)},${(RIM + 7).toFixed(1)},r);
         vec3 body=mix(vec3(.36,.84,.80),vec3(.03,.36,.55),sqrt(depth));
-        body*=(.86+.7*dot(n.xz,sunDir.xz))*mix(vec3(1.),light,.85);
+        body*=(.86+.7*sunGlow*dot(n.xz,sunDir.xz))*mix(vec3(1.),light,.85);
         vec3 c=mix(body,openSky(reflect(view,n)),mirror);
         float glint=pow(max(0.,dot(reflect(view,n),sunDir)),260.);
-        c+=light*glint*1.1;
+        c+=light*sunGlow*glint*1.1;
         float wash=${SHORE.toFixed(1)}+.35+.25*sin(time*.8)+.3*skyNoise(p*1.4+time*.2);
         float foam=1.-smoothstep(.0,.34,abs(r-wash));
         foam=max(foam,(1.-smoothstep(.0,.2,abs(r-wash-.9)))*.6*skyNoise(p*5.));

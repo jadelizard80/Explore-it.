@@ -640,7 +640,7 @@ try {
         const yaw = T.MathUtils.degToRad(-45 + turn);
         camera.rotation.set(0.55, -yaw, 0, "YXZ");
         camera.updateMatrixWorld();
-        ocean(12, 6.2, 1, false, 0, false, false);
+        ocean(12, 6.2, 10.5, false, 0, false, false);
         renderer.render(background, camera);
         renderer.readRenderTargetPixels(target, 1, 1, 1, 1, pixel);
         samples.push({

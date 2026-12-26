@@ -368,6 +368,9 @@ export const balance = {
   // middles "apart" metres from each other.
   prawns: { walk: 0.07, run: 0.8, pause: [0.6, 3.5], trip: [8, 30], bites: [2, 5], outside: 2, notice: 3, apart: 0.17 },
 
+  // With the day and night cycle on, 24 hours pass in this many minutes.
+  dayMinutes: 12,
+
   // At night, fish from the slope and trench swim up to between "reef" metres
   // deep. Fish from the abyss rise to "share" of their usual depth. Each one
   // sets off after "wait" seconds and swims at "speed" m/s.
