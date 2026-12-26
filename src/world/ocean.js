@@ -9,13 +9,14 @@ import { addGlow } from "./glow.js";
 import shapesData from "../data/fishShapes.json";
 import { additions } from "../data/fishGuide.js";
 import {
-  MAX_DEPTH,
   SAND_Y,
   CEILING_Y,
   MOUTH,
   openingShader,
   createCaves,
 } from "./caves.js";
+import { MUD_DEPTH } from "./deepTrench.js";
+import { createDeep } from "./deepScene.js";
 import { createTerrain } from "./terrain.js";
 import { createSeagrass } from "./seagrass.js";
 import { createKelp } from "./kelp.js";
@@ -103,6 +104,7 @@ const skies = [
   };
 });
 export const denCenters = Array.from({length: 9}, () => new T.Vector2(1e6, 1e6));
+export const deepGround = createDeep(scene, common, water, sand);
 const updateCaves = createCaves(scene, common, water, sand, openings, denCenters);
 const sky = new T.ShaderMaterial({
   uniforms: {
@@ -458,7 +460,7 @@ export function ocean(t, depth, day, inspect, ping, angling, above) {
       waterDepth <= 10 ? 0 : T.MathUtils.damp(diveShade, shade, 3, dt);
   deep.value = inspect ? 0 : diveShade;
   const descent = T.MathUtils.clamp(
-    (waterDepth + SAND_Y) / (MAX_DEPTH + SAND_Y),
+    (waterDepth + SAND_Y) / (MUD_DEPTH + SAND_Y),
     0,
     1,
   );
@@ -470,6 +472,7 @@ export function ocean(t, depth, day, inspect, ping, angling, above) {
   // The reef cannot be seen through the waves, so skip it from above.
   const hideReef = inspect || above;
   updateCaves(camera.position, hideReef);
+  deepGround.update(camera, hideReef);
   terrain(camera, hideReef);
   seagrass(camera, hideReef);
   kelp(camera, hideReef);

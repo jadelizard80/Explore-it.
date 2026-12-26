@@ -9,6 +9,8 @@ import {
   FIRST_ABYSS,
   FROG,
   HUMPBACK,
+  WHALE_SHARK,
+  deepOf,
   isBird,
   isCrab,
   SAILFISH,
@@ -68,6 +70,11 @@ export function abilityOf({ i }) {
   if (i === OCTOPUS) return { kind: "ink", name: "Ink" };
   if (i === DOLPHIN) return { kind: "sonar", name: "Echolocate" };
   if (i === HUMPBACK) return { kind: "sonar", name: "Sing" };
+  if (i === WHALE_SHARK) return { kind: "dart", name: "Surge" };
+  const deep = deepOf(i);
+  if (deep?.kind === "mollusk") return { kind: "ink", name: "Ink" };
+  if (deep?.ground && deep.kind !== "fish") return { kind: "hide", name: "Hide" };
+  if (deep?.light) return { kind: "flash", name: "Flash" };
   if (isBird(i)) return { kind: "dart", name: "Swoop" };
   if (i === FROG) return { kind: "dart", name: "Leap" };
   if (isCrab(i) || shellfish(i) || isBottomInvertebrate(i))
@@ -105,4 +112,4 @@ export function sparesForm(form, f, distance, dt, roll = Math.random) {
 }
 // Predators never attack these.
 export const isFeared = ({ i }) =>
-  i === undefined || isPredator(i) || i === DOLPHIN || i === HUMPBACK;
+  i === undefined || isPredator(i) || i === DOLPHIN || i === HUMPBACK || i === WHALE_SHARK;

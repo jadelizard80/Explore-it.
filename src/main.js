@@ -33,7 +33,7 @@ import { snareFish } from "./animals/tentacles.js";
 import { MANTIS, PISTOL, WATCHMAN, TIGER_PISTOL, YELLOW_WATCHMAN, isPistolShrimp } from "./config/balance.js";
 import { makeUrchin } from "./models/urchinModel.js";
 import { nearbyUrchins, cling } from "./animals/urchins.js";
-import { balance, HORSESHOE_CRAB, URCHIN } from "./config/balance.js";
+import { balance, FIRST_DEEP, HORSESHOE_CRAB, URCHIN } from "./config/balance.js";
 import {
   createWallet,
   dollars,
@@ -79,6 +79,27 @@ import {
 } from "./animals/pods.js";
 import { blow, clearSpouts, moveSpouts } from "./world/spouts.js";
 import { makeDolphin, makeHumpback } from "./models/cetaceanModels.js";
+import { makeDeep, makeWhaleShark } from "./models/deepModels.js";
+import { deepLife } from "./data/deepLife.js";
+import {
+  isGrounded,
+  keepInTrench,
+  moveOnMud,
+  seesDeep,
+  settleDeep,
+  stayNear,
+} from "./animals/deepLife.js";
+import {
+  MUD_DEPTH,
+  MUD_Y,
+  deepLimit,
+  floorHeight,
+  lipAt,
+  overTrench,
+  plainHeight,
+  trenchEdges,
+  trenchMiddle,
+} from "./world/deepTrench.js";
 import { makeBird } from "./models/birdModel.js";
 import {
   POND,
@@ -217,6 +238,7 @@ import {
   camera,
   renderer,
   boulders,
+  deepGround,
   fish,
   V,
   ocean,
@@ -242,6 +264,9 @@ import {
   YELLOWFIN,
   DOLPHIN,
   HUMPBACK,
+  WHALE_SHARK,
+  deepOf,
+  isDeep,
   shellfish,
   species,
   depths,
@@ -452,6 +477,10 @@ const softModels = {
   [SAILFISH]: makeSailfish,
   [DOLPHIN]: makeDolphin,
   [HUMPBACK]: makeHumpback,
+  [WHALE_SHARK]: makeWhaleShark,
+  ...Object.fromEntries(
+    deepLife.map((_, k) => [FIRST_DEEP + k, () => makeDeep(FIRST_DEEP + k)]),
+  ),
   [SHARKSUCKER]: () => makeSucker(SHARKSUCKER),
   [WHALESUCKER]: () => makeSucker(WHALESUCKER),
   [FROG]: makeFrog,
@@ -502,6 +531,43 @@ const animals = school.map((f, i) => {
   scene.add(a);
   return a;
 });
+// Get the graphics of the deep trench ready while the game loads, so the dive does
+// not stutter when they first come into view. All deep animals share the shaders
+// of the first one, so the ground and that animal are enough. The graphics card
+// only finishes a shader when it draws, so each is drawn once, too small to see.
+const unprepared = [deepGround.group, animals[FIRST_DEEP]];
+let preparing = null;
+function prepareDeep() {
+  if (preparing || !unprepared.length) return;
+  const object = unprepared.shift();
+  preparing = { object, ready: false };
+  renderer
+    .compileAsync(object, camera, scene)
+    .catch(() => {})
+    .then(() => (preparing.ready = true));
+}
+function drawScene() {
+  if (!preparing?.ready) return renderer.render(scene, camera);
+  const { object } = preparing;
+  const position = object.position.clone(),
+    scale = object.scale.clone(),
+    parts = [];
+  object.traverse((o) => {
+    parts.push([o, o.visible, o.frustumCulled]);
+    o.visible = true;
+    o.frustumCulled = false;
+  });
+  camera.getWorldDirection(object.position).add(camera.position);
+  object.scale.setScalar(1e-6);
+  renderer.render(scene, camera);
+  for (const [o, shown, culled] of parts) {
+    o.visible = shown;
+    o.frustumCulled = culled;
+  }
+  object.position.copy(position);
+  object.scale.copy(scale);
+  preparing = null;
+}
 // Everything that suckerfish can hold on to.
 const hostModels = { ...sharkModels, whale: animals[HUMPBACK] };
 let suckers = createSuckers(school, hostModels);
@@ -750,6 +816,11 @@ function locationName() {
     return groundAt(player.x, player.z) > -0.5
       ? "Island"
       : "Open sea · C to dive";
+  if (!park && player.y < MUD_Y + 6) {
+    if (overTrench(player.x, player.z))
+      return "Deep trench" + (player.y >= -MUD_DEPTH ? " · C to dive" : "");
+    return "Mud plain";
+  }
   if (!park && player.y <= -39) return "Abyss";
   if (player.y > -19 && caveDistance(player.x, player.z) <= PASSAGE + 1e-6) {
     const kind = nearestOpening(player.x, player.z).half ? "Trench" : "Cave";
@@ -866,7 +937,7 @@ function story() {
   modal.innerHTML = `<div class="row"><h2>Your story</h2><button class="round" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>
     <p>You are alone in a small submarine, deep in the waters of the Azure Atoll, and you are trying to survive. Your submarine can also go on land. Rise to the surface and look for small islands, where palm trees grow, seabirds roost and golden koi swim in ponds.</p>
     <p>Sharks, barracudas and venomous fish are all around you. If your health runs out, you respawn at your starting point with full health. You keep your gear, ammunition and journal. If you have an active goal, you pay its penalty and get a new goal.</p>
-    <p>Catch or shoot goal fish to earn money. Spend it on longer nets, underwater guns and bullets, then dive deeper. The strangest and most dangerous animals live in the dark, 100 m down.</p>
+    <p>Catch or shoot goal fish to earn money. Spend it on longer nets, underwater guns and bullets, then dive deeper. The strangest and most dangerous animals live in the dark, in trenches that go down to 250 m.</p>
     <p><strong>How long can you survive?</strong></p>
     <button class="pill primary" id="dive">Keep exploring</button>`;
   $("close").onclick = $("dive").onclick = () => modal.close();
@@ -902,6 +973,14 @@ function panel(journal) {
     player.set(island.x, 0, z);
     moveDiver(player, 0, 1, 0);
     return island;
+  }
+  // Arrive in the middle of the deep trench, or on the mud beside it.
+  function visitDeep(depth, plain = false) {
+    travel(depth);
+    player.z = trenchMiddle(player.x, player.z) + (plain ? lipAt(player.x, 1) + 4 : 0);
+    moveDiver(player, 0, 0, 0);
+    settleDeep(school, player);
+    yaw = PI / 2;
   }
   if (journal) {
     wireFilters(modal, record);
@@ -989,6 +1068,25 @@ function panel(journal) {
         player.z = island.z + 4.6;
         moveDiver(player, 0, 0, 0);
         waitInPond(school[i], island, i === FROG);
+      } else if (isDeep(i)) {
+        visitDeep(habitatDepth(i), deepOf(i)?.plain);
+        const f = school[i];
+        // It is a few metres ahead, along the trench.
+        const { size } = f;
+        f.position.set(player.x + 2.6 + 1.1 * size, player.y - 0.1, player.z - 0.3);
+        if (isGrounded(i)) {
+          const { plain, stand } = deepOf(i);
+          const ground = plain ? plainHeight : floorHeight;
+          f.position.y = ground(f.position.x, f.position.z) + stand * size;
+          f.rest = 8;
+        }
+        f.home.copy(f.position);
+        f.goal.copy(f.position);
+        f.goal.z -= 3;
+        f.heading = 0.35 - PI / 2;
+        f.stroll = null;
+        f.arrival = 1;
+        f.decision = 3;
       } else travel(depthNow(i, day === 3 && !park));
       const f = school[i];
       if (i === SHARKSUCKER) {
@@ -998,6 +1096,7 @@ function panel(journal) {
       if (isPredator(i) || hazards[i]) f.unlock = 0;
       if (
         i >= FIRST_NEW &&
+        !isDeep(i) &&
         !f.host &&
         !shellfish(i) &&
         !isCrab(i) &&
@@ -1041,6 +1140,11 @@ function panel(journal) {
   } else {
     $("reef").onclick = () => travel(6.2);
     $("trench").onclick = () => travel(31);
+    $("deep").onclick = () => {
+      visitDeep(MUD_DEPTH - 1);
+      pitch = -0.6;
+      toast("Deep trench · Dive down to 250 m", 3);
+    };
     $("island").onclick = () => visitIsland();
     $("seagrass").onclick = () => visitHabitat(nearestMeadow(player.x, player.z));
     $("kelp").onclick = () => visitHabitat(nearestForest(player.x, player.z), true);
@@ -1292,6 +1396,7 @@ function fireGun(dt) {
 function castLimit(ray, range) {
   return Math.min(
     boulders.netLimit(player, ray, range),
+    deepLimit(player, ray, range),
     islandLimit(player, ray, range),
   );
 }
@@ -1443,6 +1548,9 @@ function respawn(f) {
     f.position.copy(f.home);
     f.hop = null;
     f.clap = 0;
+  } else if (isDeep(f.i)) {
+    f.position.x = Infinity;
+    stayNear(f, player);
   } else placeAhead(f, player, yaw);
   f.panic = 0;
 }
@@ -1574,6 +1682,7 @@ function leaveForm(died = false) {
       } else if (
         way === "swim" &&
         ![STONEFISH, MORAY, OCTOPUS, RAY, FROGFISH].includes(f.i) &&
+        !isDeep(f.i) &&
         !isCrab(f.i) &&
         f.i !== MANTIS &&
         !isPartner(f.i) &&
@@ -1989,9 +2098,20 @@ function radar() {
   ctx.arc(0, 0, 146, 0, 2 * PI);
   ctx.clip();
   ctx.rotate(-yaw);
-  ctx.strokeStyle = "#ffda77";
   ctx.lineWidth = 4;
-  for (const c of nearbyOpenings(player.x, player.z)) {
+  // Below 50 m, blue lines show the edges of the deep trenches. Near the bottom
+  // they matter more than the yellow outlines of the way back up.
+  const bottom = player.y < MUD_Y + 20;
+  ctx.strokeStyle = "#4db2ff";
+  if (player.y < -50)
+    for (const edge of trenchEdges(player.x, player.z, LINE_METRES + 4)) {
+      ctx.beginPath();
+      for (const [x, z] of edge)
+        ctx.lineTo((x - player.x) * RADAR_SCALE, (z - player.z) * RADAR_SCALE);
+      ctx.stroke();
+    }
+  ctx.strokeStyle = "#ffda77";
+  for (const c of bottom ? [] : nearbyOpenings(player.x, player.z)) {
     if (axisDistance(c, player.x, player.z) > LINE_METRES) continue;
     const x = (c.x - player.x) * RADAR_SCALE,
       z = (c.z - player.z) * RADAR_SCALE;
@@ -2168,6 +2288,12 @@ function wildlife(inspect, dt, still) {
       a.visible = false;
       return;
     }
+    // Nobody near the reef can see the deep trenches.
+    const deepHere = isDeep(f.i) && !park && !inspect;
+    if (deepHere && !seesDeep(player) && !(i === target && stage === "capture")) {
+      a.visible = false;
+      return;
+    }
     const shoreVisible = above || (f.i === HORSESHOE_CRAB && nearShore);
     if (f.meal && !inspect) {
       if (f.dig) leaveSand(f);
@@ -2287,6 +2413,7 @@ function wildlife(inspect, dt, still) {
     f.trek =
       !park && !inspect && !caught && tracked !== i && !f.held && !f.unlock &&
       riseAndSink(f, day === 3, dt, player, a.visible, !!form);
+    if (deepHere && !caught && tracked !== i) stayNear(f, player);
     const ready = !f.unlock || travelDistance >= f.unlock;
     if (ready && f.unlock) {
       if (f.i === STONEFISH) {
@@ -2492,6 +2619,10 @@ function wildlife(inspect, dt, still) {
           if (!canHunt || !hunt(f, school, dt))
             moveFish(f, dt, player, yaw, swimSpeed, park || !!form, swimView);
         } else if (f.i === STONEFISH) restOnSand(f, player, yaw);
+        else if (isGrounded(f.i)) {
+          moveOnMud(f, dt, eyes(f), park);
+          a.userData.walk.value = clamp(8 * f.speed, 0, 1);
+        }
         else if (hazards[f.i]) {
           if (!f.trek) moveFish(f, dt, player, yaw, swimSpeed, true, swimView);
         } else if (shellfish(f.i)) {
@@ -2554,6 +2685,7 @@ function wildlife(inspect, dt, still) {
               swimInSchool(f, school[f.leader], t, dt, player, swimSpeed, park || !!form);
             else if (!f.trek && !hunting)
               moveFish(f, dt, player, yaw, swimSpeed, park || !!form, swimView);
+            if (deepHere) keepInTrench(f);
           }
         }
       }
@@ -2660,7 +2792,7 @@ function wildlife(inspect, dt, still) {
         a.position.x -= 0.225 * a.scale.x;
         a.rotation.set(1.04, spin * 0.52, 0.04, "XYZ");
       }
-      if (a.userData.soft) a.rotation.set(0.24, spin + 0.55, 0);
+      if (a.userData.soft) a.rotation.set(a.userData.tilt ?? 0.24, spin + 0.55, 0);
       if (f.i === HORSESHOE_CRAB) a.rotation.x = 0.65;
       if (f.i === MANTIS) {
         a.rotation.set(.43, spin + .45, 0);
@@ -3178,6 +3310,7 @@ function loop(now) {
     a.userData.phase.value += dt * a.userData.speed.value;
   // Inside a nest, the eyes are below the player's place in the reef.
   if (player.sunk && !inspect) camera.position.y -= player.sunk;
-  renderer.render(scene, camera);
+  drawScene();
+  prepareDeep();
 }
 requestAnimationFrame(loop);

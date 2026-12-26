@@ -4,6 +4,7 @@ import { BARRACUDA, BITE, VIPERFISH } from "../animals/predators.js";
 const places = {
   reef: "Azure Atoll",
   trench: "Midnight Trench",
+  deep: "Deep trench",
   island: "Nearest island",
   seagrass: "Seagrass plain",
   kelp: "Kelp forest",
@@ -63,6 +64,7 @@ const guide = (range) => ({
       <li><i style="background:#ffb553"></i>Hurts you when you touch it</li>
       <li><i style="background:#ff705f"></i>Bites: shark, barracuda or viperfish</li>
       <li><i class="ring"></i>Cave. A long outline is a trench</li>
+      <li><i class="line"></i>Edge of a deep trench, below 50 m</li>
       <li><i class="square"></i>Kelp forest</li>
     </ul>`,
   "Catching animals": [
@@ -87,6 +89,7 @@ const guide = (range) => ({
   "Going deeper": [
     "Swim inside a cave or trench outline and go down through the rock.",
     "Look for glowing fish in the Abyss, down to 100 m.",
+    "At 100 m you reach a plain of mud. Follow the blue lines on the radar to the deep trench, which goes down to 250 m.",
     "Below 50 m, watch out for bluntnose sixgill sharks.",
     "Come back up through any opening.",
     "At night, deep-water fish swim up. Those from the slope and trench reach the reef. By day they go back down.",

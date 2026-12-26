@@ -147,6 +147,11 @@ dialog.settings {
 .legend .ring {
   border: 2.5px solid #ffda77;
 }
+.legend .line {
+  height: 3px;
+  border-radius: 2px;
+  background: #4db2ff;
+}
 .legend .square {
   border-radius: 3px;
   background: #2fc94f;

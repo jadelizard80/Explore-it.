@@ -1,23 +1,25 @@
 import { MathUtils, Vector3 } from "three";
-import { DOLPHIN, HUMPBACK } from "../data/catalog.js";
+import { DOLPHIN, HUMPBACK, WHALE_SHARK } from "../data/catalog.js";
 import { balance } from "../config/balance.js";
 import { localBoulder, SAND_Y } from "../world/caves.js";
 import { nearestIsland, REACH } from "../world/islands.js";
 
-// Dolphins and whales swim in from the haze, pass the diver and leave again.
+// Dolphins, whales and whale sharks swim in from the haze, pass the diver and leave again.
 // The pod follows one moving point, and each animal keeps a place around it.
 const { clamp, damp, randFloat } = MathUtils;
 const { sin, cos, atan2, hypot, PI } = Math;
 const ARRIVE = 36, // Hidden by the haze.
   LEAVE = 52;
 
-export const isWhale = (i) => i === HUMPBACK;
-export const inPod = (i) => i === DOLPHIN || i === HUMPBACK;
+// As big as a whale. The whale shark is a fish, but it moves like one of them.
+export const isWhale = (i) => i === HUMPBACK || i === WHALE_SHARK;
+export const inPod = (i) => i === DOLPHIN || isWhale(i);
 
 export function createPods(school) {
   return [
     [DOLPHIN, balance.dolphins],
     [HUMPBACK, balance.whales],
+    [WHALE_SHARK, balance.whaleSharks],
   ].map(([id, style]) => ({
     id,
     style,
@@ -56,6 +58,7 @@ function level(pod, n) {
 }
 // Blow once per climb, as soon as the blowhole is out of the water.
 function breathe(pod, f, n, onBlow) {
+  if (!pod.style.spout) return; // Fish breathe water.
   const turn = airTurn(pod, n);
   if (turn < 0.1) f.blown = false;
   if (f.blown || turn < 0.8 || f.position.y < -pod.style.rise - 0.25) return;

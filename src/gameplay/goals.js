@@ -8,6 +8,7 @@ import {
   TADPOLE,
   isAshore,
   isBird,
+  deepOf,
   shellfish,
   species,
   zones,
@@ -36,6 +37,7 @@ export const goalFish = species
       id !== HORSESHOE_CRAB &&
       id !== FROG &&
       id !== TADPOLE &&
+      (deepOf(id)?.kind ?? "fish") === "fish" &&
       (!isBird(id) || balance.islands.birdGoals),
   );
 // Barnacles are crustaceans, but horseshoe crabs are not.
@@ -44,9 +46,10 @@ export const isCrustacean = (id) =>
   shellfish(id) ||
   isPistolShrimp(id) ||
   id === MANTIS ||
-  id === BARNACLE;
+  id === BARNACLE ||
+  deepOf(id)?.kind === "crustacean";
 export const isMollusk = (id) =>
-  isBivalve(id) || isSnail(id) || id === OCTOPUS;
+  isBivalve(id) || isSnail(id) || id === OCTOPUS || deepOf(id)?.kind === "mollusk";
 // Net goals can also ask for these.
 export const goalInvertebrates = species
   .map((_, id) => id)

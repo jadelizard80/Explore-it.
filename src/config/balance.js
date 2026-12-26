@@ -3,6 +3,9 @@ export const URCHIN = 99, PISTOL = 100, WATCHMAN = 101, MANTIS = 102;
 export const TIGER_PISTOL = 103, YELLOW_WATCHMAN = 104;
 export const MOON = 105, CRYSTAL = 106, BOX = 107, MANOWAR = 108;
 export const SHARKSUCKER = 109, WHALESUCKER = 110;
+// The whale shark, then the animals of data/deepLife.js in their own order.
+export const WHALE_SHARK = 111, FIRST_DEEP = 112;
+export const BARRELEYE = 112, DUMBO = 113;
 export const isPistolShrimp = id => id === PISTOL || id === TIGER_PISTOL;
 export const GOLDEN_KOI = 1;
 export const HORSESHOE_CRAB = 91;
@@ -66,6 +69,7 @@ export const balance = {
     [SAILFISH]: 30,
     [DOLPHIN]: 30,
     [HUMPBACK]: Infinity,
+    [WHALE_SHARK]: Infinity,
   },
   nets: [
     {
@@ -204,6 +208,28 @@ export const balance = {
     every: [150, 250],
     circle: [15, 35],
   },
+
+  // Whale sharks visit in the same way, but they breathe water. They only climb
+  // near the surface to feed.
+  whaleSharks: {
+    perPod: [1, 1],
+    size: 9,
+    depth: 4.2,
+    rise: 1.2,
+    breath: 34,
+    speed: 1.2,
+    dash: 2.4,
+    turn: 0.24,
+    gap: 6,
+    keepAway: 7.5,
+    reach: 3.5,
+    first: [60, 130],
+    every: [140, 260],
+    circle: [20, 40],
+  },
+
+  // Black dragonfish in the deep trench. data/deepLife.js has the other animals.
+  deep: { dragonfish: 2 },
 
   // Suckerfish ride on each new shark or whale with a chance of "chance".
   // "shark" and "whale" give how many hold on. They slide to another place
@@ -361,6 +387,7 @@ export const balance = {
       [SAILFISH]: 80,
       [DOLPHIN]: 60,
       [HUMPBACK]: 240,
+      [WHALE_SHARK]: 240, // The same as the whale.
       [URCHIN]: 10,
       [MANTIS]: 18,
       [MANOWAR]: 20,

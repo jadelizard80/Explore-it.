@@ -32,6 +32,9 @@ try {
       const { makeDolphin, makeHumpback } = await import("/src/models/cetaceanModels.js");
       const { SHARKSUCKER, WHALESUCKER } = await import("/src/config/balance.js");
       const { makeSucker } = await import("/src/models/suckerModel.js");
+      const { WHALE_SHARK, FIRST_DEEP } = await import("/src/config/balance.js");
+      const { makeDeep, makeWhaleShark, pictureTurn } = await import("/src/models/deepModels.js");
+      const { deepLife } = await import("/src/data/deepLife.js");
       const { crustacean } = await import("/src/models/crustaceans.js");
       const {
         LOBSTER,
@@ -134,7 +137,7 @@ try {
         makeFlyingfish,
         makeHorseshoeCrab,
       } = await import("/src/models/softModels.js");
-      for (const [i, make, turn] of [
+      for (const [i, make, turn, tilt] of [
         ...jellies.map(({id}) => [id, () => makeJelly(id), 0.28]),
         [MANTIS, makeMantis, 0.36],
         [PISTOL, makePistol, 0.16],
@@ -144,6 +147,8 @@ try {
         [SAILFISH, makeSailfish, 0.14],
         [DOLPHIN, makeDolphin, 0.35],
         [HUMPBACK, makeHumpback, 0.45],
+        [WHALE_SHARK, makeWhaleShark, ...pictureTurn(WHALE_SHARK)],
+        ...deepLife.map((_, k) => [FIRST_DEEP + k, () => makeDeep(FIRST_DEEP + k), ...pictureTurn(FIRST_DEEP + k)]),
         [SHARKSUCKER, () => makeSucker(SHARKSUCKER), 0.3],
         [WHALESUCKER, () => makeSucker(WHALESUCKER), 0.3],
         [PERIWINKLE, () => makeSnail(PERIWINKLE), -0.4],
@@ -158,9 +163,10 @@ try {
         if (!wanted(i)) continue;
         const model = make(0);
         model.userData.setWings?.(1);
+        if (tilt !== undefined) model.userData.phase.value = 0;
         if(isPistolShrimp(i)) model.userData.animate(0, {});
         model.rotation.set(
-          isCrab(i) || i === HORSESHOE_CRAB || isPistolShrimp(i) ? 0.8 : 0.25,
+          tilt ?? (isCrab(i) || i === HORSESHOE_CRAB || isPistolShrimp(i) ? 0.8 : 0.25),
           turn,
           0,
         );
@@ -168,7 +174,7 @@ try {
         const box = new T.Box3().setFromObject(model, true);
         const center = box.getCenter(new T.Vector3()),
           size = box.getSize(new T.Vector3());
-        square.right = square.top = Math.max(size.x, size.y) * 0.54;
+        square.right = square.top = Math.max(size.x, size.y) * (tilt === undefined ? 0.54 : 0.57);
         square.left = square.bottom = -square.right;
         square.updateProjectionMatrix();
         square.position.set(center.x, center.y, center.z + 3);

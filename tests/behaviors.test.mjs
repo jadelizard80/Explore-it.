@@ -150,7 +150,7 @@ test("Trenches allow lengthwise swimming, block side walls and round off at both
     assert.ok(p.y > -8);
   }
 });
-test("The dive limit is 100 m and the diver can still rise", () => {
+test("The mud stops the diver at 100 m and the diver can still rise", () => {
   const p = new Vector3(0, -6.2, -10);
   moveDiver(p, 0, -130, 0);
   assert.equal(p.y, -100);
@@ -211,7 +211,7 @@ import {
 import { existsSync } from "node:fs";
 import shapesData from "../src/data/fishShapes.json" with { type: "json" };
 test("All additions have a unique catch record, image and real movement profile", () => {
-  assert.equal(species.length, 111);
+  assert.equal(species.length, 136);
   assert.equal(species[HORSESHOE_CRAB][1], "Limulus polyphemus");
   assert.equal(species[CRAB][0], "Reef Crab");
   assert.equal(new Set(species.map((s) => s[1])).size, species.length);
@@ -945,8 +945,8 @@ test("Starfish creep 3 cm per minute while both brittle stars row faster on the 
 
 import { goalFish, pickGoal } from "../src/gameplay/goals.js";
 test("Fish goals pick a different catchable fish and exclude invertebrates", () => {
-  assert.equal(goalFish.filter((id) => !isBird(id)).length, 76);
-  assert.equal(goalFish.length, 76 + birds.length);
+  assert.equal(goalFish.filter((id) => !isBird(id)).length, 93);
+  assert.equal(goalFish.length, 93 + birds.length);
   for (const id of [
     CRAB,
     LOBSTER,
@@ -2087,13 +2087,16 @@ test("Frogfish crawl and turn on real coral without drifting into open water", (
   }
 });
 
-import { DOLPHIN, HUMPBACK, isCatchable } from "../src/data/catalog.js";
+import { DOLPHIN, HUMPBACK, WHALE_SHARK, isCatchable } from "../src/data/catalog.js";
 import { createPods, movePods, whaleContact } from "../src/animals/pods.js";
 import { localBoulder as rockNear } from "../src/world/caves.js";
 
-test("Dolphin pods and whales visit, keep clear of the diver and rocks, and leave", () => {
-  for (const id of [DOLPHIN, HUMPBACK]) {
-    const style = id === DOLPHIN ? balance.dolphins : balance.whales;
+test("Dolphins, whales and whale sharks visit, keep clear of the diver and rocks, and leave", () => {
+  for (const [id, style] of [
+    [DOLPHIN, balance.dolphins],
+    [HUMPBACK, balance.whales],
+    [WHALE_SHARK, balance.whaleSharks],
+  ]) {
     let visits = 0;
     for (let run = 0; run < 6; run++) {
       const pods = createPods(wholeSchool()).filter((p) => p.id === id);
@@ -2117,7 +2120,7 @@ test("Dolphin pods and whales visit, keep clear of the diver and rocks, and leav
             assert.ok(before[k].distanceTo(f.position) < 0.45, "No jumps");
             assert.ok(y <= -style.rise && y > SAND_Y + 1);
             const rock = rockNear(x, z);
-            if (rock && id === HUMPBACK)
+            if (rock && id !== DOLPHIN)
               assert.ok(Math.hypot(x - rock.x, z - rock.z) > rock.radius + 1.1);
             near = Math.min(near, f.position.distanceTo(player));
           });
@@ -2984,7 +2987,7 @@ import { depthNow, riseAndSink, risesAtNight, settleNight } from "../src/animals
 import { habitatDepth as usualDepth, BLOBFISH as BLOB } from "../src/data/catalog.js";
 import { PASSAGE as SHAFT, caveDistance as fromOpening, SAND_Y as SAND, CEILING_Y as ROCK } from "../src/world/caves.js";
 
-const RISER = 42, OARFISH = 7, DRAGONFISH = 64;
+const RISER = 42, OARFISH = 7, GULPER = 65;
 function deepFish(id, x, z) {
   const f = createSwimmer([x, -usualDepth(id), z, 0.5], id);
   f.usualY = f.home.y;
@@ -3010,7 +3013,7 @@ test("Deep fish live higher at night, but reef fish and blobfish stay", () => {
     assert.ok(depthNow(id, true) >= 3.5 && depthNow(id, true) <= 7);
     assert.equal(depthNow(id, false), usualDepth(id));
   }
-  assert.ok(Math.abs(depthNow(DRAGONFISH, true) - 0.4 * usualDepth(DRAGONFISH)) < 0.01);
+  assert.ok(Math.abs(depthNow(GULPER, true) - 0.4 * usualDepth(GULPER)) < 0.01);
   for (const id of [0, BARRACUDA, BLOB]) {
     assert.ok(!risesAtNight(id));
     assert.equal(depthNow(id, true), usualDepth(id));
@@ -3034,13 +3037,13 @@ test("Fish in sight swim up through an opening at night and back down by day", (
 });
 
 test("A fish turns around when the day changes during its trip", () => {
-  const f = deepFish(DRAGONFISH, 0, 0);
+  const f = deepFish(GULPER, 0, 0);
   const near = new Vector3(0, -90, 8);
   for (let i = 0; i < 30 * 16; i++) f.trek = riseAndSink(f, true, 1 / 30, near, true);
-  assert.ok(f.position.y > -usualDepth(DRAGONFISH) + 3);
+  assert.ok(f.position.y > -usualDepth(GULPER) + 3);
   near.copy(f.position).z += 8;
   travelLevels(f, false, near);
-  assert.ok(Math.abs(f.position.y + usualDepth(DRAGONFISH)) < 0.35);
+  assert.ok(Math.abs(f.position.y + usualDepth(GULPER)) < 0.35);
 });
 
 test("Fish that nobody sees come out of an opening near a diver on the reef", () => {
@@ -3057,9 +3060,9 @@ test("Fish that nobody sees come out of an opening near a diver on the reef", ()
 });
 
 test("A dive that starts at night has every deep fish in place", () => {
-  const school = [deepFish(RISER, 0, 0), deepFish(DRAGONFISH, 0, 0), createSwimmer([0, -6, 0, 1], 0)];
+  const school = [deepFish(RISER, 0, 0), deepFish(GULPER, 0, 0), createSwimmer([0, -6, 0, 1], 0)];
   settleNight(school);
-  assert.deepEqual(school.map((f) => f.position.y), [-depthNow(RISER, true), -depthNow(DRAGONFISH, true), -6]);
+  assert.deepEqual(school.map((f) => f.position.y), [-depthNow(RISER, true), -depthNow(GULPER, true), -6]);
   const still = school[0].position.clone();
   assert.ok(!riseAndSink(school[0], true, 1, new Vector3(0, -6, 5), true));
   assert.ok(school[0].position.equals(still));

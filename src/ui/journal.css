@@ -24,6 +24,10 @@
   --zone: #ff5fa8;
   --water: #250f30;
 }
+.zone-deep-trench {
+  --zone: #ff7a59;
+  --water: #0b0a14;
+}
 .chip:not([class*="zone-"]) {
   --zone: #cfe6e6;
 }

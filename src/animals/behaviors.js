@@ -5,9 +5,11 @@ import { SHARK_LIMIT } from "./sharkDepth.js";
 import { barnacles, bivalves } from "../data/bivalves.js";
 import { stars } from "./stars.js";
 import { balance } from "../config/balance.js";
-import { SAND_Y, MAX_DEPTH, CEILING_Y } from "../world/caves.js";
+import { SAND_Y, CEILING_Y } from "../world/caves.js";
+import { MAX_DEPTH, MUD_DEPTH } from "../world/deepTrench.js";
 import { newFish, RAY, OCTOPUS, STONEFISH } from "../gameplay/hazards.js";
 import { abyss } from "../data/abyss.js";
+import { deepLife } from "../data/deepLife.js";
 import { additions, styles } from "../data/fishGuide.js";
 import { LINE_METRES } from "../gameplay/line.js";
 import { LOBSTER } from "../data/catalog.js";
@@ -72,6 +74,8 @@ traits.push(
   [0.34, 4, 0.5, 1], // Yellow watchman goby
   ...jellies.map(() => [0.15, 1, 1.2, 0.45]),
   ...suckers.map((s) => s.movement),
+  [balance.whaleSharks.speed, balance.whaleSharks.turn, 10, 0.9], // Whale shark
+  ...deepLife.map((f) => f.movement),
 );
 export function createSwimmer([x, y, z, size], i) {
   const [cruise, turn, range, power, fastEscape = false] = traits[i];
@@ -121,11 +125,13 @@ export function changeDepth(f, dt, roll = Math.random, sample = Math.random) {
   f.depthDelay = (f.depthDelay ?? random(15, 50)) - dt;
   if (f.depthDelay > 0) return;
   const shallow = usual >= SAND_Y;
-  let floor = shallow ? SAND_Y + 0.35 : -MAX_DEPTH + 0.35;
-  let ceiling = shallow ? -0.7 : CEILING_Y - 0.35;
+  // Fish of the deep trenches never leave them.
+  const trench = usual < -MUD_DEPTH;
+  let floor = shallow ? SAND_Y + 0.35 : -(trench ? MAX_DEPTH : MUD_DEPTH) + 0.35;
+  let ceiling = shallow ? -0.7 : trench ? -MUD_DEPTH - 2 : CEILING_Y - 0.35;
   if (f.sixgill) {
     ceiling = -SHARK_LIMIT - 1;
-    floor = -MAX_DEPTH + 1;
+    floor = -MUD_DEPTH + 1;
   } else if (f.sixgill === false && !shallow) floor = -SHARK_LIMIT + 1;
   const up = ceiling - usual,
     down = usual - floor;

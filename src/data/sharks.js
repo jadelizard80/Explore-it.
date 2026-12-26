@@ -1,4 +1,4 @@
-import { MAX_DEPTH } from "../world/caves.js";
+import { MUD_DEPTH } from "../world/deepTrench.js";
 import { SHARK_LIMIT, SIXGILL } from "../animals/sharkDepth.js";
 import { CRAB, depths, isCatchable, species, zones } from "./catalog.js";
 
@@ -32,7 +32,7 @@ export const sharks = {
     image: "sixgill",
     zone: "Abyss",
     depth: 58,
-    where: SHARK_LIMIT + "–" + MAX_DEPTH + " m",
+    where: SHARK_LIMIT + "–" + MUD_DEPTH + " m",
   },
 };
 export const isShark = (id) => Object.hasOwn(sharks, id);

@@ -6,9 +6,13 @@ import { birds } from "../animals/birds.js";
 import { pondSpecies } from "../animals/pondLife.js";
 import { blobfish } from "../animals/blobfish.js";
 import { flyingFish } from "./flyingFish.js";
+import { deepLife, whaleShark } from "./deepLife.js";
+import { MUD_DEPTH } from "../world/deepTrench.js";
 import { blueCrab, horseshoeCrab } from "../animals/shoreCrabs.js";
 import {
   balance,
+  FIRST_DEEP,
+  WHALE_SHARK,
   DOLPHIN,
   GOLDEN_KOI,
   HORSESHOE_CRAB,
@@ -122,6 +126,7 @@ export const depths = {
   Slope: 15,
   Trench: 31,
   Abyss: 75,
+  "Deep trench": 200,
   Island: 0,
 };
 for (const [name, latin, habitat, length, grams, zone, , rarity] of additions) {
@@ -176,6 +181,8 @@ export function additionalSpawns() {
       [23.7, -7.96, 6.84, 0.62],
       ...jellies.map(j => j.spawn),
       ...suckers.map((s) => s.spawn),
+      [8, -balance.whaleSharks.depth, -20, balance.whaleSharks.size],
+      ...deepLife.map((f) => [0, -f.depth, -45, f.size]),
     ]);
 }
 
@@ -217,9 +224,9 @@ export function isLobster(i) {
 }
 
 export const FIRST_ABYSS = species.length;
-for (const { entry } of abyss) {
+for (const { entry, depth } of abyss) {
   species.push(entry);
-  zones.push("Abyss");
+  zones.push(depth > MUD_DEPTH ? "Deep trench" : "Abyss");
 }
 for (const f of newFish) {
   species.push(f.entry);
@@ -270,7 +277,7 @@ species.push([
   5,
 ]);
 zones.push("Reef");
-export { DOLPHIN, HUMPBACK, SAILFISH };
+export { DOLPHIN, HUMPBACK, SAILFISH, WHALE_SHARK };
 species.push([
   "Sailfish",
   "Istiophorus platypterus",
@@ -352,6 +359,16 @@ for (const { entry } of suckers) {
   species.push(entry);
   zones.push("Open water");
 }
+species.push(whaleShark.entry);
+zones.push("Open water");
+for (const { entry } of deepLife) {
+  species.push(entry);
+  zones.push("Deep trench");
+}
+// What is special about an animal of the deep trenches, or undefined.
+export const deepOf = (id) => deepLife[id - FIRST_DEEP];
+// These live below the mud plain or on it.
+export const isDeep = (id) => zones[id] === "Deep trench";
 // Species that some net can hold. Only these count towards the journal.
 export const isCatchable = (id) => balance.minimumNetRange[id] !== Infinity;
 export const YELLOWFIN = species.findIndex(([name]) => name === "Yellowfin Tuna");
@@ -375,6 +392,8 @@ export function habitatDepth(id) {
   if (id === SAILFISH) return balance.sailfish.depth;
   if (id === DOLPHIN) return balance.dolphins.depth;
   if (id === HUMPBACK) return balance.whales.depth;
+  if (id === WHALE_SHARK) return balance.whaleSharks.depth;
+  if (deepOf(id)) return deepOf(id).depth;
   const sucker = suckers.find((s) => s.id === id);
   if (sucker) return -sucker.spawn[1];
   if (id === BLOBFISH) return blobfish.depth;

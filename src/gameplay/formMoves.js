@@ -1,7 +1,8 @@
 import { MathUtils } from "three";
 import { isBottomInvertebrate } from "../data/bivalves.js";
-import { FROG, isBird, isPondAnimal } from "../data/catalog.js";
+import { FROG, deepOf, isBird, isPondAnimal } from "../data/catalog.js";
 import { isPartner } from "../animals/burrowPairs.js";
+import { overTrench } from "../world/deepTrench.js";
 import { CEILING_Y, MOUTH, PASSAGE, SAND_Y, caveDistance, moveDiver } from "../world/caves.js";
 import { LANE, SQUASH, rings, wornRim } from "../world/burrowShape.js";
 import {
@@ -31,7 +32,8 @@ export function wayOf(f) {
   if (f.i === FROG) return "hop";
   if (isPondAnimal(f.i)) return "pond";
   if (f.shore) return "shore";
-  return isBottomInvertebrate(f.i) ? "crawl" : "swim";
+  const deep = deepOf(f.i);
+  return isBottomInvertebrate(f.i) || (deep?.ground && deep.kind !== "fish") ? "crawl" : "swim";
 }
 // These follow the ground, so looking up or down does not slow them.
 export const isLevel = (way) => way === "crawl" || way === "shore";
@@ -53,13 +55,18 @@ export function moveAs(way, p, step, dt, body, dens = []) {
     const low = SAND_Y + body;
     if (p.y < low && p.y > SAND_Y - 1 && caveDistance(p.x, p.z) > PASSAGE)
       p.y = low;
-    const { x, z } = p;
+    const { x, y: startY, z } = p;
     moveDiver(p, step.x, way === "crawl" ? -FALL * dt : step.y, step.z, body);
-    // One that cannot swim stays away from the edge of a cave.
-    if (way === "crawl" && caveDistance(p.x, p.z) < MOUTH && p.y > CEILING_Y && p.y < SAND_Y + 1) {
+    // One that cannot swim stays away from the edge of a cave or a deep trench.
+    const { y } = p;
+    const edge =
+      y > CEILING_Y
+        ? caveDistance(p.x, p.z) < MOUTH && y < SAND_Y + 1
+        : overTrench(p.x, p.z) && !overTrench(x, z);
+    if (way === "crawl" && edge) {
       p.x = x;
       p.z = z;
-      p.y = Math.max(p.y, low);
+      p.y = y > CEILING_Y ? Math.max(y, low) : startY;
     }
     // Sea animals cannot leave the water.
     p.y = Math.min(p.y, -0.4);

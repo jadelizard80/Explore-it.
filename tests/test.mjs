@@ -64,7 +64,8 @@ try {
   await p.keyboard.up("w");
   assert.match(await sting.jsonValue(), /Stonefish.*60 HP/);
   await wait(600);
-  assert.equal(await p.innerText("#hp"), "42");
+  // Touching it does not hurt again. The venom may already have ticked.
+  assert.match(await p.innerText("#hp"), /^(42|38|34)$/);
   assert.match(
     await p.innerText("#warning"),
     /Reef Stonefish sting · −4 HP\/s · \d s left/,
@@ -88,11 +89,17 @@ try {
     [36, "White-spotted Pufferfish"],
     [42, "Red Lionfish"],
   ]) {
-    await p.click('[data-id="' + id + '"]');
-    await p.click("#teleport");
-    await p.waitForSelector("#tag");
-    await p.keyboard.press("Space");
-    await p.waitForSelector("#examine", { timeout: 10000 });
+    // Another animal can swim into the net's path, so try again if it does.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await p.click('[data-id="' + id + '"]');
+      await p.click("#teleport");
+      await p.waitForSelector("#tag");
+      await p.keyboard.press("Space");
+      await p.waitForSelector("#examine", { timeout: 10000 });
+      if ((await p.innerText("#examine h1")) === name) break;
+      await p.click("#release");
+      await p.click("#book");
+    }
     assert.equal(await p.innerText("#examine h1"), name);
     await snap("hazard-" + id);
     await p.click("#release");
@@ -112,10 +119,13 @@ try {
   await p.click("#teleport");
   await p.waitForSelector("#warning");
   assert.match(await p.innerText("#warning"), /Barracuda.*20 HP per bite/);
-  await p.waitForFunction(
-    () => document.querySelector("#hp").textContent === "82",
+  // Read the warning together with the health, before the next charge starts.
+  const bitten = await p.waitForFunction(
+    () =>
+      document.querySelector("#hp").textContent === "82" &&
+      document.querySelector("#warning").textContent,
   );
-  assert.match(await p.innerText("#warning"), /Circling/);
+  assert.match(await bitten.jsonValue(), /Circling/);
   // Nobody heals between the bites of an attack.
   const nextBite = p.evaluate(
     () =>
@@ -124,13 +134,14 @@ try {
         new MutationObserver((_, observer) => {
           if (hp.textContent === "82") return;
           observer.disconnect();
-          resolve(hp.textContent);
+          resolve([hp.textContent, document.querySelector("#warning").textContent]);
         }).observe(hp, { childList: true, characterData: true, subtree: true });
       }),
   );
   await snap("barracuda-80");
-  assert.equal(await nextBite, "62");
-  assert.match(await p.innerText("#warning"), /Circling/);
+  const [health, warning] = await nextBite;
+  assert.equal(health, "62");
+  assert.match(warning, /Circling/);
   await p.click("#goal-net");
   const activeGoal = await p.innerText("#goal strong");
   const progress = () =>
@@ -230,7 +241,7 @@ try {
   await p.waitForFunction(
     () => document.querySelector("#depth").textContent === "100.0",
   );
-  assert.equal(await p.innerText("#place"), "Abyss");
+  assert.equal(await p.innerText("#place"), "Mud plain");
   await snap("abyss");
   levels.push(await waterBrightness());
   console.log("Water brightness from trench to abyss", levels);
@@ -238,20 +249,20 @@ try {
     levels.every((v, i) => !i || v < levels[i - 1]),
     "Water darkens throughout the descent",
   );
-  // Look down at a dragonfish 4.8 m below us, in the old fade range.
-  await p.mouse.wheel(0, -600);
+  // Look down at a gulper eel about 4 m below us, in the old fade range.
+  await p.mouse.wheel(0, -1400);
   await p.waitForFunction(
-    () => document.querySelector("#depth").textContent === "92.2",
+    () => document.querySelector("#depth").textContent === "81.8",
   );
   await p.mouse.move(640, 460);
   await p.mouse.down();
   await p.mouse.move(640, 200);
   await p.mouse.up();
-  await snap("dragonfish-angle");
+  await snap("gulper-angle");
   const solid = await p.evaluate(async () => {
     const { scene } = await import("/src/world/ocean.js");
     const fish = scene.children.filter(
-      (a) => a.visible && a.userData.mat?.map?.image?.src?.endsWith("/64.webp"),
+      (a) => a.visible && a.userData.mat?.map?.image?.src?.endsWith("/65.webp"),
     );
     return (
       fish.length > 0 &&
@@ -266,7 +277,7 @@ try {
   });
   assert.ok(
     solid,
-    "Visible dragonfish must stay opaque near the habitat boundary",
+    "Visible gulper eels must stay opaque near the habitat boundary",
   );
   await p.mouse.wheel(0, -9000);
   await p.waitForFunction(() =>
@@ -349,7 +360,7 @@ try {
   await p.keyboard.up("Shift");
   await snap("shoal");
   await p.click("#book");
-  assert.equal(await p.locator("#entries .item").count(), 111);
+  assert.equal(await p.locator("#entries .item").count(), 138);
   for (const [id, name] of [
     [24, "Great Barracuda"],
     [62, "Viperfish"],
@@ -365,9 +376,10 @@ try {
     await p.click("#release");
     await p.click("#book");
   }
-  // Both sharks have a page of their own, and so has the fish that rides on them.
+  // Both sharks have a page of their own, and so have the whale shark and the
+  // fish that rides on sharks.
   await p.fill("#searchFish", "Shark");
-  assert.equal(await p.locator("#entries .item:visible").count(), 3);
+  assert.equal(await p.locator("#entries .item:visible").count(), 4);
   assert.ok(await p.locator('[data-id="109"]').isVisible());
   for (const [id, name, depth] of [
     ["shark", "Blacktip Reef Shark", "6.2"],
@@ -392,10 +404,12 @@ try {
   await p.fill("#searchFish", "");
   await p.click('[data-area="Abyss"]');
   assert.equal(await p.locator("#entries .item:visible").count(), 7);
+  await p.click('[data-area="Deep trench"]');
+  assert.equal(await p.locator("#entries .item:visible").count(), 25);
   await p.click('[data-id="64"]');
   await p.click("#teleport");
   await p.waitForSelector("#tag");
-  assert.equal(await p.innerText("#depth"), "97.0");
+  assert.equal(await p.innerText("#depth"), "225.0");
   await snap("dragonfish");
   await p.keyboard.press("Space");
   await p.waitForSelector("#examine", { timeout: 10000 });

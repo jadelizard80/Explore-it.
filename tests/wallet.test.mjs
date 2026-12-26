@@ -177,12 +177,12 @@ test("Net goals can ask for every crustacean and mollusk, but gun goals cannot",
   const names = (test) => goalInvertebrates.filter(test).map((id) => species[id][0]).sort();
   assert.deepEqual(names(isCrustacean), [
     "Acorn Barnacle", "American Lobster", "Blue Crab", "Caribbean Spiny Lobster",
-    "Common Prawn", "Emerald Crab", "Peacock Mantis Shrimp", "Randall’s Pistol Shrimp",
+    "Common Prawn", "Emerald Crab", "Giant Isopod", "Japanese Spider Crab", "Peacock Mantis Shrimp", "Randall’s Pistol Shrimp",
     "Reef Crab", "Scarlet Skunk Cleaner Shrimp", "Tiger Pistol Shrimp",
   ]);
   assert.deepEqual(names(isMollusk), [
-    "Blue Mussel", "Common Periwinkle", "Day Octopus", "Dog Whelk", "Hard Clam",
-    "Manila Clam", "Queen Scallop",
+    "Blue Mussel", "Common Periwinkle", "Day Octopus", "Dog Whelk", "Dumbo Octopus", "Hard Clam",
+    "Manila Clam", "Queen Scallop", "Strawberry Squid", "Vampire Squid",
   ]);
   const w = createWallet(rich());
   w.buyGun("pistol");

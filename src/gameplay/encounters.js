@@ -1,5 +1,7 @@
 import { addPairs, isPartner } from "../animals/burrowPairs.js";
 import { addMantis } from "../animals/mantis.js";
+import { deepCopies, isGrounded, settleDeep } from "../animals/deepLife.js";
+import { isWhale } from "../animals/pods.js";
 import { isJelly } from "../animals/jellies.js";
 import { addBloom } from "../animals/bloom.js";
 import { addSuckers, isSucker } from "../animals/suckers.js";
@@ -13,7 +15,8 @@ import { colonize, settle } from "../animals/colonies.js";
 import { pursue, loseInterest, outOfSight, sameWater, stopHunt, isPredator, VIPERFISH } from "../animals/predators.js";
 import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
 import { ledgeFade } from "../world/shelters.js";
-import { localLedge, prawnLedge, SAND_Y, MAX_DEPTH } from "../world/caves.js";
+import { localLedge, prawnLedge, SAND_Y } from "../world/caves.js";
+import { MUD_DEPTH } from "../world/deepTrench.js";
 import { LINE_METRES } from "./line.js";
 import { GOLDEN_KOI, URCHIN, balance, HORSESHOE_CRAB } from "../config/balance.js";
 import { KOI_SIZE } from "../animals/pondLife.js";
@@ -24,6 +27,9 @@ import {
   SAILFISH,
   DOLPHIN,
   HUMPBACK,
+  WHALE_SHARK,
+  deepOf,
+  isDeep,
   SHRIMP,
   PRAWN,
   shellfish,
@@ -53,6 +59,7 @@ export const sailfishCount = MathUtils.randInt(...balance.sailfish.perSchool);
 const podSize = {
   [DOLPHIN]: MathUtils.randInt(...balance.dolphins.perPod),
   [HUMPBACK]: MathUtils.randInt(...balance.whales.perPod),
+  [WHALE_SHARK]: MathUtils.randInt(...balance.whaleSharks.perPod),
 };
 export const schoolSizes = (() => {
   const { schools, perSchool } = balance.sardines;
@@ -146,6 +153,23 @@ export function population(positions, park = false) {
       if (park) f.position.y = f.home.y = -5.2;
       continue;
     }
+    if (isDeep(i)) {
+      // The whole group lives around the diver. See deepLife.js.
+      for (let j = 0; j < deepCopies(i); j++) {
+        const member = j ? createSwimmer(positions[i], i) : f;
+        if (j) member.size *= random(0.72, 1.08);
+        const { girth } = deepOf(i) ?? {};
+        if (girth) member.girth = girth * member.size;
+        if (park) {
+          member.position.set(random(-9, 9), -6.2 + random(-1.4, 1.4), random(-15, -4));
+          member.home.copy(member.position);
+          member.goal.copy(member.position);
+        } else member.usualY = -habitatDepth(i);
+        if (isGrounded(i)) member.depthDelay = Infinity;
+        if (j) list.push(member);
+      }
+      continue;
+    }
     if (i === MANTIS || isPartner(i) || isSucker(i) || isBottomInvertebrate(i) || isPondAnimal(i) || i === HORSESHOE_CRAB)
       continue;
     if (isBird(i)) {
@@ -180,7 +204,7 @@ export function population(positions, park = false) {
         member.home.copy(member.position);
         if (j) member.size *= random(0.8, 1);
         // Bullets must hit the whole body of a whale, not only its spine.
-        if (i === HUMPBACK) member.girth = 0.09 * member.size;
+        if (isWhale(i)) member.girth = 0.09 * member.size;
         member.absent = true;
         if (j) list.push(member);
       }
@@ -339,6 +363,7 @@ export function population(positions, park = false) {
     if (
       park ||
       isAshore(f.i) ||
+      isDeep(f.i) ||
       isCrab(f.i) ||
       shellfish(f.i) ||
       isJelly(f.i) ||
@@ -355,7 +380,7 @@ export function population(positions, park = false) {
       f.home.y,
       Math.max(
         f.usualY - 1.5,
-        f.usualY > SAND_Y ? SAND_Y + 0.35 : -MAX_DEPTH + 0.35,
+        f.usualY > SAND_Y ? SAND_Y + 0.35 : -MUD_DEPTH + 0.35,
       ),
       f.usualY + 1.5,
     );
@@ -377,6 +402,7 @@ export function population(positions, park = false) {
   if (positions.length > MANTIS) addMantis(list, positions, createSwimmer);
   if (positions.length > MANOWAR) addBloom(list, createSwimmer);
   if (positions.length > WHALESUCKER) addSuckers(list, createSwimmer, park);
+  if (!park) settleDeep(list, new V());
   return list;
 }
 export function placeAhead(f, player, yaw) {
@@ -558,7 +584,8 @@ export function scheduleShark(travel = 0) {
 // diver alone. The others never give up.
 export function rareShark(schedule, travel, player, yaw, roll = Math.random) {
   let s = schedule.active;
-  if (!s && travel >= schedule.next) {
+  // Nothing hunts in the deep trenches.
+  if (!s && travel >= schedule.next && player.y >= -MUD_DEPTH) {
     s = patrols()[0];
     s.hostile = roll() < balance.hunters.sharkChance;
     s.sixgill = player.y < -SHARK_LIMIT;

@@ -4,11 +4,11 @@ import { avoidIsland, onIsland, surfaceHeight } from "./islands.js";
 import { insideMeadow } from "./meadows.js";
 import { insideForest } from "./kelpForests.js";
 import { carve, rockWidth } from "./carvedRock.js";
+import { FLOOR_Y, MUD_Y, restInDeep } from "./deepTrench.js";
 
 export { rockWidth };
 
-export const MAX_DEPTH = 100,
-  SAND_Y = -8.05,
+export const SAND_Y = -8.05,
   CEILING_Y = -12,
   MOUTH = 4;
 // Room that the submarine needs above the sand. Every other margin follows
@@ -357,7 +357,7 @@ function moveStep(p, dx, dy, dz, body) {
   const ceiling = surfaceHeight(x, z);
   // Afloat or on land, the submarine follows the ground until it dives.
   const surfaced = dy >= 0 && p.y > surfaceHeight(p.x, p.z) - 0.01;
-  let y = surfaced ? ceiling : T.MathUtils.clamp(p.y + dy, -MAX_DEPTH, ceiling);
+  let y = surfaced ? ceiling : T.MathUtils.clamp(p.y + dy, FLOOR_Y + body, ceiling);
   // Resolve horizontal motion first so a diver can slide along the wall
   // without being snapped to either end of the shaft.
   if (p.y < top && p.y > bottom) {
@@ -371,6 +371,7 @@ function moveStep(p, dx, dy, dz, body) {
   } else if (caveDistance(x, z) > PASSAGE) {
     y = p.y >= top ? Math.max(top, y) : Math.min(bottom, y);
   }
+  if (y < MUD_Y + body) return restInDeep(p.set(x, y, z), startY, body);
   avoidLedge(p, x, y, z, body);
   avoidBoulder(startY, p, body);
   avoidCoral(p, startY, body);

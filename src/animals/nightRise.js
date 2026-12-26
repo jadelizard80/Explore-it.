@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 as V } from "three";
 import { balance } from "../config/balance.js";
-import { BLOBFISH, habitatDepth, isAshore } from "../data/catalog.js";
+import { BLOBFISH, habitatDepth, isAshore, isDeep } from "../data/catalog.js";
 import { CEILING_Y, SAND_Y, axisDistance, nearestOpening } from "../world/caves.js";
 import { flee } from "./behaviors.js";
 
@@ -12,9 +12,10 @@ const { wait, speed, share, reef } = balance.nightRise;
 // Nothing can be seen beyond this distance.
 const SIGHT = 24;
 
-// Blobfish float just above the bottom and stay there.
+// Blobfish float just above the bottom and stay there. Animals of the deep
+// trenches never see the difference between day and night.
 export const risesAtNight = (id) =>
-  id !== BLOBFISH && !isAshore(id) && -habitatDepth(id) < CEILING_Y;
+  id !== BLOBFISH && !isAshore(id) && -habitatDepth(id) < CEILING_Y && !isDeep(id);
 
 // How deep a species lives at this time of day, in metres.
 export function depthNow(id, night) {
