@@ -330,7 +330,10 @@ export const balance = {
   // seconds once you are more than 11 m away, it does so with a chance of
   // "loseInterest". Beyond "lost" metres it always does. It then leaves you
   // alone for "calm" seconds.
-  hunters: { sharkChance: 0.2, shotAttack: 0.7, flee: 6, fleeSpeed: 6.5, loseInterest: 0.3, again: 4, lost: 28, calm: [40, 70] },
+  // It also hunts other fish. While the player is an animal, it goes after a
+  // fish that it could eat with a chance of "eatsYou" each time they meet, and
+  // otherwise ignores it for "calm" seconds. It never goes after other animals.
+  hunters: { sharkChance: 0.2, shotAttack: 0.7, flee: 6, fleeSpeed: 6.5, loseInterest: 0.3, eatsYou: 0.5, again: 4, lost: 28, calm: [40, 70] },
 
   // At night, fish from the slope and trench swim up to between "reef" metres
   // deep. Fish from the abyss rise to "share" of their usual depth. Each one

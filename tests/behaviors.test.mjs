@@ -3064,6 +3064,23 @@ test("A dive that starts at night has every deep fish in place", () => {
   assert.ok(!riseAndSink(school[0], true, 1, new Vector3(0, -6, 5), true));
   assert.ok(school[0].position.equals(still));
 });
+
+test("Great barracudas catch smaller fish, and leave other animals alone", () => {
+  const meet = (id, size) => {
+    const f = createSwimmer([0, -4, 0, 1.75], BARRACUDA);
+    const prey = createSwimmer([4, -4, 0, size], id);
+    prey.available = true;
+    f.hunger = 0;
+    for (let i = 0; i < 300 && !prey.meal; i++) hunt(f, [prey], 1 / 60);
+    return { f, prey };
+  };
+  const { f, prey } = meet(4, 0.7);
+  assert.equal(prey.meal?.by, "Great Barracuda");
+  assert.ok(f.hunger >= 22 && f.hunger <= 36);
+  for (const [id, size] of [[CRAB, 0.3], [STONEFISH, 1], [PISTOL, 0.4], [MAHI, 1.8]])
+    assert.ok(!meet(id, size).prey.meal, String(id));
+});
+
 test("The journal lists both sharks, which no net can hold", () => {
   assert.equal(journalIds.length, species.length + 2);
   assert.equal(nameOf(SHARK), "Blacktip Reef Shark");

@@ -142,6 +142,8 @@ function circleDiver(f, player) {
   );
 }
 
+// Barracudas and viperfish notice the diver from this many metres.
+export const NOTICE = 7;
 // A bite starts a distinct retreat so contact cannot hurt every frame.
 // "shark" is for hostile sharks only. The others never hunt the diver.
 export function pursue(f, player, dt, shark = false, roll = Math.random) {
@@ -162,7 +164,7 @@ export function pursue(f, player, dt, shark = false, roll = Math.random) {
   }
   if (!f.alert) {
     // A shark that has noticed the diver once finds them again anywhere.
-    const notices = shark ? (f.hunting ? Infinity : 8.5) : 7;
+    const notices = shark ? (f.hunting ? Infinity : 8.5) : NOTICE;
     if (f.cooldown || f.calm || distance > notices) return null;
     f.hunting = shark;
     f.alert = 0;

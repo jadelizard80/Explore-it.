@@ -79,6 +79,7 @@ const guide = (range) => ({
     `Only ${Math.round(100 * balance.hunters.sharkChance)}% of sharks attack you, but those never give up. Get out on land or leave them far behind.`,
     `Each bullet that hits a shark has a ${Math.round(100 * balance.hunters.shotAttack)}% chance to make it attack. Otherwise it swims away.`,
     "Barracudas lose interest 30% of the time after a bite or once you get away.",
+    `As an animal, a barracuda only goes after you if you are a fish it can eat, and then only ${Math.round(100 * balance.hunters.eatsYou)}% of the time.`,
     "Do not touch a stonefish. It costs 60 HP, even when it is buried.",
     `You heal 1 HP per second after ${balance.health.healDelay} seconds without damage.`,
     "Predators and the man o’ war can reach you while you float. You are only safe on land.",

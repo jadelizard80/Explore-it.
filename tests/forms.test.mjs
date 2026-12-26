@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   abilityOf,
   isFeared,
+  sparesForm,
   speedsOf,
 } from "../src/gameplay/forms.js";
 import { DOLPHIN, FIRST_BIRD, FROG, species } from "../src/data/catalog.js";
@@ -51,6 +52,37 @@ test("Abilities follow the animal", () => {
 
 test("Predators fear their own", () => {
   assert.ok(isFeared(shark) && isFeared(animal(BARRACUDA)) && !isFeared(animal(0)));
+});
+
+test("A barracuda goes after half of the fish it meets, and no other animals", () => {
+  const { eatsYou, calm } = balance.hunters;
+  assert.equal(eatsYou, 0.5);
+  const meet = (id, roll, f = animal(BARRACUDA)) => {
+    const form = { fish: animal(id) };
+    return { form, f, spares: (distance = 5, dt = 0) => sparesForm(form, f, distance, dt, () => roll) };
+  };
+  for (const id of [9, OCTOPUS, STONEFISH, MUSSEL, FIRST_BIRD, FROG, GOLDEN_KOI, PISTOL, MANTIS, MANOWAR]) {
+    assert.ok(meet(id, 0).spares(), species[id][0]);
+    // Not even one that was already chasing the diver.
+    assert.ok(meet(id, 0, Object.assign(animal(BARRACUDA), { alert: 1 })).spares());
+  }
+  let hunted = 0;
+  for (let n = 0; n < 100; n++) if (!meet(4, n / 100).spares()) hunted++;
+  assert.equal(hunted, 50);
+  // It decides when they meet, once.
+  const far = meet(4, 0.9);
+  assert.ok(!far.spares(20) && !far.form.spared);
+  assert.ok(far.spares());
+  assert.ok(far.form.spared >= calm[0] && far.form.spared <= calm[1]);
+  assert.ok(sparesForm(far.form, far.f, 1, 1, () => 0));
+  assert.ok(!sparesForm(far.form, far.f, 1, calm[1], () => 0), "Later it may change its mind");
+  const near = meet(4, 0.1);
+  for (let i = 0; i < 5; i++) assert.ok(!sparesForm(near.form, near.f, 5, 1, () => (i ? 0.99 : 0.1)));
+  // After the chase, the next meeting is a new decision.
+  near.f.calm = 40;
+  assert.ok(!near.spares() && !near.form.wanted);
+  near.f.calm = 0;
+  assert.ok(sparesForm(near.form, near.f, 5, 0, () => 0.9));
 });
 
 const at = (x, y, z) => Object.assign(new Vector3(x, y, z), { sunk: 0 });

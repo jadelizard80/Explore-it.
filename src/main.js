@@ -116,7 +116,7 @@ import {
 } from "./animals/shoreCrabs.js";
 import { createChase, moveChase, release } from "./animals/chase.js";
 import { fieldFacts } from "./data/fieldFacts.js";
-import { abilityOf, isFeared, speedsOf } from "./gameplay/forms.js";
+import { abilityOf, isFeared, sparesForm, speedsOf } from "./gameplay/forms.js";
 import {
   canBurrow,
   burrow,
@@ -2520,7 +2520,13 @@ function wildlife(inspect, dt, still) {
               f.beforeCharge.copy(f.position);
             }
             const chasing = hunter === f;
-            attack = pursue(f, exposedPoint(), dt);
+            const spares =
+              !!form &&
+              f.i === BARRACUDA &&
+              sparesForm(form, f, f.position.distanceTo(player), dt);
+            if (spares && f.alert) loseInterest(f, player);
+            // From "eyes", an animal is too far away to notice.
+            attack = pursue(f, spares ? eyes(f) : exposedPoint(), dt);
             // Fish stay below the waves while they attack a floating diver.
             f.position.y = Math.min(f.position.y, -0.15 * f.size);
             // The barracuda stays when a chase ends, until it is out of sight.
@@ -2537,12 +2543,16 @@ function wildlife(inspect, dt, still) {
             hunter = attack ? f : null;
           }
           if (attack) {
+            f.prey = null;
             if (attack === "hit") attacker = f;
           } else {
             if (!park) scatter(f, flee);
+            const canHunt =
+              f.i === BARRACUDA && !park && !f.held && !f.panic && !f.wary && f.arrival >= 0.9;
+            const hunting = canHunt && hunt(f, school, dt);
             if (a.userData.follower)
               swimInSchool(f, school[f.leader], t, dt, player, swimSpeed, park || !!form);
-            else if (!f.trek)
+            else if (!f.trek && !hunting)
               moveFish(f, dt, player, yaw, swimSpeed, park || !!form, swimView);
           }
         }

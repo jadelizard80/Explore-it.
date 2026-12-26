@@ -2,18 +2,19 @@ import { inSharkRange, limitShark, SIXGILL } from "../animals/sharkDepth.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
 import { MathUtils, Vector3 } from "three";
 import { SHARK, nameOf } from "../data/sharks.js";
-import { balance } from "../config/balance.js";
+import { MANTIS, balance, isPistolShrimp } from "../config/balance.js";
 import {
   FLYINGFISH,
   SARDINE,
   YELLOWFIN,
+  isAshore,
   isCrab,
   isLobster,
   shellfish,
 } from "../data/catalog.js";
 import { hazards, MORAY, OCTOPUS } from "./hazards.js";
 import { isJelly } from "../animals/jellies.js";
-import { isPredator } from "../animals/predators.js";
+import { BARRACUDA, isPredator, sameWater } from "../animals/predators.js";
 import { localLedge, SAND_Y } from "../world/caves.js";
 
 const { randFloat: random, clamp, damp } = MathUtils;
@@ -29,6 +30,15 @@ function suitable(h, f, shark) {
       !f.unlock &&
       f.position.y < 0 &&
       (f.i === FLYINGFISH || (f.i === SARDINE && f.leader !== undefined))
+    );
+  if (h.i === BARRACUDA)
+    return (
+      !f.held &&
+      !f.unlock &&
+      f.position.y < 0 &&
+      sameWater(h.position, f.position) &&
+      edible(f) &&
+      barracudaFood(f)
     );
   if (h.i === MORAY || h.i === OCTOPUS) return isCrab(f.i) || isLobster(f.i);
   return edible(f);
@@ -50,6 +60,13 @@ export function edible(f) {
     (f.i !== SARDINE || f.leader !== undefined)
   );
 }
+
+// Fish that a great barracuda could eat, including one that the player became.
+export const barracudaFood = (f) =>
+  !isAshore(f.i) &&
+  !isPistolShrimp(f.i) &&
+  f.i !== MANTIS &&
+  edible({ ...f, leader: 0 });
 
 function nearestPrey(h, school, range, shark) {
   let prey = null;
@@ -166,6 +183,7 @@ export function moveMoray(eel, school, player, dt, canHunt) {
 export function hunt(h, school, dt, shark = false) {
   const octopus = h.i === OCTOPUS;
   const tuna = h.i === YELLOWFIN;
+  const barracuda = h.i === BARRACUDA;
   const range = tuna ? balance.yellowfin.range : shark ? 10 : 7;
   if (tuna && h.hunger === undefined)
     h.hunger = random(...balance.yellowfin.firstHunt);
@@ -212,7 +230,9 @@ export function hunt(h, school, dt, shark = false) {
       ? 6.6
       : octopus
         ? 1.42
-        : 3.5;
+        : barracuda
+          ? 6.4
+          : 3.5;
   h.speed = damp(h.speed, speed * alignment, 6, dt);
   h.position.addScaledVector(
     forward,
@@ -223,7 +243,7 @@ export function hunt(h, school, dt, shark = false) {
     limitShark(h);
   } else
     h.position.y = Math.max(SAND_Y + (octopus ? 0.26 : 0.19), h.position.y);
-  if (tuna) h.position.y = Math.min(h.position.y, -0.35);
+  if (tuna || barracuda) h.position.y = Math.min(h.position.y, -0.35);
   const mouth = h.position.clone().addScaledVector(forward, reach);
   if (
     alignment > 0.85 &&
@@ -240,7 +260,9 @@ export function hunt(h, school, dt, shark = false) {
             : nameOf(SHARK)
           : octopus
             ? "Octopus"
-            : "Moray eel",
+            : barracuda
+              ? "Great Barracuda"
+              : "Moray eel",
     };
     h.prey = null;
     h.hunger = tuna

@@ -1,3 +1,5 @@
+import { MathUtils } from "three";
+import { barracudaFood } from "./hunting.js";
 import { BOX, MANOWAR, MANTIS, balance } from "../config/balance.js";
 import { abyss } from "../data/abyss.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
@@ -16,6 +18,7 @@ import {
   BARRACUDA,
   BITE,
   isPredator,
+  NOTICE,
   VIPERFISH,
 } from "../animals/predators.js";
 import {
@@ -82,6 +85,23 @@ export function speedsOf(f) {
     swim: clamp(2 + 1.1 * f.cruise, ...least),
     sprint: clamp(4 + 6 * f.power + (f.fastEscape ? 2 : 0), ...most),
   };
+}
+// A great barracuda leaves animals alone, but may go after a fish that it could
+// eat. It decides once when they meet, or when the player turns into the fish in
+// the middle of a chase. "form" keeps the decision.
+export function sparesForm(form, f, distance, dt, roll = Math.random) {
+  if (!barracudaFood(form.fish)) return true;
+  form.spared = Math.max(0, (form.spared || 0) - dt);
+  if (form.spared) return true;
+  if (f.calm || f.cooldown) form.wanted = false; // The last chase is over.
+  else if (!form.wanted && (f.alert || distance <= NOTICE)) {
+    form.wanted = roll() < balance.hunters.eatsYou;
+    if (!form.wanted) {
+      form.spared = MathUtils.randFloat(...balance.hunters.calm);
+      return true;
+    }
+  }
+  return false;
 }
 // Predators never attack these.
 export const isFeared = ({ i }) =>
