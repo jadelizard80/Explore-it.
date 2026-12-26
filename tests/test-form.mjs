@@ -25,6 +25,7 @@ try {
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await p.addInitScript(() => {
     localStorage.aquaShop ??= '{"money":0,"net":2,"owned":[]}';
+    localStorage.aquaShopOff ??= '{"money":7,"net":2,"owned":["pistol"],"gun":"pistol"}';
   });
   await p.goto(server.resolvedUrls.local[0]);
   await p.waitForFunction(() => document.querySelector("#depth").textContent);
@@ -120,10 +121,28 @@ try {
   await become(OCTOPUS);
   await p.keyboard.press("f");
   await toast("Predators lose you for " + balance.forms.hideTime + " s");
+  // Morph off is another account, with its own money, gear and journal.
   await p.click("#morph");
-  await toast("You are the diver again");
+  await toast("Morph off account · $7");
+  assert.equal(await text("#money"), "$7");
+  assert.match(await text("#slot-gun"), /Pistol/);
+  assert.equal(await text("#max-hp"), "102");
   assert.equal(await p.isVisible("#ability"), false);
   await p.click("#morph");
+  await toast("Morph on account · $0");
+  assert.match(await text("#slot-gun"), /Empty/);
+  // From the settings page, turning Morph off also ends the form.
+  await become(4);
+  await p.click("#settings");
+  await p.evaluate(() => document.querySelector("#option-morph").click());
+  await p.click("#close");
+  assert.equal(await p.isVisible("#switch-back"), false);
+  assert.equal(await text("#money"), "$7");
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector("#depth").textContent);
+  assert.equal(await text("#money"), "$7");
+  await p.click("#morph");
+  assert.equal(await text("#money"), "$0");
 
   await become(BARRACUDA);
   await p.keyboard.press("f");
@@ -225,6 +244,11 @@ try {
   await p.click("#save");
   await toast("Saved to sanctuary");
   assert.equal(await p.isVisible("#switch-back"), false);
+  const [on, off] = await p.evaluate(() =>
+    ["aquaLog", "aquaLogOff"].map((key) => Object.keys(JSON.parse(localStorage[key]))),
+  );
+  assert.ok(on.includes(String(STONEFISH)) && !on.includes(String(OCTOPUS)));
+  assert.deepEqual(off, [String(OCTOPUS)]);
   assert.deepEqual(errors, []);
   console.log("Forms, abilities and switching back passed.");
 } finally {

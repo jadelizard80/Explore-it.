@@ -1,3 +1,4 @@
+import { openAccount, splitSave } from "./platform/accounts.js";
 import { besideNest, bodyOf, isLevel, moveAs, nearNest, usesNest, wayOf } from "./gameplay/formMoves.js";
 import { depthNow, riseAndSink, settleNight } from "./animals/nightRise.js";
 import { journalPage, wireFilters } from "./ui/journal.js";
@@ -295,15 +296,24 @@ const clamp = T.MathUtils.clamp,
 const spawn = new V(0, -depths.Reef, 0);
 const player = spawn.clone(),
   keys = new Set();
-const record = JSON.parse(storage.aquaLog || "{}");
-const wallet = createWallet(storage);
+splitSave(storage);
+let morphEnabled = storage.aquaMorph !== "off";
+let account, record, wallet;
 // A goal is finished only by its own method: "net" to catch or "gun" to shoot.
-let goalMethod = storage.aquaGoalMethod === "gun" ? "gun" : "net";
-// Drop a saved goal that this gear can no longer bring in, without a penalty.
-let goal =
-  goalChoices(wallet, goalMethod).find(
-    (id) => String(id) === storage.aquaGoal,
-  ) ?? null;
+let goal, goalMethod;
+// Morph on and Morph off each have their own money, gear, journal and goal.
+function loadAccount() {
+  account = openAccount(storage, morphEnabled);
+  record = JSON.parse(account.aquaLog || "{}");
+  wallet = createWallet(account);
+  goalMethod = account.aquaGoalMethod === "gun" ? "gun" : "net";
+  // Drop a saved goal that this gear can no longer bring in, without a penalty.
+  goal =
+    goalChoices(wallet, goalMethod).find(
+      (id) => String(id) === account.aquaGoal,
+    ) ?? null;
+}
+loadAccount();
 const goalPay = () => goalReward(goal, goalMethod === "gun");
 const goalVerb = () => (goalMethod === "gun" ? "Shoot" : "Catch");
 function showGoal() {
@@ -332,9 +342,9 @@ function showGoal() {
 function setGoal(id, method = goalMethod) {
   goal = id;
   goalMethod = method;
-  if (goal === null) delete storage.aquaGoal;
-  else storage.aquaGoal = String(goal);
-  storage.aquaGoalMethod = method;
+  if (goal === null) delete account.aquaGoal;
+  else account.aquaGoal = String(goal);
+  account.aquaGoalMethod = method;
   showGoal();
 }
 function newGoal(method) {
@@ -1166,7 +1176,7 @@ function examine(onTeleport = null, id = null) {
         f.touching = true;
       }
       record[kind] = { factor, saved: saved || !!record[kind]?.saved };
-      storage.aquaLog = JSON.stringify(record);
+      account.aquaLog = JSON.stringify(record);
     }
     page.hidden = true;
     $("hud").hidden = false;
@@ -1597,6 +1607,9 @@ function makeRoom() {
 function switchBack() {
   if (tangled()) return;
   if (!form || stage !== "idle" || modal.open) return;
+  becomeDiver();
+}
+function becomeDiver() {
   leaveForm();
   unseen = Math.max(unseen, balance.forms.recover);
   flash();
@@ -1643,7 +1656,6 @@ function useAbility() {
 }
 $("ability").onclick = useAbility;
 $("switch-back").onclick = switchBack;
-let morphEnabled = storage.aquaMorph !== "off";
 function showMorph() {
   $("morph").setAttribute("aria-pressed", String(morphEnabled));
   $("morph").lastElementChild.textContent = morphEnabled ? "On" : "Off";
@@ -1651,11 +1663,18 @@ function showMorph() {
 showMorph();
 $("morph").onclick = () => {
   if (tangled()) return;
-  if (form && stage !== "idle") return toast("Wait for the net to return");
-  if (form) switchBack();
+  // A catch belongs to the account that fired the net.
+  if (stage !== "idle") return toast("Wait for the net to return");
+  if (form) becomeDiver();
   morphEnabled = !morphEnabled;
   storage.aquaMorph = morphEnabled ? "on" : "off";
+  loadAccount();
+  if (!wallet.gun) weapon = "net";
+  state("idle");
   showMorph();
+  showMoney();
+  showGoal();
+  toast("Morph " + (morphEnabled ? "on" : "off") + " account · " + dollars(wallet.money), 3);
 };
 // Animals that a bite or sting can reach, nearest first.
 function targetsWithin(range) {

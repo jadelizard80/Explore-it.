@@ -95,6 +95,7 @@ const guide = (range) => ({
     "To dive again, leave the beach and go down, or look down and swim forward.",
   ],
   "Becoming an animal": [
+    "Morph on and Morph off are two accounts. Each saves its own money, nets, guns, bullets, journal and goal.",
     matchMedia(TOUCH).matches
       ? "Turn Morph on in the options above, then press Become it in the field journal or catch an animal."
       : "Turn Morph on, then press Become it in the field journal, catch an animal or right-click it.",
