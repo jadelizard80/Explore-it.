@@ -111,7 +111,7 @@ export const balance = {
     },
     machineGun: {
       name: "Machine gun",
-      price: 100,
+      price: 120,
       damage: 10,
       ammoPrice: 5,
       ammoPack: 100,
