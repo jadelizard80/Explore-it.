@@ -184,7 +184,7 @@ export function createKelp(scene, common, water) {
       varying float up,along,shade;
       void main(){
         float d=distance(world,cameraPosition);
-        float alpha=(1.-smoothstep(12.,20.,d))*smoothstep(-8.,-7.2,cameraPosition.y);
+        float alpha=(1.-smoothstep(12.,20.,d))*smoothstep(-8.7,-8.15,cameraPosition.y);
         if(alpha<.02) discard;
         vec3 leaf=mix(vec3(.13,.25,.05),vec3(.46,.52,.12),shade*.6+.35*along);
         if(along<.005) leaf=vec3(.27,.27,.07);
@@ -205,7 +205,7 @@ export function createKelp(scene, common, water) {
     vary: VARY,
   });
   return ({ position }, hide) => {
-    mesh.visible = !hide && position.y > -8;
+    mesh.visible = !hide && position.y > -8.7;
     if (!mesh.visible) return;
     update(position);
     mesh.visible = geometry.instanceCount > 0;

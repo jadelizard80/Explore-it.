@@ -103,7 +103,7 @@ export function createSeagrass(scene, common, water) {
       varying float up,shade;
       void main(){
         float d=distance(world,cameraPosition);
-        float alpha=(1.-smoothstep(12.,20.,d))*smoothstep(-8.,-7.2,cameraPosition.y);
+        float alpha=(1.-smoothstep(12.,20.,d))*smoothstep(-8.7,-8.15,cameraPosition.y);
         if(alpha<.02) discard;
         vec3 leaf=mix(vec3(.10,.27,.10),vec3(.36,.62,.20),shade*.55+.2);
         vec3 color=leaf*(.35+.85*up)*(.85+.5*up*rippleLight(world));
@@ -124,7 +124,7 @@ export function createSeagrass(scene, common, water) {
     vary: 0.25,
   });
   return ({ position }, hide) => {
-    mesh.visible = !hide && position.y > -8;
+    mesh.visible = !hide && position.y > -8.7;
     if (!mesh.visible) return;
     update(position);
     mesh.visible = geometry.instanceCount > 0;

@@ -31,7 +31,7 @@ export function createTerrain(scene, atlas, common, water) {
     float haze=1.-exp(-.004*d*d);
     vec3 color=texel.rgb*(.89+.38*rippleLight(world));
     color=mix(color,waterHaze(vec3(.015,.39,.61)),haze)*light;
-    gl_FragColor=vec4(color,visibility*texel.a*smoothstep(-8.,-7.2,cameraPosition.y));
+    gl_FragColor=vec4(color,visibility*texel.a*smoothstep(-8.7,-8.15,cameraPosition.y));
   }`,
   });
   const geometries = Array.from({ length: 4 }, (_, i) => {
@@ -59,7 +59,7 @@ export function createTerrain(scene, atlas, common, water) {
   }
   let prevX, prevZ;
   return (camera, hide) => {
-    group.visible = !hide && camera.position.y > -8;
+    group.visible = !hide && camera.position.y > -8.7;
     if (!group.visible) return;
     const cx = Math.floor(camera.position.x / spacing),
       cz = Math.floor(camera.position.z / spacing);
