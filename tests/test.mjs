@@ -365,10 +365,30 @@ try {
     await p.click("#release");
     await p.click("#book");
   }
-  // Sharks have no entry of their own, only the fish that rides on them.
+  // Both sharks have a page of their own, and so has the fish that rides on them.
   await p.fill("#searchFish", "Shark");
-  assert.equal(await p.locator("#entries .item:visible").count(), 1);
+  assert.equal(await p.locator("#entries .item:visible").count(), 3);
   assert.ok(await p.locator('[data-id="109"]').isVisible());
+  for (const [id, name, depth] of [
+    ["shark", "Blacktip Reef Shark", "6.2"],
+    ["Bluntnose Sixgill Shark", "Bluntnose Sixgill Shark", "58.0"],
+  ]) {
+    await p.fill("#searchFish", name);
+    await p.click(`[data-id="${id}"]`);
+    assert.equal(await p.innerText("#examine h1"), name);
+    assert.match(await p.innerText("#examine"), /Too big to net/);
+    await wait(400);
+    await snap("journal-" + id.split(" ").pop().toLowerCase() + depth);
+    await p.click("#teleport");
+    await p.waitForFunction(
+      (d) => document.querySelector("#depth").textContent === d,
+      depth,
+    );
+    assert.match(await p.innerText("#toast"), new RegExp(name));
+    await wait(400);
+    await snap("visit-" + id.split(" ").pop().toLowerCase() + depth);
+    await p.click("#book");
+  }
   await p.fill("#searchFish", "");
   await p.click('[data-area="Abyss"]');
   assert.equal(await p.locator("#entries .item:visible").count(), 7);

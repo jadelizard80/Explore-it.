@@ -7,6 +7,7 @@ import { heal } from "../economy/wallet.js";
 import { patrol, rareShark, scheduleShark } from "../gameplay/encounters.js";
 import { sixgillModel } from "../models/sixgill.js";
 import { SIXGILL } from "./sharkDepth.js";
+import { SHARK, nameOf } from "../data/sharks.js";
 const shallow = fish(9),
   deepShark = sixgillModel();
 scene.add(deepShark);
@@ -22,7 +23,29 @@ export function resetReef() {
   schedule = scheduleShark();
   shark.visible = false;
 }
-export const activeShark = () => (shark.visible ? schedule.active : null);
+let shown = null;
+export const activeShark = () => (shark.visible && !shown ? schedule.active : null);
+// Bring a shark that swims past the diver, for a visit from the journal.
+export function summonShark(player, yaw) {
+  schedule = { next: 0, active: null };
+  const s = rareShark(schedule, 0, player, yaw);
+  s.position.set(player.x + 7.5 * Math.sin(yaw) + 1.5 * Math.cos(yaw), s.position.y, player.z - 7.5 * Math.cos(yaw) + 1.5 * Math.sin(yaw));
+  s.home.copy(s.position);
+  s.fade = 1;
+  shark = s.sixgill ? deepShark : shallow;
+  shark.visible = true;
+  return s;
+}
+// The model of a shark for its journal page, or null to put it away.
+export function showShark(id) {
+  if (!id && !shown) return null;
+  if (shown) shown.visible = false;
+  shown = id ? (id === SIXGILL ? deepShark : shallow) : null;
+  if (!shown) return null;
+  shown.visible = true;
+  shown.userData.mat.opacity = shallow.userData.fins.opacity = 1;
+  return shown;
+}
 export function killShark(travel) {
   schedule = scheduleShark(travel);
   shark.visible = false;
@@ -53,7 +76,7 @@ export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   shark.userData.mat.opacity = s.fade;
   shallow.userData.fins.opacity = shallow.userData.mat.opacity;
   return {
-    name: s.sixgill ? SIXGILL : "Shark",
+    name: nameOf(s.sixgill ? SIXGILL : SHARK),
     closest: s.alert ? player.distanceTo(s.position) : Infinity,
     hit,
     retreat: !!s.retreat,

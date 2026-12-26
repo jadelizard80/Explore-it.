@@ -89,7 +89,7 @@ You pilot a small submarine that can also go on land, and you are trying to surv
 - The 15 m net holds Common and Rare species up to 30 cm. The 20 m net holds every Common and Rare species except the great barracuda and bottlenose dolphin, which require the 30 m net. Both smaller nets hold all three tangs, all three angelfish, the mandarinfish, golden koi and cleaner shrimp. The 30 m net holds everything except sharks and whales. Net goals only ask for what your net can hold, including crabs, lobsters, shrimp, barnacles, clams, mussels, scallops, snails and the octopus. Gun goals need a gun and can be any fish, any bird, a dolphin, a whale or either shark.
 - Press P for the shop. Pick a net, gun or bullet on its shelves to see a larger picture and its numbers, then buy it at the counter. 20 m and 30 m nets replace the net in your first slot. The second slot holds one gun. Guns you own can be swapped in the shop, and bullets are sold separately.
 - Press 1 for the net and 2 for the gun. A click fires one pistol or rifle bullet. For the machine gun, a click starts firing and another click stops.
-- Animals have health and recover 1 HP every 2 seconds. Sharks and whales can be shot but not caught. A shot animal returns later and is not added to the journal.
+- Animals have health and recover 1 HP every 2 seconds. Sharks and whales can be shot but not caught. The journal shows the blacktip reef shark and the bluntnose sixgill shark first, without counting them as discoveries. Select one there to read about it, visit it or become it. A shot animal returns later and is not added to the journal.
 - Every price, reward, range, damage and health number is in `src/config/balance.js`.
 
 ## Project layout

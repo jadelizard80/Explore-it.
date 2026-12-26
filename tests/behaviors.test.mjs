@@ -432,7 +432,7 @@ test("A shark can hunt small fish but skips protected animals and crabs", () => 
   fish.available = true;
   for (let n = 0; n < 160 && !fish.meal; n++)
     hunt(shark, [crab, fish], 0.02, true);
-  assert.equal(fish.meal.by, "Shark");
+  assert.equal(fish.meal.by, "Blacktip Reef Shark");
   assert.ok(!crab.meal);
 });
 
@@ -733,10 +733,11 @@ test("Rounded snouts meet with continuous shading and retain cheek width", () =>
   mesh.dispose();
 });
 
+import { SHARK, journalEntry, journalIds, nameOf, sharks } from "../src/data/sharks.js";
 import { fieldFacts } from "../src/data/fieldFacts.js";
 test("Every journal species has a diet, predator entry and adult size", () => {
-  assert.equal(Object.keys(fieldFacts).length, species.length);
-  for (const [name, latin] of species) {
+  assert.equal(Object.keys(fieldFacts).length, journalIds.length);
+  for (const { name, latin } of journalIds.map(journalEntry)) {
     const facts = fieldFacts[latin];
     assert.equal(facts?.length, 3, name);
     assert.ok(
@@ -3062,4 +3063,19 @@ test("A dive that starts at night has every deep fish in place", () => {
   const still = school[0].position.clone();
   assert.ok(!riseAndSink(school[0], true, 1, new Vector3(0, -6, 5), true));
   assert.ok(school[0].position.equals(still));
+});
+test("The journal lists both sharks, which no net can hold", () => {
+  assert.equal(journalIds.length, species.length + 2);
+  assert.equal(nameOf(SHARK), "Blacktip Reef Shark");
+  for (const [id, shark] of Object.entries(sharks)) {
+    const { name, catchable, image } = journalEntry(id);
+    assert.ok(name && !catchable);
+    assert.ok(statSync(`public/${image}.webp`).size > 5000);
+    // A visit there meets the same shark.
+    const s = rareShark({ next: 0, active: null }, 0, new Vector3(0, -shark.depth, 0), 0);
+    assert.equal(s.sixgill, id !== SHARK);
+  }
+  // Numbers and the text in a web page mean the same animal.
+  assert.deepEqual(journalEntry("9"), journalEntry(9));
+  assert.equal(journalEntry(9).image, "crab");
 });

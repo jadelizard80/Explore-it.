@@ -21,6 +21,7 @@ import { FROGFISH } from "./data/catalog.js";
 import { isSnail } from "./animals/snails.js";
 import { makeSnail } from "./models/snailModel.js";
 import { SIXGILL } from "./animals/sharkDepth.js";
+import { isShark, journalEntry, nameOf, sharks } from "./data/sharks.js";
 import { moveMantis, smallFish } from "./animals/mantis.js";
 import { makePistol, makeWatchman, makeDen, makeMantis, makeCrevice } from "./models/burrowModels.js";
 import { isPartner, updatePairs } from "./animals/burrowPairs.js";
@@ -179,6 +180,8 @@ import {
   resetReef,
   scatter,
   sharkModels,
+  showShark,
+  summonShark,
 } from "./animals/reefLife.js";
 import { moveFish, flee, leftBehind } from "./animals/behaviors.js";
 import * as T from "three";
@@ -232,10 +235,8 @@ import {
   YELLOWFIN,
   DOLPHIN,
   HUMPBACK,
-  isCatchable,
   shellfish,
   species,
-  zones,
   depths,
   additionalSpawns,
   FIRST_NEW,
@@ -515,8 +516,7 @@ function setHealth(value, max = maxHp) {
   $("health-fill").style.transform = "scaleX(" + hp / maxHp + ")";
 }
 function attackerName(id) {
-  if (id === SIXGILL) return SIXGILL;
-  return id === "shark" ? "Shark" : species[id][0];
+  return nameOf(id);
 }
 function takeDamage(id, damage = BITE[id]) {
   if (!hp) return; // Keep the first lethal hit if two animals strike together.
@@ -885,15 +885,25 @@ function panel(journal) {
     $("park").onclick = () => travel(6.2, !park);
     modal.querySelectorAll("[data-id]").forEach((el) => {
       el.onclick = () => {
-        const i = Number(el.dataset.id);
+        const i = journalId(el.dataset.id);
         leaveForm();
         modal.close();
-        target = i;
-        examine(() => teleportTo(i));
+        examine(() => teleportTo(i), i);
       };
     });
+    function look(at) {
+      const { x, y, z } = at.clone().sub(player);
+      yaw = Math.atan2(x, -z);
+      pitch = Math.atan2(y, Math.hypot(x, z));
+    }
 
     function teleportTo(i) {
+      if (isShark(i)) {
+        travel(sharks[i].depth);
+        look(summonShark(player, yaw).position);
+        toast(nameOf(i) + " · " + sharks[i].entry[2]);
+        return;
+      }
       if (isJelly(i)) {
         travel(habitatDepth(i));
         const f = school[i];
@@ -991,9 +1001,7 @@ function panel(journal) {
         f.goal.copy(f.position).add(new V(-2, 0, 0));
         f.decision = 3;
       }
-      const { x, y, z } = f.position.clone().sub(player);
-      yaw = Math.atan2(x, -z);
-      pitch = Math.atan2(y, Math.hypot(x, z));
+      look(f.position);
       scan();
       tracked = i;
       toast(species[i][0] + " · " + species[i][2]);
@@ -1065,11 +1073,18 @@ function panel(journal) {
   icons();
   modal.showModal();
 }
+// Sharks have a name in the journal, and every other animal has a number.
+const journalId = (id) => (isShark(id) ? id : Number(id));
 $("book").onclick = () => panel(true);
 $("settings").onclick = () => panel(false);
-function examine(onTeleport = null) {
+let exhibit = null; // A shark on its journal page.
+// The journal passes its own way to travel and the animal to show. Otherwise
+// the diver looks at a catch.
+function examine(onTeleport = null, id = null) {
   const review = !!onTeleport;
-  const kind = school[target].i;
+  if (isShark(id)) exhibit = id;
+  else if (review) target = id;
+  const kind = exhibit ?? school[target].i;
   const completed = !review && kind === goal && goalMethod === "net";
   const reward = completed ? wallet.earn(goalReward(kind)) : 0;
   if (completed) {
@@ -1081,7 +1096,7 @@ function examine(onTeleport = null) {
   toastTime = 0;
   flash();
   tone(660, 0.8);
-  const [name, latin, rarity, habitat, length, weight] = species[kind],
+  const { name, latin, rarity, habitat, length, weight, zone, catchable } = journalEntry(kind),
     factor = review ? record[kind]?.factor : 0.84 + Math.random() * 0.27;
   const grams = Math.round(weight * factor ** 3),
     cm = length * factor;
@@ -1094,7 +1109,7 @@ function examine(onTeleport = null) {
     <h3>✦ &nbsp; ${rarity} &nbsp; / &nbsp; ${completed ? "Goal complete! +" + dollars(reward) : review ? "Field journal" : "Your catch"}</h3>
     <h1>${name}</h1><em>${latin}</em>
     ${factor == null
-      ? `<div class="row">${zones[kind]} · ${isCatchable(kind) ? "Undiscovered" : "Too big to net"}</div>`
+      ? `<div class="row">${zone} · ${catchable ? "Undiscovered" : "Too big to net"}</div>`
       : `<div class="row"><div><h3>${isStar(kind) || kind === URCHIN ? "Span" : "Length"}</h3>${cm.toFixed(1)} cm</div><div><h3>Weight</h3>${grams > 999 ? (grams / 1000).toFixed(2) + " kg" : grams + " g"}</div></div>`}
     <table class="facts">
       <caption>In the wild</caption>
@@ -1114,6 +1129,7 @@ function examine(onTeleport = null) {
         : '<button id="release">Release</button><button class="primary" id="save">Save to sanctuary</button>'
   }</footer>`;
   function leave(saved) {
+    exhibit = null;
     if (!review) {
       const f = school[target];
       f.hp = undefined;
@@ -1153,6 +1169,7 @@ function examine(onTeleport = null) {
   $("release").onclick = () => leave(false);
   if (review) {
     $("teleport").onclick = () => {
+      exhibit = null;
       page.hidden = true;
       $("hud").hidden = false;
       state("idle");
@@ -1289,7 +1306,7 @@ function shootBullet(gun) {
   if (!hit) return;
   const name =
     index < 0
-      ? attackerName(hit.sixgill ? SIXGILL : "shark")
+      ? attackerName(hit.sixgill ? SIXGILL : SHARK)
       : species[hit.i][0];
   if (!hurt(hit, gun.damage)) {
     const reaction =
@@ -1443,7 +1460,7 @@ function become({ fish: f, index }, saved = false, news = "") {
     fish: f,
     index,
     size: clamp(f.size, 0.35, 2.2),
-    name: shark ? attackerName(f.sixgill ? SIXGILL : "shark") : species[f.i][0],
+    name: shark ? attackerName(f.sixgill ? SIXGILL : SHARK) : species[f.i][0],
     ability: abilityOf(f),
     speeds: speedsOf(f),
     from: f.position.clone(),
@@ -1604,7 +1621,7 @@ function strike({ f, index }, damage, eaten) {
   return true;
 }
 const animalName = ({ f, index }) =>
-  index < 0 ? attackerName(f.sixgill ? SIXGILL : "shark") : species[f.i][0];
+  index < 0 ? attackerName(f.sixgill ? SIXGILL : SHARK) : species[f.i][0];
 function bite(damage) {
   if (park) return toast("Everyone is a friend in the sanctuary");
   const ahead = camera.getWorldDirection(new V());
@@ -2142,7 +2159,7 @@ function wildlife(inspect, dt, still) {
     if (isBird(f.i)) {
       const caught = i === target && stage === "capture";
       a.visible = inspect
-        ? target === i
+        ? target === i && !exhibit
         : caught || (above && (!park || !!record[f.i]));
       if (a.visible) showBird(a, f, dt, island, inspect, caught, tracked === i);
       return;
@@ -2191,7 +2208,7 @@ function wildlife(inspect, dt, still) {
       f.unlock = 0;
     }
     a.visible = inspect
-      ? target === i
+      ? target === i && !exhibit
       : // Dolphins and whales can be seen from above while they breathe.
         (!above || f.i === MANOWAR || (afloat && isPredator(f.i)) || (inPod(f.i) && f.position.y > -0.11 * f.size - 0.2)) &&
         ready &&
@@ -2576,6 +2593,16 @@ function wildlife(inspect, dt, still) {
   });
   return attacker;
 }
+// The shark on its journal page turns with the pointer, like any other animal.
+function poseExhibit(dt) {
+  const a = showShark(exhibit);
+  if (!a) return;
+  const narrow = innerWidth <= 650;
+  a.position.set(narrow ? 0 : 0.195 * camera.aspect, narrow ? 0.278 : 0, -1);
+  a.scale.setScalar(Math.min((narrow ? 0.88 : 0.57) * camera.aspect, 1.2));
+  a.rotation.set(0.08, spin + 0.25 + 0.14 * sin(t * 0.65), 0.032 * sin(t));
+  a.userData.phase.value += dt * 2.2;
+}
 function showBird(a, f, dt, island, inspect, caught, held) {
   const { setFlight, beat, speed } = a.userData;
   if (inspect) {
@@ -2917,6 +2944,7 @@ function loop(now) {
     const whale = school[HUMPBACK];
     moveSuckers(suckers, activeShark(), whale.absent || whale.meal || park ? null : whale, player, dt);
   }
+  poseExhibit(dt);
   const still = checkStillness(inspect || document.hidden ? 0 : elapsed);
   const attacker = wildlife(inspect, dt, still);
   // A net intercept on the bite frame stops the attack.
@@ -2931,7 +2959,7 @@ function loop(now) {
     if (hp && !inspect) toast(species[BARRACUDA][0] + " lost interest in you", 2);
   }
   if (threat.hit && activeShark())
-    takeDamage(threat.name === SIXGILL ? SIXGILL : "shark", BITE.shark);
+    takeDamage(threat.name === SIXGILL ? SIXGILL : SHARK, BITE.shark);
   if (!park && !inspect) {
     for (const id of hazardIds) {
       // Venomous animals do not hurt their own kind.

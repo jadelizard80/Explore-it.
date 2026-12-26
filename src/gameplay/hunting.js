@@ -1,6 +1,7 @@
 import { inSharkRange, limitShark, SIXGILL } from "../animals/sharkDepth.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
 import { MathUtils, Vector3 } from "three";
+import { SHARK, nameOf } from "../data/sharks.js";
 import { balance } from "../config/balance.js";
 import {
   FLYINGFISH,
@@ -236,7 +237,7 @@ export function hunt(h, school, dt, shark = false) {
         : shark
           ? h.sixgill
             ? SIXGILL
-            : "Shark"
+            : nameOf(SHARK)
           : octopus
             ? "Octopus"
             : "Moray eel",

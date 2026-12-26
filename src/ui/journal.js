@@ -1,13 +1,14 @@
-import { CRAB, depths, isCatchable, species, zones } from "../data/catalog.js";
+import { depths, isCatchable, species } from "../data/catalog.js";
+import { journalEntry, journalIds } from "../data/sharks.js";
 import { hazards } from "../gameplay/hazards.js";
 
 const slug = (zone) => zone.toLowerCase().replaceAll(" ", "-");
 // Shallow to deep, so the frame colors darken with the water.
 const habitats = Object.keys(depths).sort((a, b) => depths[a] - depths[b]);
 
-function status(i, record) {
+function status(i, record, { catchable, rarity }) {
   if (record[i]) return record[i].saved ? "Saved" : "Released";
-  return isCatchable(i) ? species[i][2] : "Too big to net";
+  return catchable ? rarity : "Too big to net";
 }
 
 // "record" holds the discoveries. The color of a frame stands for a habitat.
@@ -24,12 +25,14 @@ export function journalPage(record, park) {
       chip("Discovered") +
       chip("Undiscovered")
     }</div>
-    <div id="entries">${species
-      .map(
-        ([name], i) => `<button class="item zone-${slug(zones[i])} ${record[i] ? "found" : ""}" data-id="${i}" title="${name} · ${zones[i]}">
-          <span class="photo"><img alt="" src="${i === CRAB ? "crab" : i}.webp">${hazards[i] ? `<b class="danger">−${hazards[i].damage} HP</b>` : ""}</span>
-          <strong>${name}</strong><small>${zones[i]}</small><em>${status(i, record)}</em></button>`,
-      )
+    <div id="entries">${journalIds
+      .map((i) => {
+        const entry = journalEntry(i);
+        const { name, zone, image } = entry;
+        return `<div class="entry zone-${slug(zone)} ${record[i] ? "found" : ""}"><button class="item" data-id="${i}" title="${name} · ${zone}">
+          <span class="photo"><img alt="" src="${image}.webp">${hazards[i] ? `<b class="danger">−${hazards[i].damage} HP</b>` : ""}</span>
+          <strong>${name}</strong><small>${zone}</small><em>${status(i, record, entry)}</em></button></div>`;
+      })
       .join("")}<p id="empty" hidden>No matching species</p></div>
     <button class="pill primary" id="park">${park ? "Return to atoll" : "Enter sanctuary"}</button>`;
 }
@@ -42,15 +45,16 @@ export function wireFilters(page, record) {
     const q = search.value.trim().toLowerCase();
     let count = 0;
     for (const el of page.querySelectorAll("[data-id]")) {
-      const id = Number(el.dataset.id);
+      const { id } = el.dataset;
+      const { name, latin, zone, catchable } = journalEntry(id);
       const matches =
         !area ||
-        area === zones[id] ||
+        area === zone ||
         (area === "Discovered" && record[id]) ||
-        (area === "Undiscovered" && !record[id] && isCatchable(id));
-      el.hidden =
-        !matches || !species[id].slice(0, 2).join(" ").toLowerCase().includes(q);
-      if (!el.hidden) count++;
+        (area === "Undiscovered" && !record[id] && catchable);
+      const hidden = (el.parentElement.hidden =
+        !matches || !(name + " " + latin).toLowerCase().includes(q));
+      if (!hidden) count++;
     }
     page.querySelector("#empty").hidden = !!count;
     page.querySelector("#entries").scrollTop = 0;

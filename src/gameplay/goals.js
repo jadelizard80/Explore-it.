@@ -19,8 +19,7 @@ import {
   isBottomInvertebrate,
 } from "../data/bivalves.js";
 import { isSnail } from "../animals/snails.js";
-import { SHARK_LIMIT, SIXGILL } from "../animals/sharkDepth.js";
-import { MAX_DEPTH } from "../world/caves.js";
+import { SHARK, sharks } from "../data/sharks.js";
 
 // Use journal IDs, so every fish species has one chance regardless of school size.
 export const goalFish = species
@@ -52,9 +51,9 @@ export const isMollusk = (id) =>
 export const goalInvertebrates = species
   .map((_, id) => id)
   .filter((id) => isCrustacean(id) || isMollusk(id));
-// Sharks have no journal entry. They can only be goals for a diver with a gun.
-export const SHARK = "shark";
-export const goalSharks = [SHARK, SIXGILL];
+// Sharks can only be goals for a diver with a gun.
+export { SHARK };
+export const goalSharks = Object.keys(sharks);
 
 // A net goal must be caught, so offer only what the net holds. A gun goal must
 // be shot, which works on every fish and both sharks once the diver has a gun.
@@ -70,14 +69,10 @@ export function pickGoal(previous, from = goalFish) {
 }
 
 export function goalInfo(id, night = false) {
-  if (id === SHARK)
-    return { name: "Shark", image: "9", where: "0–" + SHARK_LIMIT + " m" };
-  if (id === SIXGILL)
-    return {
-      name: SIXGILL,
-      image: "sixgill",
-      where: SHARK_LIMIT + "–" + MAX_DEPTH + " m",
-    };
+  if (sharks[id]) {
+    const { entry, image, where } = sharks[id];
+    return { name: entry[0], image, where };
+  }
   return {
     name: species[id][0],
     image: id === CRAB ? "crab" : String(id),

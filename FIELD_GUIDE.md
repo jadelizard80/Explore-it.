@@ -4,6 +4,8 @@ The catch and journal tables describe wild animals. Catch lengths and weights ar
 
 ## Further reading by journal entry
 
+- [Blacktip Reef Shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/blacktip-reef-shark/)
+- [Bluntnose Sixgill Shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bluntnose-sixgill-shark/)
 - [Moon jelly at Monterey Bay Aquarium](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/moon-jelly)
 - [Crystal jelly at Monterey Bay Aquarium](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/crystal-jelly)
 - [Box jellyfish at the Australian Museum](https://australian.museum/learn/animals/jellyfish/boxjellyfish/)
