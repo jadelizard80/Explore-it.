@@ -257,6 +257,8 @@ import {
   siteMuted,
   storage,
 } from "./platform/platform.js";
+import { track } from "./platform/analytics.js";
+import { createFrameStats } from "./platform/frameStats.js";
 import { gear } from "./equipment/gear.js";
 import {
   CRAB,
@@ -343,6 +345,14 @@ function loadAccount() {
     ) ?? null;
 }
 loadAccount();
+// Report something the player did, with the state of the dive.
+const log = (event, properties) =>
+  track(event, {
+    ...properties,
+    depth: Math.round(Math.max(0, -player.y)),
+    morph: morphEnabled,
+    money: wallet.money,
+  });
 const goalPay = () => goalReward(goal, goalMethod === "gun");
 const goalVerb = () => (goalMethod === "gun" ? "Shoot" : "Catch");
 function showGoal() {
@@ -375,6 +385,7 @@ function setGoal(id, method = goalMethod) {
   else account.aquaGoal = String(goal);
   account.aquaGoalMethod = method;
   showGoal();
+  if (goal !== null) log("goal_started", { method, animal: nameOf(goal) });
 }
 function newGoal(method) {
   if (stage !== "idle") return;
@@ -383,13 +394,17 @@ function newGoal(method) {
     toast("Buy a gun in the shop to get gun goals");
     return;
   }
+  if (goal !== null) logDroppedGoal("switched");
   const lost = loseGoal();
   setGoal(pickGoal(goal, choices), method);
   if (lost) toast("Goal switched · −" + dollars(lost));
 }
+const logDroppedGoal = (how) =>
+  log("goal_dropped", { how, method: goalMethod, animal: nameOf(goal) });
 // Give up the goal, which also opens the journal again.
 function closeGoal() {
   if (stage !== "idle" || goal === null) return;
+  logDroppedGoal("closed");
   const lost = balance.closingCosts ? loseGoal() : 0;
   setGoal(null);
   toast("Goal closed" + (lost ? " · −" + dollars(lost) : ""));
@@ -898,6 +913,7 @@ function shop() {
   if (stage !== "idle") return;
   releaseControls();
   modal.className = "shop";
+  log("shop_opened");
   if (!modal.open) product = wallet.net < balance.nets.length - 1 ? "net-" + (wallet.net + 1) : "gun-pistol";
   function draw() {
     // Keep the place on the shelves while the page changes.
@@ -921,6 +937,7 @@ function shop() {
         equip: () => wallet.equip(id),
       }[kind]();
       if (!done) return;
+      if (kind !== "equip") log("item_bought", { item: kind + "-" + id });
       tone(660, 0.3);
       showMoney();
       showGoal();
@@ -1233,6 +1250,7 @@ function examine(onTeleport = null, id = null) {
   const completed = !review && kind === goal && goalMethod === "net";
   const reward = completed ? wallet.earn(goalReward(kind)) : 0;
   if (completed) {
+    log("goal_completed", { method: "net", animal: nameOf(kind), reward });
     setGoal(null);
     showMoney();
   }
@@ -1288,6 +1306,12 @@ function examine(onTeleport = null, id = null) {
         }
         f.touching = true;
       }
+      log("animal_caught", {
+        animal: nameOf(kind),
+        saved,
+        first: !record[kind],
+        goal: completed,
+      });
       record[kind] = { factor, saved: saved || !!record[kind]?.saved };
       account.aquaLog = JSON.stringify(record);
     }
@@ -1510,11 +1534,13 @@ function detach(f, i) {
   f.prey = null;
 }
 function finishKill(id, name) {
+  log("animal_shot", { animal: name, gun: wallet.gun });
   if (id !== goal || goalMethod !== "gun") {
     toast("Killed · " + name);
     return;
   }
   const reward = wallet.earn(goalReward(goal, true));
+  log("goal_completed", { method: "gun", animal: name, reward });
   setGoal(null);
   showMoney();
   toast("Goal complete! · Shot " + name + " · +" + dollars(reward), 3);
@@ -1650,6 +1676,7 @@ function become({ fish: f, index }, saved = false, news = "") {
   // The sting is the diver's, so it waits until the player switches back.
   stingStatus = null;
   setHealth(Math.ceil(health), maxHealth(f));
+  log("became_animal", { animal: form.name });
   showForm();
   state("idle");
   flash();
@@ -1787,6 +1814,7 @@ $("morph").onclick = () => {
   morphEnabled = !morphEnabled;
   storage.aquaMorph = morphEnabled ? "on" : "off";
   loadAccount();
+  log("morph_switched");
   if (!wallet.gun) weapon = "net";
   state("idle");
   showMorph();
@@ -3076,6 +3104,11 @@ document.addEventListener("visibilitychange", () => {
   // A suspended tab may otherwise add the entire pause to the next frame.
   last = performance.now();
 });
+const frameStats = createFrameStats();
+log("game_started", {
+  discoveries: Object.keys(record).length,
+  touch: matchMedia(TOUCH).matches,
+});
 function loop(now) {
   requestAnimationFrame(loop);
   // The first frame's timestamp can be slightly older than the script's.
@@ -3084,6 +3117,14 @@ function loop(now) {
   last = now;
   setPlaying(!modal.open);
   if (modal.open) return;
+  const frames = frameStats.add(elapsed);
+  if (frames)
+    log("performance", {
+      ...frames,
+      pixel_ratio: renderer.getPixelRatio(),
+      width: innerWidth,
+      height: innerHeight,
+    });
   if (cycle) {
     hour = (hour + (dt * 24) / (60 * balance.dayMinutes)) % 24;
     if (dayPart(hour) !== day) changeDay(dayPart(hour), hour);
@@ -3218,6 +3259,7 @@ function loop(now) {
   if (!hp) stingStatus = null;
   if (!hp && form) {
     const { name } = form;
+    log("player_died", { as: name, cause: nameOf(fatalHit) });
     leaveForm(true);
     hideFromPredators(balance.forms.recover);
     flash();
@@ -3232,6 +3274,11 @@ function loop(now) {
   }
   if (!hp) {
     const failedGoal = goal;
+    log("player_died", {
+      as: "Diver",
+      cause: nameOf(fatalHit),
+      goal_failed: goal !== null,
+    });
     const lost = loseGoal();
     if (failedGoal !== null)
       setGoal(pickGoal(failedGoal, goalChoices(wallet, goalMethod)));

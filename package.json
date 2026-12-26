@@ -17,6 +17,7 @@
   "type": "module",
   "dependencies": {
     "lucide": "^1.95.0",
+    "posthog-js-lite": "^4.14.9",
     "three": "^0.188.0"
   },
   "private": true,

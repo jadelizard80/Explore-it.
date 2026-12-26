@@ -2,8 +2,9 @@
 // Run "npm run build" and "npm run build:crazygames" first.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { chromium } from "playwright";
 
 const types = {
@@ -134,6 +135,89 @@ try {
     assert.deepEqual(problems, []);
     await p.close();
   }
+  // Play is reported only from the address of the public website. Nothing in
+  // these tests reaches PostHog.
+  const live = "https://jadelizard80.github.io/Explore-it./";
+  async function visitLive(answer, setup = () => {}) {
+    const p = await browser.newPage({ viewport: { width: 907, height: 510 } });
+    p.setDefaultTimeout(90000);
+    const problems = [],
+      events = [];
+    p.on("pageerror", (error) => problems.push(error.message));
+    await p.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().url().startsWith(live)) {
+        const file = url.pathname.slice("/Explore-it./".length) || "index.html";
+        return route.fulfill({
+          contentType: types[extname(file)],
+          body: await readFile(join("dist", file)),
+        });
+      }
+      assert.match(url.hostname, /\.posthog\.com$/);
+      const body = route.request().postDataBuffer();
+      if (body) {
+        const text = body[0] === 0x1f ? gunzipSync(body) : body;
+        events.push(...(JSON.parse(text).batch ?? []));
+      }
+      return answer(route);
+    });
+    await p.addInitScript(setup);
+    await p.goto(live);
+    await p.waitForFunction(() => document.querySelector("#depth").textContent);
+    return { p, problems, events };
+  }
+  const until = async (done) => {
+    for (let i = 0; !done(); i++) {
+      assert.ok(i < 600, "Timed out waiting for events");
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  {
+    const { p, problems, events } = await visitLive((route) =>
+      route.fulfill({
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" },
+        body: '{"status":1}',
+      }),
+    );
+    await p.click("#goal-net");
+    await p.evaluate(() => setTimeout(() => { throw new Error("Test error"); }));
+    const find = (name) => events.find((e) => e.event === name);
+    await until(() => find("game_started") && find("goal_started") && find("$exception"));
+    const { properties } = find("goal_started");
+    assert.equal(properties.method, "net");
+    assert.equal(typeof properties.animal, "string");
+    assert.equal(properties.depth, 6);
+    assert.equal(properties.morph, true);
+    assert.deepEqual(problems, ["Test error"]);
+    await p.close();
+  }
+  {
+    // An ad blocker stops the reports, not the game.
+    const { p, problems } = await visitLive((route) => route.abort());
+    await p.waitForTimeout(6000);
+    await p.click("#goal-net");
+    await p.waitForFunction(() => localStorage.aquaGoal);
+    assert.deepEqual(problems, []);
+    await p.close();
+  }
+  {
+    // Browsers can ask sites not to track.
+    let asked = 0;
+    const { p } = await visitLive(
+      (route) => (asked++, route.abort()),
+      () => Object.defineProperty(navigator, "globalPrivacyControl", { value: true }),
+    );
+    await p.waitForTimeout(6000);
+    assert.equal(asked, 0);
+    await p.close();
+  }
+  for (const file of await readdir("dist-crazygames/assets"))
+    assert.doesNotMatch(
+      await readFile(join("dist-crazygames/assets", file), "utf8"),
+      /posthog/i,
+      "CrazyGames gets no analytics",
+    );
   console.log("Both builds work from a subfolder");
 } finally {
   await browser.close();

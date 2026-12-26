@@ -109,7 +109,7 @@ The root `index.html` loads `src/main.js` and `src/style.css`.
 | `src/equipment/` | Fishing gear and guns |
 | `src/economy/` | Wallet and purchases |
 | `src/config/` | Balance settings and journal IDs |
-| `src/platform/` | Saves, mute and events for the site that hosts the game |
+| `src/platform/` | Saves, mute and events for the site that hosts the game, and play statistics |
 | `src/data/` | Species catalog, field guide and fish shapes |
 | `src/ui/` | Pages that open over the game |
 | `public/` | Runtime textures, journal images and shop pictures |
@@ -136,6 +136,23 @@ Both sites use the same code. Only the CrazyGames build loads the CrazyGames SDK
 
 - **GitHub Pages:** pushes to `main` go live at <https://jadelizard80.github.io/Explore-it./>. This needs one setting, once: in the repository, open Settings → Pages and set Source to GitHub Actions.
 - **CrazyGames:** open the finished run under Actions, download `aqua-crazygames` and upload that zip in the [developer portal](https://developer.crazygames.com). Choose HTML5 and turn on Progress Save through the SDK's Data module. If it is off, saves stay in the browser.
+
+## Play statistics
+
+The GitHub Pages site reports play to [PostHog](https://us.posthog.com/project/846541). Development, tests and the CrazyGames build report nothing. PostHog loads 3 seconds after the game, and a browser that sends Do Not Track or Global Privacy Control is left alone. Players are known only by a random ID kept in the browser.
+
+| Event | Sent when |
+| --- | --- |
+| `game_started` | The game opens |
+| `goal_started`, `goal_completed`, `goal_dropped` | A goal begins, pays out, or is closed or switched |
+| `animal_caught`, `animal_shot` | An animal is netted and released or saved, or killed with a gun |
+| `player_died` | Health runs out, as the diver or as an animal |
+| `shop_opened`, `item_bought` | The shop opens, or a net, gun or bullets are bought |
+| `became_animal`, `morph_switched` | The player turns into an animal, or changes account |
+| `performance` | Every minute of play, with the frame rate and frame lengths |
+| `$exception` | The game has an error, at most 10 per visit |
+
+Every event except errors also carries the depth, the money and whether Morph is on. To add one, call `log("event_name", { details })` in `src/main.js`, but never on every frame. CrazyGames requires a privacy notice in the game before `src/platform/analytics.js` may be turned on there.
 
 ## Scope
 
