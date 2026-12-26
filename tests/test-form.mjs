@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium } from "playwright";
-import { balance } from "../src/config/balance.js";
-import { DOLPHIN, species } from "../src/data/catalog.js";
+import { PISTOL, balance } from "../src/config/balance.js";
+import { DOLPHIN, FIRST_BIRD, FROG, species } from "../src/data/catalog.js";
+import { MUSSEL } from "../src/data/bivalves.js";
 import { maxHealth } from "../src/economy/wallet.js";
 import { BARRACUDA } from "../src/animals/predators.js";
+import { nameOf } from "../src/data/sharks.js";
 import { LIONFISH, OCTOPUS, STONEFISH } from "../src/gameplay/hazards.js";
 
 const server = await createServer({
@@ -167,9 +169,53 @@ try {
       assert.match(await text("#entries"), new RegExp(name + "[^]*?Saved"));
     await p.click("#close");
   }
+  // The journal turns the player into any animal, caught or not.
+  const fromJournal = async (id) => {
+    await p.click("#book");
+    await p.click(`[data-become="${id}"]`);
+    await toast("Now you are: " + species[id][0]);
+    assert.ok((await text("#place")).startsWith(species[id][0] + " · "));
+    assert.equal(await text("#max-hp"), String(maxHealth({ i: id })));
+  };
+  // Sharks too, although no net holds them.
+  for (const id of ["shark", "Bluntnose Sixgill Shark"]) {
+    await p.click("#book");
+    await p.click(`[data-become="${id}"]`);
+    await toast("Now you are: " + nameOf(id));
+    assert.match(await text("#ability"), /Bite/);
+    await back();
+  }
+  await fromJournal(PISTOL);
+  await p.keyboard.down("w");
+  await p.waitForTimeout(700);
+  await p.keyboard.up("w");
+  await p.keyboard.down("c");
+  await p.waitForFunction(() => /In the nest/.test(document.querySelector("#place").textContent));
+  await p.waitForTimeout(600);
+  await p.keyboard.up("c");
+  await p.screenshot({
+    path: (process.env.AQUA_SCREENSHOTS ?? "screenshots/") + "form-nest.jpg",
+    quality: 92,
+  });
+  await back();
+  assert.ok(Number(await text("#depth")) < 7.3, "The diver is above the sand");
+  await fromJournal(FIRST_BIRD);
+  await p.keyboard.down("w");
+  await p.waitForTimeout(700);
+  await p.keyboard.up("w");
+  assert.equal(await text("#depth"), "0.0");
+  // Straight from one animal to the next, also from the detail page.
+  await fromJournal(FROG);
+  await p.click("#book");
+  await p.click(`[data-id="${MUSSEL}"]`);
+  await p.click("#become");
+  await toast("Now you are: " + species[MUSSEL][0]);
+  await back();
   await p.click("#morph");
   await p.click("#book");
+  assert.equal(await p.locator("[data-become]").count(), 0);
   await p.click(`[data-id="${OCTOPUS}"]`);
+  assert.equal(await p.locator("#become").count(), 0);
   await p.click("#teleport");
   await p.waitForSelector("#tag");
   await p.keyboard.press("Space");

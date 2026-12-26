@@ -199,7 +199,7 @@ export function ambush(
   f.sheltered = f.position.distanceTo(f.home) < 0.16;
 }
 
-export function moveMantis(f, school, player, dt, park) {
+export function moveMantis(f, school, player, dt, park, calm = false) {
   const k = f.rockSlot;
   const i = Math.round(((player.x + 2.8) / step - (k % 3)) / 3) * 3 + (k % 3);
   const j =
@@ -207,5 +207,5 @@ export function moveMantis(f, school, player, dt, park) {
     Math.floor(k / 3);
   if (!f.held && !f.meal && (i !== f.cellX || j !== f.cellZ)) place(f, i, j);
   if (f.absent || f.meal || f.home.distanceTo(player) > 15) return;
-  return ambush(f, school, dt, f.home.distanceTo(player), f.held, park);
+  return ambush(f, school, dt, calm ? Infinity : f.home.distanceTo(player), f.held, park);
 }

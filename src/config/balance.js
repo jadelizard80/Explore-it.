@@ -375,13 +375,22 @@ export const balance = {
   },
 
   // Right-click an animal within "range" metres to become it. You get its
-  // health, and speeds between "least" and "most" m/s that follow the way it
-  // moves. F uses its ability, again after "wait" seconds.
+  // size, its health, and speeds between "least" and "most" m/s that follow the
+  // way it moves. Animals that crawl, wade or live in ponds have their own
+  // speeds, and so do shrimps and gobies at a nest. F uses its ability, again
+  // after "wait" seconds.
   forms: {
     range: 20,
     least: [2, 5],
     most: [7, 15],
     sharkSpeed: { swim: 4, sprint: 13 },
+    slow: {
+      crawl: { swim: 0.7, sprint: 1.6 },
+      shore: { swim: 1.2, sprint: 3 },
+      pond: { swim: 0.9, sprint: 2.4 },
+      hop: { swim: 1.6, sprint: 4 },
+    },
+    nestSpeed: 0.55,
     wait: 4,
     reach: 3.6, // Bites, from your eyes. Your body is ahead of them.
     stingRadius: 3.4,

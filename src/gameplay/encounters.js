@@ -586,7 +586,7 @@ export function rareShark(schedule, travel, player, yaw, roll = Math.random) {
 
 // Three prawns face out of each end of the gap under a ledge. Their feeding
 // trips are staggered so most of the group stays under the stone.
-function foragePrawn(f, dt, player, time, tracked, moray) {
+function foragePrawn(f, dt, player, time, tracked, moray, calm) {
   const ledge = localLedge(player.x, player.z);
   const relocating = f.home.x !== ledge.x || f.home.z !== ledge.z;
   if (relocating) {
@@ -614,7 +614,7 @@ function foragePrawn(f, dt, player, time, tracked, moray) {
   const across =
     (Math.floor(slot / 2) - 1) * 0.174 + 0.016 * Math.sin(phase * 4);
   const startled =
-    !tracked && !relocating && player.distanceTo(f.position) < 1.8;
+    !calm && !tracked && !relocating && player.distanceTo(f.position) < 1.8;
   const feed = tracked
     ? 1
     : startled
@@ -665,7 +665,7 @@ export function forage(
   tracked = false,
   moray,
 ) {
-  if (f.i === PRAWN) return foragePrawn(f, dt, player, time, tracked, moray);
+  if (f.i === PRAWN) return foragePrawn(f, dt, player, time, tracked, moray, park);
   if (isLobster(f.i)) return crawl(f, dt, player, yaw, tracked);
   if (Math.hypot(f.home.x - player.x, f.home.z - player.z) > LINE_METRES + 3)
     placeAhead(f, player, yaw);

@@ -132,6 +132,24 @@ dialog.journal {
   background: none;
   text-align: left;
 }
+#entries .become {
+  min-height: 36px;
+  margin: 0 7px 7px;
+  justify-content: center;
+  border: 1.5px solid color-mix(in srgb, var(--zone) 65%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--zone) 16%, transparent);
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+}
+#become {
+  white-space: nowrap;
+}
+#entries .become:hover {
+  background: var(--zone);
+  color: #04202b;
+}
 #entries .item > :not(.photo) {
   padding-inline: 5px;
 }

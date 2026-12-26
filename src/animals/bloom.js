@@ -191,13 +191,13 @@ function feed(b, dt) {
 }
 
 // Young fish circle below a bell and crowd between its arms near danger.
-function shelter(b, player, dt) {
+function shelter(b, player, dt, calm) {
   const shown = b.members.filter((f) => f.i === MOON && !f.absent && !f.meal && !f.held);
   for (const [n, fry] of b.fry.entries()) {
     if (!shown.includes(fry.host)) fry.host = shown[(n * 7) % shown.length];
     if (!fry.host) continue;
     const { position: h, size } = fry.host;
-    const scared = 1 - smoothstep(player.distanceTo(h), 1.6, 3.4);
+    const scared = calm ? 0 : 1 - smoothstep(player.distanceTo(h), 1.6, 3.4);
     fry.phase += dt * lerp(0.9, 2.6, scared);
     const r = size * lerp(1.15, 0.32, scared) * (0.8 + 0.3 * hash(n, 2, 64));
     const x = h.x + r * cos(fry.phase),
@@ -253,7 +253,7 @@ function graze(b, dt) {
 }
 
 // "metres" counts the diver's whole journey, like the rare jelly encounters.
-export function moveBloom(b, player, yaw, route, dt, night, active) {
+export function moveBloom(b, player, yaw, route, dt, night, active, calm = false) {
   if (!active) {
     if (b.here) disperse(b);
     return null;
@@ -280,6 +280,6 @@ export function moveBloom(b, player, yaw, route, dt, night, active) {
   for (const f of b.members)
     if (!f.absent && !f.meal && !f.held) swim(b, f, player, dt);
   feed(b, dt);
-  shelter(b, player, dt);
+  shelter(b, player, dt, calm);
   return graze(b, dt);
 }

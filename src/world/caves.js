@@ -3,13 +3,19 @@ import * as T from "three";
 import { avoidIsland, onIsland, surfaceHeight } from "./islands.js";
 import { insideMeadow } from "./meadows.js";
 import { insideForest } from "./kelpForests.js";
+import { carve, rockWidth } from "./carvedRock.js";
+
+export { rockWidth };
 
 export const MAX_DEPTH = 100,
   SAND_Y = -8.05,
   CEILING_Y = -12,
   MOUTH = 4;
-const clearance = 0.8;
-export const PASSAGE = MOUTH - 0.45;
+// Room that the submarine needs above the sand. Every other margin follows
+// from it, so a smaller body fits into smaller places.
+const DIVER = 0.8;
+const passage = (body) => MOUTH - 0.5625 * body;
+export const PASSAGE = passage(DIVER);
 const grid = 48,
   firstZ = -10;
 export const TRENCH_HALF = 12;
@@ -109,10 +115,18 @@ export function prawnLedge(ledge) {
   return rock;
 }
 
+// The gap below a ledge's cap, and the two stones that carry it: middle, half
+// width and half depth. See ledgeGeometry() in shelters.js.
+const CAP = 0.265;
+const supports = [
+  [-0.68, -0.06, 0.36, 0.58],
+  [0.66, -0.12, 0.38, 0.55],
+];
+
 // Sweep in the ledge's local coordinates so even a sprint hits the near
 // side. Keep the tangential part of the step for sliding around the rock.
-function avoidLedge(p, x, y, z) {
-  const top = SAND_Y + 1.18;
+function avoidLedge(p, x, y, z, body) {
+  const top = SAND_Y + 0.75 + 0.5375 * body;
   if (y >= top || y < SAND_Y) return p.set(x, y, z);
   const ledge = localLedge(x, z);
   const small = prawnLedge(ledge);
@@ -120,11 +134,28 @@ function avoidLedge(p, x, y, z) {
     small && Math.hypot(x - small.x, z - small.z) < 1.5 ? small : ledge;
   const c = Math.cos(rock.angle),
     s = Math.sin(rock.angle);
-  const w = 1.14 * rock.scale + 0.21,
-    d = 0.81 * rock.scale + 0.21;
+  const margin = 0.2625 * body;
+  const w = 1.14 * rock.scale + margin,
+    d = 0.81 * rock.scale + margin;
   const u = ((x - rock.x) * c - (z - rock.z) * s) / w;
   const v = ((x - rock.x) * s + (z - rock.z) * c) / d;
   if (p.y >= top) return p.set(x, u * u + v * v < 1 ? top : y, z);
+  // Small animals fit through the gap below the cap, between its two stones.
+  const low = SAND_Y + CAP - body;
+  if (p.y <= low) {
+    if (u * u + v * v < 1) y = Math.min(y, low);
+    let a = (x - rock.x) * c - (z - rock.z) * s,
+      b = (x - rock.x) * s + (z - rock.z) * c;
+    for (const [side, depth, wide, long] of supports) {
+      const m = (a - side * rock.scale) / (wide * rock.scale + body),
+        n = (b - depth * rock.scale) / (long * rock.scale + body);
+      const r = Math.hypot(m, n);
+      if (r >= 1 || !r) continue;
+      a = side * rock.scale + (m / r) * (wide * rock.scale + body);
+      b = depth * rock.scale + (n / r) * (long * rock.scale + body);
+    }
+    return p.set(rock.x + a * c + b * s, y, rock.z - a * s + b * c);
+  }
   const du = ((x - p.x) * c - (z - p.z) * s) / w;
   const dv = ((x - p.x) * s + (z - p.z) * c) / d;
   const a = du * du + dv * dv;
@@ -175,27 +206,61 @@ export function localBoulder(x, z) {
   }
   return nearbyRocks.get(key);
 }
-export function rockWidth(rock, t) {
-  return rock.radius * Math.pow(Math.max(0, 1 - Math.max(0, t) ** 3), 0.36);
+// Follow the carved surface, so a small body can swim into the cracks.
+const SMALL = 0.3;
+const before = new T.Vector3(),
+  normal = new T.Vector3();
+function slideOnRock(p, rock, body) {
+  const top = SAND_Y + rock.height;
+  // How far a point is from the surface, measured outwards from the middle.
+  const outside = (x, y, z) => {
+    const d = Math.hypot(x - rock.x, z - rock.z);
+    if (y >= top) return Math.max(d, y - top);
+    const t = Math.max(0, (y - SAND_Y) / rock.height);
+    let a = Math.atan2(z - rock.z, x - rock.x);
+    if (a < 0) a += 2 * Math.PI;
+    return d - carve(rock, a, t)[0];
+  };
+  const e = 0.01;
+  for (let k = 0; k < 5; k++) {
+    const gap = outside(p.x, p.y, p.z);
+    if (gap > 8 * body) return;
+    normal
+      .set(
+        outside(p.x + e, p.y, p.z) - gap,
+        outside(p.x, p.y + e, p.z) - gap,
+        outside(p.x, p.y, p.z + e) - gap,
+      )
+      .divideScalar(e);
+    const steep = normal.length() || 1;
+    const push = body - gap / steep;
+    if (push <= 0.05 * body) return;
+    p.addScaledVector(normal, Math.min(push, 2 * body) / steep);
+    p.y = Math.max(p.y, SAND_Y + body);
+  }
+  // Both walls of a narrow crack push back. Stay where there was room.
+  if (outside(p.x, p.y, p.z) < 0.3 * body) p.copy(before);
 }
-function avoidBoulder(startY, p) {
+function avoidBoulder(startY, p, body) {
   if (p.y < SAND_Y) return;
   const rock = localBoulder(p.x, p.z);
   if (!rock) return;
+  if (body < SMALL) return slideOnRock(p, rock, body);
+  const margin = 0.6875 * body;
   const dx = p.x - rock.x,
     dz = p.z - rock.z;
   const distance = Math.hypot(dx, dz);
-  if (distance > rock.radius + 0.55) return;
+  if (distance > rock.radius + margin) return;
   // The narrow slits fit small fish only. Slide along the curved face or
   // land on the crown when descending, even on a large mouse-wheel step.
-  const edge = T.MathUtils.clamp((distance - 0.55) / rock.radius, 0, 1);
+  const edge = T.MathUtils.clamp((distance - margin) / rock.radius, 0, 1);
   const top = SAND_Y + 0.32 + rock.height * Math.cbrt(1 - edge ** (1 / 0.36));
   if (p.y >= top) return;
   if (startY >= top || distance < 0.001) {
     p.y = top;
     return;
   }
-  const r = rockWidth(rock, (p.y - SAND_Y - 0.32) / rock.height) + 0.55;
+  const r = rockWidth(rock, (p.y - SAND_Y - 0.32) / rock.height) + margin;
   p.x = rock.x + (dx * r) / distance;
   p.z = rock.z + (dz * r) / distance;
 }
@@ -226,39 +291,67 @@ export function nearCoral(x, z, margin) {
     (col) => Math.hypot(x - col.x, z - col.z) < col.radius + margin,
   );
 }
-function avoidCoral(p, startY) {
+// The columns already include the room that the submarine needs.
+function avoidCoral(p, startY, body) {
+  const spare = 0.25 * (DIVER - Math.min(body, DIVER));
   if (p.y < SAND_Y || p.y > SAND_Y + 2.2) return;
   const columns = localCoral(p.x, p.z);
   for (const col of columns) {
-    if (p.y >= col.top) continue;
+    const top = col.top - spare,
+      radius = col.radius - spare;
+    if (p.y >= top) continue;
     const dx = p.x - col.x,
       dz = p.z - col.z;
     const d2 = dx * dx + dz * dz;
-    if (d2 >= col.radius ** 2) continue;
-    if (startY >= col.top) {
-      p.y = col.top;
+    if (d2 >= radius ** 2) continue;
+    if (startY >= top) {
+      p.y = top;
     } else {
       const d = Math.sqrt(d2);
-      p.x = col.x + col.radius * (d ? dx / d : 1);
-      p.z = col.z + col.radius * (d ? dz / d : 0);
+      p.x = col.x + radius * (d ? dx / d : 1);
+      p.z = col.z + radius * (d ? dz / d : 0);
     }
   }
 }
 
-export function moveDiver(p, dx, dy, dz) {
+// "body" is the room around the eyes, in metres. It is smaller while the player
+// is a small animal.
+export function moveDiver(p, dx, dy, dz, body = DIVER) {
   // Subdivide fast horizontal motion so a sprint cannot skip a narrow branch.
   let steps = 1;
-  if (p.y >= SAND_Y + clearance) {
-    const distance = Math.hypot(dx, dz);
-    while (distance / steps > 0.15) steps *= 2;
+  if (p.y >= SAND_Y + body) {
+    const small = body < SMALL;
+    const distance = Math.hypot(dx, small ? dy : 0, dz);
+    const longest = small ? Math.max(0.02, 0.3 * body) : 0.15;
+    while (distance / steps > longest) steps *= 2;
   }
   for (let i = 0; i < steps; i++)
-    moveStep(p, dx / steps, dy / steps, dz / steps);
+    moveStep(p, dx / steps, dy / steps, dz / steps, body);
 }
-function moveStep(p, dx, dy, dz) {
+// Under a ledge or inside a crack, where nothing big can follow. Returns the
+// name of the place, or null.
+export function underCover(p, body) {
+  if (body >= SMALL || p.y < SAND_Y) return null;
+  const ledge = localLedge(p.x, p.z),
+    small = prawnLedge(ledge);
+  if (p.y <= SAND_Y + CAP)
+    for (const rock of [ledge, small])
+      if (rock && Math.hypot(p.x - rock.x, p.z - rock.z) < 0.62 * rock.scale)
+        return "Under a rock";
+  const rock = localBoulder(p.x, p.z);
+  const t = rock && (p.y - SAND_Y) / rock.height;
+  return rock &&
+    t < 0.85 &&
+    Math.hypot(p.x - rock.x, p.z - rock.z) < rockWidth(rock, t) - 0.45
+    ? "In a crack"
+    : null;
+}
+function moveStep(p, dx, dy, dz, body) {
+  before.copy(p);
   const startY = p.y;
-  const top = SAND_Y + clearance,
-    bottom = CEILING_Y - clearance;
+  const top = SAND_Y + body,
+    bottom = CEILING_Y - body,
+    PASSAGE = passage(body);
   let x = p.x + dx,
     z = p.z + dz;
   const ceiling = surfaceHeight(x, z);
@@ -278,10 +371,10 @@ function moveStep(p, dx, dy, dz) {
   } else if (caveDistance(x, z) > PASSAGE) {
     y = p.y >= top ? Math.max(top, y) : Math.min(bottom, y);
   }
-  avoidLedge(p, x, y, z);
-  avoidBoulder(startY, p);
-  avoidCoral(p, startY);
-  avoidIsland(p, SAND_Y);
+  avoidLedge(p, x, y, z, body);
+  avoidBoulder(startY, p, body);
+  avoidCoral(p, startY, body);
+  avoidIsland(p, SAND_Y, 0.6875 * body);
 }
 
 // Build a faceted rock lining with flared lips on both sides of the shelf.

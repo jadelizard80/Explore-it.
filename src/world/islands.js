@@ -171,11 +171,11 @@ function cliffAt(y) {
   const u = (y - SHELF) / (FOOT - SHELF);
   return RIM + (BASE - RIM) * Math.min(1, Math.max(0, u));
 }
-export function avoidIsland(p, floor) {
+export function avoidIsland(p, floor, margin = 0.55) {
   if (p.y < floor) return;
   const island = nearestIsland(p.x, p.z);
   const r = coastDistance(island, p.x, p.z);
-  if (r > BASE + 0.6) return;
+  if (r > BASE + margin + 0.05) return;
   // At the surface the submarine floats over the cliff and onto the beach.
   if (p.y > AFLOAT - 0.5) {
     for (const t of treesOn(island)) goAround(p, t, 0.6);
@@ -183,7 +183,14 @@ export function avoidIsland(p, floor) {
     p.y = Math.max(p.y, groundAt(p.x, p.z) + EYE);
     return;
   }
-  pushOff(p, island, r, cliffAt(p.y) + 0.55);
+  pushOff(p, island, r, cliffAt(p.y) + margin);
+}
+// Trunks and rocks on land, for an animal of the player's size.
+export function avoidProps(p, island, body) {
+  for (const t of treesOn(island))
+    if (p.y < t.crown.y - 0.4) goAround(p, t, 0.2 + body);
+  for (const rock of rocksOn(island))
+    if (p.y < rock.y + rock.size + body) goAround(p, rock, rock.size + body);
 }
 function goAround(p, { x, z }, edge) {
   const d = Math.hypot(p.x - x, p.z - z);

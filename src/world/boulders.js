@@ -12,23 +12,10 @@ import {
   rockWidth,
   SAND_Y,
 } from "./caves.js";
+import { angleAt, carve, slots } from "./carvedRock.js";
 const { sin, cos, PI } = Math;
 const { clamp } = T.MathUtils;
 const smoothstep = (lo, hi, value) => T.MathUtils.smoothstep(value, lo, hi);
-const slots = [0.35, 0.58, 0.24];
-
-// Each split winds up the rock. Use the same centre line for the cut in
-// the mesh and the route that a fish follows between its walls.
-function angleAt(rock, k, t) {
-  const a = rock.seed + k * 2.094;
-  return (
-    a +
-    0.86 +
-    0.18 * sin(8 * t + a) +
-    0.052 * sin(31 * t + 2 * a) +
-    0.36 * (t - 0.4) * cos(a)
-  );
-}
 export function crackAt(rock, k) {
   const t = slots[k],
     a = angleAt(rock, k, t);
@@ -175,31 +162,6 @@ function pushOutside(f, rock, edge) {
   }
 }
 
-// Radius, height above the sand and crack depth of the carved surface.
-function carve(rock, a, t) {
-  let split = 0;
-  for (let k = 0; k < slots.length; k++) {
-    const delta = a - angleAt(rock, k, t);
-    const gap = Math.abs(Math.atan2(sin(delta), cos(delta)));
-    const open = 1 - smoothstep(0.1, 0.45, Math.abs(t - slots[k]));
-    split = Math.max(
-      split,
-      (1 - smoothstep(0.105, 0.216, gap)) * (0.065 + 0.935 * open),
-    );
-  }
-  const q = rock.seed + a * 3;
-  const rough =
-    0.15 * sin(q + t * 4) +
-    0.085 * cos(7 * a - 8 * t) +
-    0.07 * sin(13 * a + t * 32) +
-    0.044 * sin(37 * a + 45 * t);
-  const r = Math.max(
-    0,
-    rockWidth(rock, t) + (rough - 1.85 * split) * (1 - smoothstep(0.78, 1, t)),
-  );
-  const y = t * rock.height + 0.085 * sin(a * 5 + 7 * t) * sin(t * PI);
-  return [r, y, split];
-}
 // World position on a boulder, for animals that live on it.
 export function rockPoint(rock, a, t) {
   // The mesh uses angles from 0 to a full turn.

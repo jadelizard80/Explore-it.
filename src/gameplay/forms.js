@@ -1,13 +1,14 @@
 import { BOX, MANOWAR, MANTIS, balance } from "../config/balance.js";
 import { abyss } from "../data/abyss.js";
 import { isBottomInvertebrate } from "../data/bivalves.js";
+import { wayOf } from "./formMoves.js";
 import {
   DOLPHIN,
   FIRST_ABYSS,
+  FROG,
   HUMPBACK,
   isBird,
   isCrab,
-  isPondAnimal,
   SAILFISH,
   shellfish,
 } from "../data/catalog.js";
@@ -32,15 +33,6 @@ import {
 // is undefined here, as in wallet.js.
 const { forms } = balance;
 const clamp = (x, least, most) => Math.min(most, Math.max(least, x));
-
-// Anything that swims or walks under water. Birds, pond animals and animals
-// fixed to the reef floor stay as they are.
-export const canBecome = (f) =>
-  f.i === undefined ||
-  (!f.shore &&
-    !isBird(f.i) &&
-    !isPondAnimal(f.i) &&
-    !isBottomInvertebrate(f.i));
 
 const bites = {
   [BARRACUDA]: BITE[BARRACUDA],
@@ -73,13 +65,18 @@ export function abilityOf({ i }) {
   if (i === OCTOPUS) return { kind: "ink", name: "Ink" };
   if (i === DOLPHIN) return { kind: "sonar", name: "Echolocate" };
   if (i === HUMPBACK) return { kind: "sonar", name: "Sing" };
-  if (isCrab(i) || shellfish(i)) return { kind: "hide", name: "Hide" };
+  if (isBird(i)) return { kind: "dart", name: "Swoop" };
+  if (i === FROG) return { kind: "dart", name: "Leap" };
+  if (isCrab(i) || shellfish(i) || isBottomInvertebrate(i))
+    return { kind: "hide", name: "Hide" };
   if (abyss[i - FIRST_ABYSS]) return { kind: "flash", name: "Flash" };
   return { kind: "dart", name: "Dart" };
 }
 // Swimming speeds in m/s, from the way the animal itself moves.
 export function speedsOf(f) {
   if (f.i === undefined) return forms.sharkSpeed;
+  const slow = forms.slow[wayOf(f)];
+  if (slow) return slow;
   const { least, most } = forms;
   return {
     swim: clamp(2 + 1.1 * f.cruise, ...least),

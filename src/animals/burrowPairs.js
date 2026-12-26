@@ -269,7 +269,7 @@ export function movePair(pair, dt, distance, guardPresent = true, occupied = tru
   }
 }
 
-export function updatePairs(pairs, player, dt, threats, park, record) {
+export function updatePairs(pairs, player, dt, threats, park, record, calm = false) {
   const col = Math.round((player.x - first[0]) / spacing);
   const row = Math.round((player.z - first[1]) / spacing);
   for (const [k, pair] of pairs.entries()) {
@@ -277,7 +277,7 @@ export function updatePairs(pairs, player, dt, threats, park, record) {
     const j = Math.round((row - Math.floor(k / 3)) / 3) * 3 + Math.floor(k / 3);
     if (pair.i !== i || pair.j !== j) relocate(pair, i, j);
     if (!pair.center) continue;
-    let d = player.distanceTo(pair.center);
+    let d = calm ? Infinity : player.distanceTo(pair.center);
     for (const other of threats) d = Math.min(d, other.distanceTo(pair.center));
     movePair(pair, dt, park ? Infinity : d, !park || !!record[pair.goby.i],
       !park || !!record[pair.shrimp.i]);

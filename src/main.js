@@ -1,3 +1,4 @@
+import { besideNest, bodyOf, isLevel, moveAs, nearNest, usesNest, wayOf } from "./gameplay/formMoves.js";
 import { depthNow, riseAndSink, settleNight } from "./animals/nightRise.js";
 import { journalPage, wireFilters } from "./ui/journal.js";
 import { settingsPage, TOUCH } from "./ui/settings.js";
@@ -79,12 +80,16 @@ import { blow, clearSpouts, moveSpouts } from "./world/spouts.js";
 import { makeDolphin, makeHumpback } from "./models/cetaceanModels.js";
 import { makeBird } from "./models/birdModel.js";
 import {
+  POND,
+  RIM,
   SHORE,
   UNDERWATER_ISLAND_RANGE,
+  coastDistance,
   groundAt,
   islandLimit,
   nearestIsland,
   nearestPond,
+  surfaceHeight,
 } from "./world/islands.js";
 import { insideMeadow, nearestMeadow } from "./world/meadows.js";
 import { kelpHeight } from "./world/kelp.js";
@@ -110,7 +115,7 @@ import {
 } from "./animals/shoreCrabs.js";
 import { createChase, moveChase, release } from "./animals/chase.js";
 import { fieldFacts } from "./data/fieldFacts.js";
-import { abilityOf, canBecome, isFeared, speedsOf } from "./gameplay/forms.js";
+import { abilityOf, isFeared, speedsOf } from "./gameplay/forms.js";
 import {
   canBurrow,
   burrow,
@@ -158,6 +163,7 @@ import {
   axisDistance,
   caveDistance,
   moveDiver,
+  underCover,
   MOUTH,
   PASSAGE,
   SAND_Y,
@@ -553,10 +559,11 @@ const birdStyle = (f) => birds[f.i - FIRST_BIRD];
 const isAbove = () => player.y > 0;
 // Floating over deep enough water for predators to reach the hull. Beaches and
 // islands are safe.
-const isAfloat = () => isAbove() && groundAt(player.x, player.z) < -1.2;
+const isAfloat = () => isAbove() && !form && groundAt(player.x, player.z) < -1.2;
 const hull = new V();
 // Where animals bite and sting: the diver, or the hull below the waterline.
-const exposedPoint = () => hull.copy(player).setY(Math.min(player.y, -0.35));
+const exposedPoint = () =>
+  form ? player : hull.copy(player).setY(Math.min(player.y, -0.35));
 
 const days = ["Golden hour", "High sun", "Sunset", "Night"];
 function changeDay(d) {
@@ -723,6 +730,12 @@ $("slot-net").onclick = () => choose("net");
 $("slot-gun").onclick = () => choose("gun");
 const placeText = () => (form ? form.name + " · " : "") + locationName();
 function locationName() {
+  if (form && inCover()) return inCover();
+  if (form?.way === "fly" || form?.way === "pond" || form?.way === "hop") {
+    const island = nearestIsland(player.x, player.z);
+    const r = coastDistance(island, player.x, player.z);
+    return r > SHORE ? "Open sea" : island.pond && r < POND ? "Pond" : "Island";
+  }
   if (isAbove())
     return groundAt(player.x, player.z) > -0.5
       ? "Island"
@@ -862,7 +875,7 @@ function panel(journal) {
   releaseControls();
   modal.className = journal ? "journal" : "settings";
   modal.innerHTML = journal
-    ? journalPage(record, park)
+    ? journalPage(record, park, morphEnabled)
     : settingsPage({ days, day, cycle, range: wallet.range(), morph: morphEnabled, sound: !muted });
   $("close").onclick = () => modal.close();
   const travel = (d, s = false) => {
@@ -888,13 +901,22 @@ function panel(journal) {
         const i = journalId(el.dataset.id);
         leaveForm();
         modal.close();
-        examine(() => teleportTo(i), i);
+        examine((morph) => (morph ? becomeHere(i) : teleportTo(i)), i);
       };
+    });
+    modal.querySelectorAll("[data-become]").forEach((el) => {
+      el.onclick = () => becomeHere(journalId(el.dataset.become));
     });
     function look(at) {
       const { x, y, z } = at.clone().sub(player);
       yaw = Math.atan2(x, -z);
       pitch = Math.atan2(y, Math.hypot(x, z));
+    }
+    // Travel to a species and turn into it, whether it has been caught or not.
+    function becomeHere(i) {
+      leaveForm();
+      if (teleportTo(i) === false) return;
+      become(isShark(i) ? { fish: activeShark(), index: -1 } : { fish: school[i], index: i });
     }
 
     function teleportTo(i) {
@@ -951,7 +973,7 @@ function panel(journal) {
         if (!island) {
           modal.close();
           toast("No island has a pond");
-          return;
+          return false;
         }
         visitIsland(island);
         player.z = island.z + 4.6;
@@ -1101,7 +1123,7 @@ function examine(onTeleport = null, id = null) {
   const grams = Math.round(weight * factor ** 3),
     cm = length * factor;
   $("hud").hidden = true;
-  const morphCatch = !review && morphEnabled && canBecome(school[target]);
+  const morphCatch = !review && morphEnabled;
   const page = $("examine");
   page.hidden = false;
   const [diet, predators, size] = fieldFacts[latin];
@@ -1123,7 +1145,7 @@ function examine(onTeleport = null, id = null) {
   </section>
   <footer>${
     review
-      ? `<button id="release">Back to journal</button><button class="primary" id="teleport">Teleport to ${name}</button>`
+      ? `<button id="release">Back to journal</button>${morphEnabled ? '<button id="become">Become it</button>' : ""}<button class="primary" id="teleport">Teleport to ${name}</button>`
       : morphCatch
         ? '<button id="release">Become it</button><button class="primary" id="save">Save and become it</button>'
         : '<button id="release">Release</button><button class="primary" id="save">Save to sanctuary</button>'
@@ -1168,13 +1190,15 @@ function examine(onTeleport = null, id = null) {
   }
   $("release").onclick = () => leave(false);
   if (review) {
-    $("teleport").onclick = () => {
+    const go = (morph) => () => {
       exhibit = null;
       page.hidden = true;
       $("hud").hidden = false;
       state("idle");
-      onTeleport();
+      onTeleport(morph);
     };
+    $("teleport").onclick = go(false);
+    if (morphEnabled) $("become").onclick = go(true);
   } else $("save").onclick = () => leave(true);
 }
 function nearest(x = 0, y = 0) {
@@ -1426,7 +1450,15 @@ function canHit(i) {
 // The animal leaves its school slot while the player controls it.
 let form = null,
   unseen = 0; // Seconds left in which predators do not notice the player.
-const hidden = () => unseen > 0 || (!!form && isFeared(form.fish));
+// Predators cannot find a small animal in these places.
+const inCover = () =>
+  player.sunk > 0.1 ? "In the nest" : underCover(player, form.body);
+const hidden = () =>
+  unseen > 0 || (!!form && (isFeared(form.fish) || !!inCover()));
+// Fish are not afraid of one of their own. As an animal, the player seems to be
+// far above each of them.
+const calmPoint = new V();
+const eyes = (f) => (form ? calmPoint.copy(f.position).setY(f.position.y + 12) : player);
 // The animal under a point on the screen, given from -1 to 1.
 function animalAt(x, y) {
   const aim = new V(x, y, 0.5).unproject(camera).sub(player).normalize();
@@ -1460,6 +1492,8 @@ function become({ fish: f, index }, saved = false, news = "") {
     fish: f,
     index,
     size: clamp(f.size, 0.35, 2.2),
+    body: bodyOf(f),
+    way: wayOf(f),
     name: shark ? attackerName(f.sixgill ? SIXGILL : SHARK) : species[f.i][0],
     ability: abilityOf(f),
     speeds: speedsOf(f),
@@ -1470,10 +1504,20 @@ function become({ fish: f, index }, saved = false, news = "") {
     wait: 0,
     dart: 0,
   };
+  // Start where the animal is, at its size.
+  player.copy(f.position);
+  player.sunk = 0;
+  if (usesNest(f) && school.pairs[f.denSlot].center) {
+    const { center } = school.pairs[f.denSlot];
+    yaw = besideNest(center, player, form.body);
+    pitch = -0.4;
+  }
+  moveAs(form.way, player, new V(), 0, form.body);
   if (shark) killShark(travelDistance);
   else {
     animals[index].visible = false;
     detach(f, index);
+    f.absent = false;
     f.meal = { mouth: form.from, elapsed: -Infinity, saved: true, controlled: true };
   }
   // The sting is the diver's, so it waits until the player switches back.
@@ -1489,19 +1533,19 @@ function become({ fish: f, index }, saved = false, news = "") {
       form.name +
       (matchMedia(TOUCH).matches
         ? ""
-        : " · F " + form.ability.name + " · J switches back"),
-    4,
+        : " · F " + form.ability.name + " · J switches back") +
+      (usesNest(f) ? " · Swim down into the hole to enter the nest" : ""),
+    usesNest(f) ? 6 : 4,
   );
 }
 // Become the diver again. The animal returns to the reef, unless it died.
 function leaveForm(died = false) {
   if (!form) return;
-  const { fish: f, index, from, diverHp, diverSting, saved } = form;
+  const { fish: f, index, from, diverHp, diverSting, saved, way } = form;
   if (index >= 0) {
     if (saved) moveToSanctuary(f);
     else if (died) {
-      f.meal.controlled = false;
-      f.meal.elapsed = swallowTime;
+      f.meal = { mouth: from, elapsed: swallowTime, saved: true };
     } else {
       f.hp = hp < maxHp ? hp : undefined;
       f.meal = null;
@@ -1514,7 +1558,11 @@ function leaveForm(died = false) {
       }
       if (inPod(f.i))
         f.absent = true; // It swims off to find a pod.
-      else if (
+      else if (isSucker(f.i)) {
+        f.free = false;
+        f.absent = true; // It comes back with the next shark or whale.
+      } else if (
+        way === "swim" &&
         ![STONEFISH, MORAY, OCTOPUS, RAY, FROGFISH].includes(f.i) &&
         !isCrab(f.i) &&
         f.i !== MANTIS &&
@@ -1530,9 +1578,21 @@ function leaveForm(died = false) {
     }
   }
   form = null;
+  makeRoom();
   stingStatus = diverSting;
   setHealth(diverHp, MAX_HP);
   showForm();
+}
+// The submarine does not fit into a nest, a crack or the gap under a rock, so
+// it appears above. Over land and water it appears on the surface.
+function makeRoom() {
+  player.sunk = 0;
+  const { x, y, z } = player;
+  if (y > 0 || coastDistance(nearestIsland(x, z), x, z) < RIM)
+    player.y = surfaceHeight(x, z);
+  else if (y > CEILING_Y + 0.8 && y < SAND_Y + 1.2 && caveDistance(x, z) > PASSAGE)
+    player.y = SAND_Y + 1.2;
+  moveDiver(player, 0, 0, 0);
 }
 function switchBack() {
   if (tangled()) return;
@@ -1651,9 +1711,11 @@ function sting(name, damage) {
       : name + " · Nothing close enough",
   );
 }
-// A fish cannot leave the water.
-function stayInWater() {
-  if (form) player.y = Math.min(player.y, -0.4);
+// Every move of the player goes through here, as the diver or as an animal.
+function movePlayer(step, dt = 0) {
+  if (form)
+    moveAs(form.way, player, step, dt, form.body, usesNest(form.fish) ? school.pairs : []);
+  else moveDiver(player, step.x, step.y, step.z);
 }
 // Player is the animal's eye position, shared by the camera, aim and abilities.
 function moveForm(dt, inspect) {
@@ -1662,6 +1724,8 @@ function moveForm(dt, inspect) {
   form.dart = Math.max(0, form.dart - dt);
   if (form.wait > 0 && (form.wait -= dt) <= 0) $("ability").disabled = false;
   if (inspect) return;
+  // Shells and jellies get a new place while the player travels.
+  form.fish.meal ??= { mouth: form.from, elapsed: -Infinity, saved: true, controlled: true };
   form.fish.position.copy(player);
   form.fish.heading = -yaw - PI / 2;
 }
@@ -1671,14 +1735,11 @@ window.oncontextmenu = (e) => {
   pointer = null;
   held = false;
   if (!morphEnabled) return toast("Turn Morph on to become an animal");
-  if (isAbove()) return toast("Dive to become a sea animal");
   const found = animalAt(
     (2 * e.clientX) / innerWidth - 1,
     1 - (2 * e.clientY) / innerHeight,
   );
   if (!found) return toast("Right-click an animal to become it");
-  if (!canBecome(found.fish))
-    return toast("You cannot become a " + species[found.fish.i][0]);
   become(found);
 };
 // The finger or mouse that looks around, and the one that holds the button to
@@ -1798,8 +1859,8 @@ let scrollDive = 0; // Keep sinking for a moment after scrolling down.
 window.onwheel = (e) => {
   if (tangled()) return;
   if (modal.open || stage !== "idle") return;
-  if (e.deltaY > 0 && isAbove()) scrollDive = t + 0.5;
-  else moveDiver(player, 0, -e.deltaY * 0.013, 0);
+  if (e.deltaY > 0 && isAbove() && !form) scrollDive = t + 0.5;
+  else movePlayer(new V(0, -e.deltaY * (form ? 0.013 * Math.min(1, form.body / 0.3) : 0.013), 0));
 };
 function resize() {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -1936,8 +1997,14 @@ function swim(dt) {
     forward &&
     (darting || fast || keys.has("ShiftLeft") || keys.has("ShiftRight"));
   const speeds = form?.speeds ?? { swim: 2.6, sprint: 10 };
+  // Take it slowly around the narrow opening of a nest.
+  const limit =
+    form && usesNest(form.fish) && nearNest(player, school.pairs)
+      ? balance.forms.nestSpeed
+      : Infinity;
   const fastest = speeds.sprint * (darting ? balance.forms.dart.boost : 1);
-  const above = isAbove();
+  // Only the submarine drives on the surface. Animals move in every direction.
+  const above = isAbove() && !form;
   const up = k("E") || +(padMode === "up"),
     down = k("C") || +(padMode === "down");
   const step = new V(k("D") - k("A"), 0, k("S") - Number(forward));
@@ -1946,21 +2013,20 @@ function swim(dt) {
   const canDive = above && groundAt(player.x, player.z) < -0.5;
   const dive =
     canDive && (down || t < scrollDive || (forward && pitch < -0.2));
-  if (above && !dive) step.applyAxisAngle(new V(0, 1, 0), -yaw);
+  if ((above && !dive) || (form && isLevel(form.way))) step.applyAxisAngle(new V(0, 1, 0), -yaw);
   else step.applyEuler(camera.rotation);
   step.y += up - down;
   if (dive) step.y = Math.min(step.y, -1);
   swimSpeed = T.MathUtils.damp(
     swimSpeed,
-    step.lengthSq() ? (sprint ? fastest : speeds.swim) : 0,
+    step.lengthSq() ? Math.min(limit, sprint ? fastest : speeds.swim) : 0,
     8,
     dt,
   );
   step.normalize().multiplyScalar(swimSpeed * dt);
   const { x, z } = player;
-  moveDiver(player, step.x, step.y, step.z);
+  movePlayer(step, dt);
   if (above && !dive) moveDiver(player, 0, 3 * dt, 0);
-  stayInWater();
   if (!park && (!above || isAfloat())) jellyRoute.metres += Math.hypot(player.x - x, player.z - z);
   if (forward) travelDistance += Math.hypot(player.x - x, player.z - z);
   $("boost").classList.toggle("active", !!sprint);
@@ -1990,7 +2056,7 @@ function wildlife(inspect, dt, still) {
     const threats = [school[MORAY], school[OCTOPUS], school[BARRACUDA], school[VIPERFISH], activeShark()]
       .filter(f => f && !f.meal && !f.sheltered && !f.unlock && !f.absent)
       .map(f => f.position);
-    updatePairs(school.pairs, player, dt, threats, park, record);
+    updatePairs(school.pairs, player, dt, threats, park, record, !!form);
     for (const pair of park ? [] : school.pairs) {
       if (!pair.center || pair.center.distanceTo(player) > 14) continue;
       const hit = snapAtPrey(pair, school, dt);
@@ -2011,13 +2077,15 @@ function wildlife(inspect, dt, still) {
       denCenters[k].set(pair.center.x,pair.center.z);
       den.position.copy(pair.center);
       den.userData.animate(pair, !park || !!record[pair.shrimp.i]);
+      // The eyes get used to the dark inside.
+      den.userData.mat.color.setScalar(form && player.sunk > 0.1 ? 4 : 1);
     }
   });
   for (const [k, f] of school.mantis.entries()) {
     const rock = crevices[k];
     rock.visible = !inspect && !above && player.y > SAND_Y && (!park || !!record[MANTIS]);
     if (!rock.visible) continue;
-    const hit = moveMantis(f, school, player, dt, park);
+    const hit = moveMantis(f, school, player, dt, park, !!form);
     rock.visible = !f.absent && f.home.distanceTo(player) < 15;
     rock.position.set(f.home.x, SAND_Y, f.home.z);
     if (hit?.meal) detach(hit, school.indexOf(hit));
@@ -2035,7 +2103,7 @@ function wildlife(inspect, dt, still) {
     }
   }
   if (!inspect) {
-    const eaten = moveBloom(bloom, player, yaw, jellyRoute, dt, day === 3, !park);
+    const eaten = moveBloom(bloom, player, yaw, jellyRoute, dt, day === 3, !park, !!form);
     if (eaten) detach(eaten, school.indexOf(eaten));
   }
   bloomLife.visible = bloom.here && !inspect && !above && player.y > SAND_Y;
@@ -2050,6 +2118,7 @@ function wildlife(inspect, dt, still) {
       drift(f, player, yaw, t, jellyRoute, park);
     if (
       f.i === URCHIN &&
+      f !== form?.fish &&
       !inspect &&
       !park &&
       !(target === i && stage === "capture")
@@ -2170,7 +2239,7 @@ function wildlife(inspect, dt, still) {
       const caught = i === target && stage === "capture";
       a.visible = caught || (shoreVisible && (!park || !!record[f.i]));
       if (!a.visible || caught) return;
-      moveCrab(f, dt, player, island, tracked === i);
+      moveCrab(f, dt, eyes(f), island, tracked === i);
       if (isCrab(f.i)) stepCrab(a, f, oldX, oldZ, dt);
       a.visible = !f.sheltered;
       a.scale.setScalar(f.size);
@@ -2183,7 +2252,7 @@ function wildlife(inspect, dt, still) {
       const caught = i === target && stage === "capture";
       a.visible = caught || (above && island.pond && (!park || !!record[f.i]));
       if (!a.visible || caught) return;
-      movePond(f, dt, player, island, f.i === FROG, tracked === i);
+      movePond(f, dt, eyes(f), island, f.i === FROG, tracked === i);
       a.scale.setScalar(f.size);
       pose(a, f);
       if (f.i === TADPOLE) a.userData.speed.value = 4 + 14 * f.speed;
@@ -2198,7 +2267,7 @@ function wildlife(inspect, dt, still) {
     // Travelling between the day and night depths replaces normal swimming.
     f.trek =
       !park && !inspect && !caught && tracked !== i && !f.held && !f.unlock &&
-      riseAndSink(f, day === 3, dt, player, a.visible);
+      riseAndSink(f, day === 3, dt, player, a.visible, !!form);
     const ready = !f.unlock || travelDistance >= f.unlock;
     if (ready && f.unlock) {
       if (f.i === STONEFISH) {
@@ -2303,7 +2372,7 @@ function wildlife(inspect, dt, still) {
     if (isBottomInvertebrate(f.i)) {
       if (!inspect && !caught) {
         if (f.pose || f.i === URCHIN) f.speed = 0;
-        else if (isBivalve(f.i)) moveBivalve(f, dt, player);
+        else if (isBivalve(f.i)) moveBivalve(f, dt, eyes(f));
         else creep(f, dt);
       }
       a.position.copy(f.position);
@@ -2350,15 +2419,15 @@ function wildlife(inspect, dt, still) {
     if (chased) f.display = null;
     // Claws are down in the journal.
     if (inspect && isCrab(f.i)) a.userData.walk(0, 1, t);
-    if (!inspect && !caught && isLobster(f.i)) relaxLobster(f, player, still);
+    if (!inspect && !caught && isLobster(f.i)) relaxLobster(f, eyes(f), still);
     const escaping =
       !inspect &&
       !caught &&
       (isCrab(f.i)
-        ? reactCrab(f, dt, player)
+        ? reactCrab(f, dt, eyes(f))
         : isLobster(f.i) &&
           reactToDanger(f, dt, [
-            ...(f.diverStill ? [] : [player]),
+            ...(f.diverStill || form ? [] : [player]),
             ...[MORAY, OCTOPUS]
               .filter((id) => animals[id].visible && !school[id].sheltered)
               .map((id) => school[id].position),
@@ -2371,20 +2440,20 @@ function wildlife(inspect, dt, still) {
       f.reaction !== "burrow" &&
       f.i !== PRAWN &&
       (isCrab(f.i) || shellfish(f.i)) &&
-      takeCover(f, dt, player, chased, school);
+      takeCover(f, dt, eyes(f), chased, school);
     const digging =
       !inspect &&
       !caught &&
       !escaping &&
       !seekingCover &&
-      burrow(f, dt, player, chased);
+      burrow(f, dt, eyes(f), chased);
     if (isCrab(f.i)) {
       if (a.userData.shadow) a.userData.shadow.visible = !inspect && !caught;
       if (!inspect && !caught && !escaping && !seekingCover && !digging)
         crawl(f, dt, player, yaw, tracked === i);
     }
     if (!inspect) {
-      const inCrack = !caught && !digging && hideInCrack(f, player, school, dt);
+      const inCrack = !caught && !digging && hideInCrack(f, eyes(f), school, dt);
       if (!caught && !digging && !inCrack) {
         if (f.i === MORAY || f.i === OCTOPUS) {
           const canHunt = !park && tracked !== i && f.arrival >= 0.9;
@@ -2402,7 +2471,7 @@ function wildlife(inspect, dt, still) {
             !park && !f.held && !f.panic && !f.wary && f.arrival >= 0.9;
           if (!canHunt) f.prey = null;
           if (!canHunt || !hunt(f, school, dt))
-            moveFish(f, dt, player, yaw, swimSpeed, park, swimView);
+            moveFish(f, dt, player, yaw, swimSpeed, park || !!form, swimView);
         } else if (f.i === STONEFISH) restOnSand(f, player, yaw);
         else if (hazards[f.i]) {
           if (!f.trek) moveFish(f, dt, player, yaw, swimSpeed, true, swimView);
@@ -2415,7 +2484,7 @@ function wildlife(inspect, dt, still) {
               yaw,
               t,
               i,
-              park,
+              park || !!form,
               tracked === i,
               animals[MORAY].visible ? school[MORAY] : null,
             );
@@ -2453,8 +2522,9 @@ function wildlife(inspect, dt, still) {
           } else {
             if (!park) scatter(f, flee);
             if (a.userData.follower)
-              swimInSchool(f, school[f.leader], t, dt, player, swimSpeed, park);
-            else if (!f.trek) moveFish(f, dt, player, yaw, swimSpeed, park, swimView);
+              swimInSchool(f, school[f.leader], t, dt, player, swimSpeed, park || !!form);
+            else if (!f.trek)
+              moveFish(f, dt, player, yaw, swimSpeed, park || !!form, swimView);
           }
         }
       }
@@ -2622,7 +2692,7 @@ function showBird(a, f, dt, island, inspect, caught, held) {
   }
   a.scale.setScalar(f.size);
   if (!caught) {
-    moveBird(f, birdStyle(f), dt, player, island, flock, held);
+    moveBird(f, birdStyle(f), dt, eyes(f), island, flock, held);
     a.position.copy(f.position);
     a.rotation.set(0, f.heading, -f.incline, "YXZ");
   }
@@ -2935,8 +3005,7 @@ function loop(now) {
       if (!isWhale(f.i) || park || f.absent || f.meal) continue;
       const push = whaleContact(f, player, new V());
       // A diver afloat is only pushed aside, not under the water.
-      if (push && !tangled()) moveDiver(player, push.x, isAbove() ? 0 : push.y, push.z);
-      stayInWater();
+      if (push && !tangled()) movePlayer(new V(push.x, isAbove() ? 0 : push.y, push.z));
     }
   }
   moveForm(dt, inspect);
@@ -3078,6 +3147,8 @@ function loop(now) {
   }
   for (const a of animals)
     a.userData.phase.value += dt * a.userData.speed.value;
+  // Inside a nest, the eyes are below the player's place in the reef.
+  if (player.sunk && !inspect) camera.position.y -= player.sunk;
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);

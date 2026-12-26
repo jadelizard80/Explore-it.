@@ -95,7 +95,8 @@ function skipAhead(f, y, player) {
 }
 
 // Returns true while the fish is travelling between its two levels.
-export function riseAndSink(f, night, dt, player, visible) {
+// "calm" fish are not afraid of the player.
+export function riseAndSink(f, night, dt, player, visible, calm = false) {
   if (!risesAtNight(f.i) || f.usualY === undefined) return false;
   const y = -depthNow(f.i, night);
   if (Math.abs(f.usualY - y) < 0.01) return false;
@@ -116,7 +117,7 @@ export function riseAndSink(f, night, dt, player, visible) {
   // An attack or a scare comes first.
   if (f.alert || f.panic || f.wary) return false;
   // There is no room to flee inside the shaft, so keep going there.
-  if (p.distanceTo(player) < 2.2 && !inShaft(p)) {
+  if (!calm && p.distanceTo(player) < 2.2 && !inShaft(p)) {
     flee(f, player);
     return false;
   }

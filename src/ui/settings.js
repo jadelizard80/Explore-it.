@@ -96,9 +96,10 @@ const guide = (range) => ({
   ],
   "Becoming an animal": [
     matchMedia(TOUCH).matches
-      ? "Turn Morph on in the options above, then catch a sea animal."
-      : "Turn Morph on, then catch a sea animal or right-click it.",
-    "You get its health, speed and ability. Your net and gun still work.",
+      ? "Turn Morph on in the options above, then press Become it in the field journal or catch an animal."
+      : "Turn Morph on, then press Become it in the field journal, catch an animal or right-click it.",
+    "You get its size, health, speed and ability. Your net and gun still work.",
+    "Small animals fit under rocks and into cracks, where predators cannot find you. Pistol shrimps and gobies can swim into their nest.",
     "If the animal dies, you are the diver again.",
   ],
 });

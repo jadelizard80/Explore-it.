@@ -12,7 +12,8 @@ function status(i, record, { catchable, rarity }) {
 }
 
 // "record" holds the discoveries. The color of a frame stands for a habitat.
-export function journalPage(record, park) {
+// With "morph" on, every animal has a button to become it.
+export function journalPage(record, park, morph) {
   const total = species.filter((_, i) => isCatchable(i)).length;
   const chip = (area, label = area, zone) =>
     `<button class="chip ${zone ? "zone-" + slug(zone) : ""}" data-area="${area}" aria-pressed="${area === ""}">${label}</button>`;
@@ -31,7 +32,9 @@ export function journalPage(record, park) {
         const { name, zone, image } = entry;
         return `<div class="entry zone-${slug(zone)} ${record[i] ? "found" : ""}"><button class="item" data-id="${i}" title="${name} · ${zone}">
           <span class="photo"><img alt="" src="${image}.webp">${hazards[i] ? `<b class="danger">−${hazards[i].damage} HP</b>` : ""}</span>
-          <strong>${name}</strong><small>${zone}</small><em>${status(i, record, entry)}</em></button></div>`;
+          <strong>${name}</strong><small>${zone}</small><em>${status(i, record, entry)}</em></button>${
+          morph ? `<button class="become" data-become="${i}" aria-label="Become ${name}">Become it</button>` : ""
+        }</div>`;
       })
       .join("")}<p id="empty" hidden>No matching species</p></div>
     <button class="pill primary" id="park">${park ? "Return to atoll" : "Enter sanctuary"}</button>`;
