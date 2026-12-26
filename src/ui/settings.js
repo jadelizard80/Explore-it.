@@ -76,7 +76,8 @@ const guide = (range) => ({
   "Danger and health": [
     `One bite costs ${BITE.shark} HP from a shark, ${BITE[BARRACUDA]} from a barracuda and ${BITE[VIPERFISH]} from a viperfish.`,
     "Swim away fast to escape. You can also net a barracuda or viperfish, even while it charges.",
-    `Only ${Math.round(100 * balance.hunters.sharkChance)}% of sharks attack you, but those never give up. Shoot them, get out on land or leave them far behind.`,
+    `Only ${Math.round(100 * balance.hunters.sharkChance)}% of sharks attack you, but those never give up. Get out on land or leave them far behind.`,
+    `Each bullet that hits a shark has a ${Math.round(100 * balance.hunters.shotAttack)}% chance to make it attack. Otherwise it swims away.`,
     "Barracudas lose interest 30% of the time after a bite or once you get away.",
     "Do not touch a stonefish. It costs 60 HP, even when it is buried.",
     `You heal 1 HP per second after ${balance.health.healDelay} seconds without damage.`,

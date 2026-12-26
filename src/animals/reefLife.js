@@ -36,7 +36,7 @@ export function reefLife(t, dt, player, yaw, hidden, park, travel, school) {
   if (!s) return { closest: Infinity, hit: false };
   heal(s, dt);
   const hit = patrol(s, player, dt);
-  if (!s.alert && !s.cooldown) hunt(s, school, dt, true);
+  if (!s.alert && !s.cooldown && !(s.flee > 0)) hunt(s, school, dt, true);
   skirtRock(s);
   // One that would start inside the kelp has not been seen yet.
   if (s.fade < 0.1 && kelpBlocks(s, player)) {

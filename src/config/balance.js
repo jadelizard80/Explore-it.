@@ -323,12 +323,14 @@ export const balance = {
   },
 
   // Each new shark wants to kill you with a chance of "sharkChance", and then
-  // it never gives up. All other sharks leave you alone.
+  // it never gives up. All other sharks leave you alone. Every bullet that hits
+  // a shark makes it attack with a chance of "shotAttack", which turns it into
+  // one that wants to kill you. Otherwise it flees for "flee" seconds.
   // The great barracuda can lose interest. After each bite, and every "again"
   // seconds once you are more than 11 m away, it does so with a chance of
   // "loseInterest". Beyond "lost" metres it always does. It then leaves you
   // alone for "calm" seconds.
-  hunters: { sharkChance: 0.2, loseInterest: 0.3, again: 4, lost: 28, calm: [40, 70] },
+  hunters: { sharkChance: 0.2, shotAttack: 0.7, flee: 6, fleeSpeed: 6.5, loseInterest: 0.3, again: 4, lost: 28, calm: [40, 70] },
 
   // At night, fish from the slope and trench swim up to between "reef" metres
   // deep. Fish from the abyss rise to "share" of their usual depth. Each one

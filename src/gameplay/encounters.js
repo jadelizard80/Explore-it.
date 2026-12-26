@@ -10,7 +10,7 @@ import { SHARK_LIMIT, inSharkRange, limitShark } from "../animals/sharkDepth.js"
 import { BARNACLE, MUSSEL, SCALLOP, isBottomInvertebrate } from "../data/bivalves.js";
 import { walkSeabed } from "../animals/crabWalk.js";
 import { colonize, settle } from "../animals/colonies.js";
-import { pursue, loseInterest, outOfSight, sameWater, isPredator, VIPERFISH } from "../animals/predators.js";
+import { pursue, loseInterest, outOfSight, sameWater, stopHunt, isPredator, VIPERFISH } from "../animals/predators.js";
 import { hazards, STONEFISH, PUFFER, MORAY, OCTOPUS, RAY } from "./hazards.js";
 import { ledgeFade } from "../world/shelters.js";
 import { localLedge, prawnLedge, SAND_Y, MAX_DEPTH } from "../world/caves.js";
@@ -467,10 +467,38 @@ export function patrol(s, player, dt) {
   limitShark(s);
   return hit;
 }
+// Every bullet that hits a shark makes it attack or flee. Returns which.
+export function provokeShark(s, roll = Math.random) {
+  s.prey = null;
+  stopHunt(s);
+  if (roll() < balance.hunters.shotAttack) {
+    s.hostile = s.hunting = true;
+    s.flee = s.cooldown = 0;
+    return "attack";
+  }
+  s.flee = balance.hunters.flee;
+  return "flee";
+}
+function swimAway(s, player, dt) {
+  const p = s.position;
+  s.flee -= dt;
+  const turn = Math.atan2(p.z - player.z, player.x - p.x) - s.heading;
+  s.heading += clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -4 * dt, 4 * dt);
+  s.speed = damp(s.speed, balance.hunters.fleeSpeed, 4, dt);
+  s.pitch = damp(s.pitch ?? 0, 0, 4, dt);
+  p.x -= Math.cos(s.heading) * s.speed * dt;
+  p.z += Math.sin(s.heading) * s.speed * dt;
+  // It settles down where it stops.
+  s.home.copy(p);
+}
 function swimPatrol(s, player, dt) {
   const p = s.position;
   s.fade = Math.min(1, s.fade + dt);
   s.phase += dt * 0.34;
+  if (s.flee > 0) {
+    swimAway(s, player, dt);
+    return false;
+  }
   const inRange = inSharkRange(s, player.y) && sameWater(p, player);
   if (!inRange && s.alert) loseInterest(s, player);
   const hunts = s.hostile && inRange;

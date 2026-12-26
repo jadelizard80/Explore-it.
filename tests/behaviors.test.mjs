@@ -100,7 +100,7 @@ test("A shark warns before catching a stationary diver, and follows a diver spri
     if (escape) assert.ok(shark.alert && shark.position.distanceTo(player) > 20);
   }
 });
-import { scheduleShark, rareShark, crawl } from "../src/gameplay/encounters.js";
+import { scheduleShark, rareShark, provokeShark, crawl } from "../src/gameplay/encounters.js";
 import { patchAt } from "../src/world/terrain.js";
 import { moveDiver, caveAt, PASSAGE, hasCoral } from "../src/world/caves.js";
 import { coralColumns } from "../src/world/coral.js";
@@ -2913,6 +2913,29 @@ test("A shark that wants to kill the diver never gives up", () => {
   bites = 0;
   for (let time = 0; time < 30; time += 0.02) if (patrol(s, player, 0.02)) bites++;
   assert.ok(bites > 2);
+});
+test("A shot makes a shark attack 70% of the time, and otherwise swim away", () => {
+  let attacks = 0;
+  for (let n = 0; n < 100; n++)
+    for (const hostile of [false, true]) {
+      const s = { ...newHunter(true), hostile };
+      s.position.set(0, -5, -5);
+      s.home.copy(s.position);
+      const player = new Vector3(0, -5, 0);
+      if (provokeShark(s, () => n / 100) === "attack") {
+        attacks++;
+        // It attacks at once, and for good.
+        patrol(s, player, 0.02);
+        assert.ok(s.alert && s.hostile);
+        continue;
+      }
+      let hits = 0;
+      for (let time = 0; time < 5.9; time += 0.02) if (patrol(s, player, 0.02)) hits++;
+      assert.ok(!hits && !s.alert && s.position.distanceTo(player) > 25);
+      // Fleeing does not change its mind. A peaceful shark stays peaceful.
+      assert.equal(s.hostile, hostile);
+    }
+  assert.equal(attacks, 140);
 });
 test("Hunters only leave the reef where nobody can see them", () => {
   const f = newHunter(false), player = new Vector3(0, -5, 0);

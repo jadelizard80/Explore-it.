@@ -168,6 +168,7 @@ import {
   crawl,
   population,
   placeAhead,
+  provokeShark,
   swimInSchool,
 } from "./gameplay/encounters.js";
 import {
@@ -1291,7 +1292,9 @@ function shootBullet(gun) {
       ? attackerName(hit.sixgill ? SIXGILL : "shark")
       : species[hit.i][0];
   if (!hurt(hit, gun.damage)) {
-    toast(name + " · " + Math.ceil(hit.hp) + " / " + maxHealth(hit) + " HP");
+    const reaction =
+      index >= 0 ? "" : provokeShark(hit) === "attack" ? " · It attacks!" : " · It swims away";
+    toast(name + " · " + Math.ceil(hit.hp) + " / " + maxHealth(hit) + " HP" + reaction);
     if (index >= 0) scare(hit);
     return;
   }
